@@ -15,7 +15,10 @@ data class Row(
     val nameEnc: Int,
     val encVersion: Int,
     val encKey: String?,
-    val mime: String?
+    val mime: String?,
+    /** The group this row belongs to when the listing joined it -
+     *  the root's badge (groups.md section6). */
+    val groupName: String? = null
 ) {
     companion object {
         fun from(o: JSONObject): Row = Row(
@@ -28,7 +31,8 @@ data class Row(
             nameEnc = o.optInt("name_enc", 0),
             encVersion = o.optInt("enc_version", 0),
             encKey = if (o.isNull("enc_key")) null else o.getString("enc_key"),
-            mime = if (o.isNull("mime")) null else o.getString("mime")
+            mime = if (o.isNull("mime")) null else o.getString("mime"),
+            groupName = if (o.isNull("group_name")) null else o.getString("group_name")
         )
     }
 }
@@ -90,6 +94,27 @@ object Chain {
                 opened++
             } catch (e: Throwable) {
                 // one broken envelope skips itself
+            }
+        }
+        // Group folder envelopes (groups.md section5): the same record
+        // shape and AAD as a share's, so they open into the same map
+        // and mountStart treats a group root exactly like a mount. A
+        // stale or foreign one is skipped, never fatal - the read that
+        // eventually hits it reports the usual unwrap message.
+        val greply = api.get("/api/groups/keys")
+        if (greply.code == 200) {
+            val groups = JSONArray(greply.body)
+            for (i in 0 until groups.length()) {
+                val g = groups.getJSONObject(i)
+                if (g.isNull("envelope")) continue
+                try {
+                    val envelope = decodeB64(g.getString("envelope"))
+                    val fileId = g.getLong("file_id")
+                    shareKeys[fileId] = FxCore.eciesOpen(envelope, pkcs8, fileId, username)
+                    opened++
+                } catch (e: Throwable) {
+                    // one broken envelope skips itself
+                }
             }
         }
         return opened

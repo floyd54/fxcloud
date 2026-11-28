@@ -4127,7 +4127,32 @@ class MainActivity : FragmentActivity() {
                         Text(if (row.isDir) "\uD83D\uDCC1" else "\uD83D\uDCC4")
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(row.name, maxLines = 2)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    row.name,
+                                    maxLines = 2,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                row.groupName?.let { g ->
+                                    // The web's .group-badge: the group's
+                                    // name in a pill - a personal and a
+                                    // group root of the same name tell
+                                    // themselves apart (groups.md).
+                                    Text(
+                                        g,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF6B3FB5),
+                                        modifier = Modifier
+                                            .padding(start = 6.dp)
+                                            .background(
+                                                Color(0xFFF1ECFB),
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
                             if (!row.isDir) {
                                 Text(
                                     formatSize(row.size),

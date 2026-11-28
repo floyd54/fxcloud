@@ -345,17 +345,16 @@ everything around managing them:
   consumption, members with roles (manager/member, switch, remove,
   add). Create asks name + quota; delete refuses while members or
   files remain and the server's 409 reason becomes the dialog text.
-  The root listing gains the group badge (the web's `.group-badge`),
-  which means `Row` learns `owner_group_id`.
-- **Keys - investigate first.** Members open group content through
-  envelopes in `group_keys`, byte-for-byte the share envelope shape
-  (groups.md section 12), and the app's Chain already holds the
-  opening primitive for mounts. The open question for the build: which
-  endpoint delivers a *member's* group envelope to the tab - the web
-  gets it in its listing/mount flow, and the app must call the same
-  one (or the same shape of it). The manager's pending-key
-  distribution UI stays web-side in v1 (groups.md decision 7 lives in
-  the folder UI); the app only reads what it is given.
+  The root listing gains the group badge (the web's `.group-badge`
+  with the group's name), which means `Row` learns `group_name`.
+- **Keys - resolved.** Members fetch their envelopes from
+  `GET /api/groups/keys` and open them into the same key map as
+  share envelopes (byte-identical shape and AAD,
+  `shareEnvelopeAad(file_id, username)`); `mountStart` already
+  treats a group root exactly like a mount, so `keyFor` needs no
+  group-specific branch at all. The manager's pending-key
+  distribution UI stays web-side in v1 (groups.md decision 7 lives
+  in the folder UI); the app only reads what it is given.
 - **Boundaries kept:** no share-to-group in the app (G2 decides
   that), no user administration (stays web), and the group-root
   bootstrap (`POST /api/files/folder {"group": ...}`) follows
