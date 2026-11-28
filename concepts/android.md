@@ -361,6 +361,55 @@ everything around managing them:
   bootstrap (`POST /api/files/folder {"group": ...}`) follows
   whatever the web's create flow does - mirrored, not invented.
 
+## Folder sync - automatic upload of a phone folder
+
+The killer feature: point a folder on the phone (DCIM/Camera, a notes
+folder) at a server folder and fxcloud keeps the server current - the
+auto-upload Nextcloud never quite managed.
+
+- **Direction is one-way (v1): phone -> server.** New and modified
+  files are uploaded; nothing is ever deleted or overwritten from the
+  server side. Two-way sync is explicitly out: conflicts and delete
+  propagation are a different product with a different danger
+  profile, and the camera use-case - the one that matters - never
+  needs it.
+- **Source: a SAF tree** (`OpenDocumentTree`, the picker the folder
+  upload already uses): a persistent URI permission, no runtime
+  storage permissions, scoped exactly to the picked folder.
+- **Target: any server folder** chosen in the existing destination
+  picker. The bytes travel through the app's own `uploadOne` -
+  encryption (fresh file key under the folder's), the names_enc
+  temp-rename zone, quota checks and the server's version pinning
+  all come for free. A *changed* file overwrites in place
+  (`putContent` on the recorded id), so the server pins the previous
+  version instead of accumulating duplicates.
+- **Change detection:** a manifest next to the rules (app-private
+  storage): per source file size + last-modified and the server id
+  it became. First run is the watermark (everything newer than
+  setup), later runs are new-or-changed only; the recorded id is
+  what makes a re-upload an overwrite, not a second row.
+- **When it runs:** (1) **Sync now** with live progress in the sync
+  screen, (2) a silent catch-up on app open, (3) a WorkManager
+  periodic worker (15 minutes - the platform's own floor). No
+  foreground service, no notification permission: battery and Play
+  policy stay clean, and the status screen is the truth - last run
+  (uploaded / skipped / failed), next run, per-rule.
+- **The screen:** user menu -> "Folder sync": the rules (source,
+  target, toggle, last/next run, last result), add = pick tree +
+  pick target, per-rule Sync now. A failure keeps its message on
+  the rule (full quota, refused save) instead of vanishing into a
+  log nobody reads.
+- **Boundaries:** no deletion propagation, no down-sync, no conflict
+  handling; EXIF/location travels inside the file as always (no
+  location permission is requested - MediaStore is not read at all);
+  the sync stops when the session dies and resumes after the next
+  unlock.
+
+Implementation phases: **1)** rules + storage + the two pickers +
+manual "Sync now" with progress (end-to-end testable), **2)** the
+change manifest + watermark + catch-up on open, **3)** WorkManager
+periodic + status polish.
+
 ## Tests
 
 - Host JUnit: the golden fixtures through JNI (the app's `ffi_vectors`
