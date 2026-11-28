@@ -367,6 +367,30 @@ everything around managing them:
 - **Boundaries kept:** no share-to-group in the app (G2 decides
   that), and no user administration (stays web).
 
+## Feature queue (user-confirmed order)
+
+The slices after groups, in the order the user confirmed them; a
+tester report jumps the queue. The localization quickie ships
+server/web-side (the app itself stays English in v1).
+
+1. ~~Groups~~ - done (admin surface, cards, badge, envelopes,
+   bootstrap).
+2. ~~Lokalisierung~~ - done: per-language login banner
+   (`FXCLOUD_LOGIN_BANNER_<LANG>` over the base notice), `fr` in
+   the server's language whitelist, the French dictionary, and
+   `?lang=` as a real choice (query, then localStorage, then the
+   cookie - the chain `detect()` walks).
+3. HTML preview in the app (the preview list minus html today).
+4. **README folder banner:** a folder holding a `README.md` shows
+   it as a banner at the top of its listing (Nextcloud style - the
+   user uses this often). Read the row when the folder opens,
+   render it as markdown, collapse beyond a few lines; in an
+   encrypted tree it reads through the same key path as any file.
+5. Multi-file upload.
+6. Public links (the app mints them; reading a link stays
+   web-side in v1).
+7. Folder sync (design below).
+
 ## Folder sync - automatic upload of a phone folder
 
 The killer feature: point a folder on the phone (DCIM/Camera, a notes

@@ -12,12 +12,20 @@ Current languages, in switcher order:
 |------|------------------|----------------------------------------|
 | de   | German           | first flag in the switcher             |
 | en   | English          | default, source text, fallback          |
-| tlh  | Klingon          | third flag; proof the engine is N-ready |
+| fr   | French           | after English; banner per language     |
+| tlh  | Klingon          | last flag; proof the engine is N-ready |
 
 English is the default on purpose: without a stored choice the UI starts on
 English and never sniffs the browser language. Whoever wants another
 language picks the flag once; the choice sticks in
 `localStorage["fxcloud.lang"]`.
+
+A language joins the server too: the cookie whitelist and the request's
+language chain live in `UI_LANGS` (`src/web/ui.rs`), and a per-language
+login banner is one `FXCLOUD_LOGIN_BANNER_<LANG>` variable next to the
+base `FXCLOUD_LOGIN_BANNER` (INSTALL.md). The guide serves
+`help-<lang>.html` when `USERGUIDE.<lang>.md` exists and falls back to
+the English guide until it does.
 
 ## What a new language needs
 
@@ -31,8 +39,8 @@ Five pieces, all in `frontend/assets/i18n.js`:
    order (flag order is `CODES` order, English stays the default):
 
    ```js
-   var LANGS = { de: DE, en: EN, tlh: TLH, xx: XX };
-   var CODES = ["de", "en", "tlh", "xx"];
+   var LANGS = { de: DE, en: EN, fr: FR, tlh: TLH, xx: XX };
+   var CODES = ["de", "en", "fr", "tlh", "xx"];
    ```
 
 3. **A flag** in `flag(code)`: a tiny inline SVG, deliberately not an emoji

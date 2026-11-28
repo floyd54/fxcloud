@@ -193,6 +193,8 @@ start_server() {
   FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=2 \
     FXCLOUD_WEBAUTHN_ANDROID_ORIGIN=android:apk-key-hash:SUITETEST \
     FXCLOUD_LOGIN_BANNER="Demonstration server - files here are deleted regularly without warning" \
+    FXCLOUD_LOGIN_BANNER_DE="Demonstrationsserver - Dateien hier werden regelmäßig ohne Vorwarnung gelöscht" \
+    FXCLOUD_LOGIN_BANNER_FR="Serveur de démonstration - les fichiers sont régulièrement supprimés sans préavis" \
     "$BIN" >>"$ROOT/server.log" 2>&1 &
   echo $! > "$ROOT/server.pid"
   local code=000
@@ -1167,8 +1169,8 @@ grep -q 'return Promise\.resolve(false);' "$UI2" \
   || bad "saveEditor does not report success/failure"
 for DKEY in act.discard editor.unsaved.title editor.unsaved.body; do
   ND=$(grep -c "\"$DKEY\":" "$REPO/frontend/assets/i18n.js")
-  [ "$ND" = "3" ] && ok "$DKEY ships in all three dictionaries" \
-    || bad "$DKEY appears $ND times in i18n.js, expected 3"
+  [ "$ND" = "4" ] && ok "$DKEY ships in all four dictionaries" \
+    || bad "$DKEY appears $ND times in i18n.js, expected 4"
 done
 
 # ---- create new text files ----
@@ -1581,11 +1583,11 @@ for k in $VKEYS; do
 done
 [ "$LEFT" = "0" ] && ok "the purge removes the version blobs" || bad "$LEFT version blobs survived the purge"
 
-note "version history: the i18n keys ship in all three dictionaries"
+note "version history: the i18n keys ship in all four dictionaries"
 NVH=$(grep -c '"versions.history":' "$REPO/frontend/assets/i18n.js")
-[ "$NVH" = "3" ] && ok "versions.history translated en/de/tlh" || bad "versions.history appears $NVH times, expected 3"
+[ "$NVH" = "4" ] && ok "versions.history translated en/de/fr/tlh" || bad "versions.history appears $NVH times, expected 4"
 NSET=$(grep -c '"settings.versioning":' "$REPO/frontend/assets/i18n.js")
-[ "$NSET" = "3" ] && ok "settings.versioning translated en/de/tlh" || bad "settings.versioning appears $NSET times, expected 3"
+[ "$NSET" = "4" ] && ok "settings.versioning translated en/de/fr/tlh" || bad "settings.versioning appears $NSET times, expected 4"
 
 # ---- group folders (concepts/groups.md) ------------------------------------
 # A group is a storage principal of its own (section 3): the creator staffs
@@ -1750,10 +1752,10 @@ note "group folders: a group is deleted only once it is empty"
   && [ "$(reqcode DELETE "/api/admin/groups/$GID" "$JA")" = "200" ] \
   && ok "emptied and unmembered, the group deletes cleanly" || bad "empty-group delete failed"
 
-note "group folders: the i18n keys ship in all three dictionaries"
+note "group folders: the i18n keys ship in all four dictionaries"
 for GKEY in admin.groups group.newFolder group.distribute; do
   NGK=$(grep -c "\"$GKEY\":" "$REPO/frontend/assets/i18n.js")
-  [ "$NGK" = "3" ] && ok "$GKEY translated en/de/tlh" || bad "$GKEY appears $NGK times, expected 3"
+  [ "$NGK" = "4" ] && ok "$GKEY translated en/de/fr/tlh" || bad "$GKEY appears $NGK times, expected 4"
 done
 
 # ---- public links (concepts/public_links.md) ------------------------------
@@ -1964,6 +1966,8 @@ wait 2>/dev/null
 FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=3600 \
   FXCLOUD_WEBAUTHN_ANDROID_ORIGIN=android:apk-key-hash:SUITETEST \
   FXCLOUD_LOGIN_BANNER="Demonstration server - files here are deleted regularly without warning" \
+  FXCLOUD_LOGIN_BANNER_DE="Demonstrationsserver - Dateien hier werden regelmäßig ohne Vorwarnung gelöscht" \
+  FXCLOUD_LOGIN_BANNER_FR="Serveur de démonstration - les fichiers sont régulièrement supprimés sans préavis" \
   "$BIN" >>"$ROOT/server.log" 2>&1 &
 echo $! > "$ROOT/server.pid"
 for _ in $(seq 1 100); do
@@ -2879,7 +2883,7 @@ fi
 # ---- language switch (i18n.js) ----
 # English stays the default; German is the first flag in the switcher. The
 # dictionaries have to agree key for key and every marked key has to exist
-# in both, or a translated page falls back to English mid-sentence - the
+# in all four, or a translated page falls back to English mid-sentence - the
 # failure no parser above would notice.
 note "language switch: English default, German first, dictionaries in step"
 I18N_JS="$REPO/frontend/assets/i18n.js"
@@ -2905,15 +2909,21 @@ grep -q 'class="lang-switch auth-lang" id="lang-switch"' "$LOGIN_HTML" \
 grep -q 'var currentCode = "en"' "$I18N_JS" \
   && ok "English is the default language" \
   || bad "the default language is not English"
-grep -q 'var CODES = \["de", "en", "tlh"\]' "$I18N_JS" \
-  && ok "the switcher offers German, English and Klingon - German first" \
-  || bad "the switcher order is not de, en, tlh"
+grep -q 'var CODES = \["de", "en", "fr", "tlh"\]' "$I18N_JS" \
+  && ok "the switcher offers German, English, French and Klingon - German first" \
+  || bad "the switcher order is not de, en, fr, tlh"
 grep -q 'code === "tlh"' "$I18N_JS" \
   && ok "Klingon carries its own flag" \
   || bad "no flag is drawn for Klingon"
 grep -q 'tlhIngan Hol' "$I18N_JS" \
   && ok "the Klingon flag names itself tlhIngan Hol" \
   || bad "the Klingon endonym is missing"
+grep -q 'code === "fr"' "$I18N_JS" \
+  && ok "French carries its own flag" \
+  || bad "no flag is drawn for French"
+grep -q 'fr: "Fran\\u00e7ais"' "$I18N_JS" \
+  && ok "the French endonym is registered" \
+  || bad "the French endonym is missing"
 # The switcher is a dropdown, not a row of flags: one current-flag button
 # opens a menu with every language, however many CODES grows.
 grep -q 'className = "lang-current"' "$I18N_JS" \
@@ -3000,14 +3010,14 @@ if "$NODE" -e '
   if (trigger.getAttribute("aria-haspopup") !== "true") fail("trigger lacks aria-haspopup");
   if (trigger.getAttribute("aria-expanded") !== "false") fail("trigger starts announced-open");
   if (!menu.hidden) fail("the menu starts open");
-  if (menu.children.length !== 3) fail("menu lists " + menu.children.length + " languages");
+  if (menu.children.length !== 4) fail("menu lists " + menu.children.length + " languages");
   if (menu.children[0].getAttribute("data-lang") !== "de") fail("menu does not start with German");
   if (menu.children[1].className.indexOf("active") < 0) fail("English is not marked active");
   I.setLang("tlh");
   trigger = box.children[0];
   menu = box.children[1];
   if (trigger.innerHTML.indexOf("rotate(240") < 0) fail("switching to Klingon does not redraw the trigger flag");
-  if (menu.children[2].className.indexOf("active") < 0) fail("Klingon is not marked active after the switch");
+  if (menu.children[3].className.indexOf("active") < 0) fail("Klingon is not marked active after the switch");
   if (trigger.getAttribute("aria-expanded") !== "false") fail("a switch leaves the trigger announced-open");
   I.setLang("en");
   process.exit(ok ? 0 : 1);
@@ -3033,7 +3043,7 @@ if "$NODE" -e '
   globalThis.window = globalThis;
   require(process.argv[1]);
   const I = globalThis.I18N;
-  const codes = ["de", "en", "tlh"];
+  const codes = ["de", "en", "fr", "tlh"];
   const ref = Object.keys(I.dict("en")).sort();
   let bad = 0;
   for (const c of codes) {
@@ -3322,8 +3332,8 @@ grep -q 'el\.tagName === "INPUT" || el\.tagName === "TEXTAREA" || el\.isContentE
   && ok "arrows never fire while the caret sits in the editor" \
   || bad "the arrow handler does not spare text inputs"
 NAVL=$(grep -c '"preview\.\(prev\|next\)"' "$REPO/frontend/assets/i18n.js")
-[ "$NAVL" = "6" ] && ok "both arrow labels exist in all three dictionaries" \
-  || bad "preview.prev/next appear $NAVL times in i18n.js, expected 6"
+[ "$NAVL" = "8" ] && ok "both arrow labels exist in all four dictionaries" \
+  || bad "preview.prev/next appear $NAVL times in i18n.js, expected 8"
 grep -q 'buildGallery(previewEntry)' "$UI" \
   && ok "a language switch restamps the arrow labels" \
   || bad "the arrow labels stay in the old language"
@@ -3638,6 +3648,28 @@ curl -s "$BASE/login" | grep -q 'class="server-banner"' \
 curl -s "$BASE/api/login-banner" | grep -q '"banner":"Demonstration server' \
   && ok "the banner rides the API for the app" \
   || bad "login-banner API: $(curl -s "$BASE/api/login-banner")"
+# The per-language banner (FXCLOUD_LOGIN_BANNER_<LANG> over the base):
+# the query wins, the UI's cookie decides without one, an unknown
+# language and the app's plain call fall back to the base notice, and
+# the guide without a French translation serves the English one.
+curl -s "$BASE/login?lang=fr" | grep -q 'Serveur de démonstration' \
+  && ok "?lang=fr renders the French banner on the login page" \
+  || bad "fr banner via ?lang= (page carries no French notice)"
+curl -s -H 'Cookie: fxcloud_lang=fr' "$BASE/login" | grep -q 'Serveur de démonstration' \
+  && ok "the fr language cookie picks the French banner" \
+  || bad "fr banner via the fxcloud_lang cookie"
+curl -s "$BASE/login?lang=de" | grep -q 'Demonstrationsserver' \
+  && ok "?lang=de renders the German banner" \
+  || bad "de banner via ?lang="
+curl -s "$BASE/api/login-banner?lang=fr" | grep -q '"banner":"Serveur de d' \
+  && ok "the API answers the French banner for ?lang=fr" \
+  || bad "login-banner fr: $(curl -s "$BASE/api/login-banner?lang=fr")"
+curl -s "$BASE/login?lang=xx" | grep -q 'Demonstration server' \
+  && ok "an unknown ?lang falls back to the base banner" \
+  || bad "an unknown language did not fall back to the base banner"
+curl -s "$BASE/help?lang=fr" | grep -q '?lang=de' \
+  && ok "the guide without a French translation serves the English one" \
+  || bad "help?lang=fr did not serve a help page"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot
@@ -3939,8 +3971,8 @@ grep -q 'loadSessions' "$REPO/frontend/assets/app.js" \
   && ok "the settings dialog loads, renders and revokes sessions" \
   || bad "the session UI is not wired in app.js"
 NI18N=$(grep -c '"settings.sessions":' "$REPO/frontend/assets/i18n.js")
-[ "$NI18N" = "3" ] && ok "the sessions strings exist in all three languages" \
-  || bad "settings.sessions appears $NI18N times, want 3"
+[ "$NI18N" = "4" ] && ok "the sessions strings exist in all four languages" \
+  || bad "settings.sessions appears $NI18N times, want 4"
 grep -q '"settings.sessionEndConfirm"' "$REPO/frontend/assets/i18n.js" \
   && grep -q '"settings.sessionRevokeOthersConfirm"' "$REPO/frontend/assets/i18n.js" \
   && ok "both end-session actions ask for confirmation first" \
@@ -3968,8 +4000,8 @@ grep -q 'max-height: min(' "$REPO/frontend/assets/style.css" \
   && ok "the dialog is capped at the viewport and its content scrolls" \
   || bad "the settings dialog has no height cap or scrolling pane"
 NS18N=$(grep -c '"settings.appearance":' "$REPO/frontend/assets/i18n.js")
-[ "$NS18N" = "3" ] && ok "the nav's Appearance label exists in all three languages" \
-  || bad "settings.appearance appears $NS18N times, want 3"
+[ "$NS18N" = "4" ] && ok "the nav's Appearance label exists in all four languages" \
+  || bad "settings.appearance appears $NS18N times, want 4"
 
 # ---- hardening batch: walk caps, origin warning, timing parity (F6/F8/F10) ----
 # Placed before the F1 section like the session pins above: the sign-ins

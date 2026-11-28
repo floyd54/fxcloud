@@ -49,6 +49,11 @@ pub struct Config {
     /// /api/login-banner for the app. Empty (the default) renders
     /// nothing at all.
     pub login_banner: String,
+    /// Per-language overrides of that notice
+    /// (`FXCLOUD_LOGIN_BANNER_EN/_DE/_FR`): the resolved language
+    /// picks the text, the base notice is the fallback for every
+    /// language without an override (and for tlh).
+    pub login_banner_i18n: std::collections::HashMap<String, String>,
     /// Registrations allowed per source address per ten minutes
     /// (10 by default - a personal cloud registers a handful in its
     /// whole life, never ten in ten minutes; closed tests behind
@@ -190,6 +195,20 @@ impl Config {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
             .unwrap_or_default();
+        // The same notice per language: FXCLOUD_LOGIN_BANNER_DE and
+        // _FR override it wherever the request's language resolves
+        // (src/web/ui.rs resolve_lang); an unset or empty variable
+        // leaves the base notice as the fallback for that language.
+        let mut login_banner_i18n = std::collections::HashMap::new();
+        for lang in ["en", "de", "fr"] {
+            let key = format!("FXCLOUD_LOGIN_BANNER_{}", lang.to_uppercase());
+            if let Ok(v) = std::env::var(&key) {
+                let v = v.trim().to_string();
+                if !v.is_empty() {
+                    login_banner_i18n.insert(lang.to_string(), v);
+                }
+            }
+        }
         // The registration door's price list (F1): every accepted
         // attempt pays an Argon2 hash whether or not the name is free,
         // so the budget exists against floods - configurable because
@@ -273,6 +292,7 @@ impl Config {
             webauthn_origin,
             webauthn_android_origins,
             login_banner,
+            login_banner_i18n,
             register_budget,
             office_url,
             office_origin,

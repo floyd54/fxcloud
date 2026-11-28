@@ -78,18 +78,25 @@ pub async fn index(
 pub async fn login_page(
     State(state): State<SharedState>,
     headers: header::HeaderMap,
+    Query(params): Query<LangQuery>,
 ) -> Result<Response, AppError> {
     if is_logged_in(&state, &headers).await {
         return Ok(Redirect::to("/").into_response());
     }
-    serve_asset("login.html", "", &state.config.login_banner)
+    let banner = banner_for_request(&state.config, params.lang.as_deref(), &headers);
+    serve_asset("login.html", "", &banner)
 }
 
-/// Query of the help page: an optional language override.
+/// Query of a page that can be asked for its language (?lang=).
 #[derive(Deserialize)]
-pub struct HelpQuery {
+pub struct LangQuery {
     pub lang: Option<String>,
 }
+
+/// The languages the server knows for a reader: exactly the list the
+/// dictionaries register in i18n.js (TRANSLATING.md) - a new language
+/// joins both or its cookie is silently ignored here.
+pub const UI_LANGS: &[&str] = &["en", "de", "tlh", "fr"];
 
 /// The language cookie the UI writes on every apply (`i18n.js`), so the
 /// server can serve the guide in the language the reader is already
@@ -100,8 +107,37 @@ fn lang_cookie(headers: &header::HeaderMap) -> Option<String> {
         pair.trim()
             .strip_prefix("fxcloud_lang=")
             .map(|v| v.to_string())
-            .filter(|v| matches!(v.as_str(), "en" | "de" | "tlh"))
+            .filter(|v| UI_LANGS.contains(&v.as_str()))
     })
+}
+
+/// The language for a request: an explicit whitelisted `?lang=` wins,
+/// then the UI's cookie, then English - the same chain i18n.js
+/// `detect()` walks on the client, so a banner and the page around it
+/// open in the same language.
+pub fn resolve_lang(query_lang: Option<&str>, headers: &header::HeaderMap) -> String {
+    query_lang
+        .filter(|l| UI_LANGS.contains(l))
+        .map(|l| l.to_string())
+        .or_else(|| lang_cookie(headers))
+        .unwrap_or_else(|| "en".to_string())
+}
+
+/// The login banner for this request: the language resolved the way
+/// the UI resolves it, then the per-language override the deployment
+/// set (`FXCLOUD_LOGIN_BANNER_<LANG>`), else the base notice.
+pub fn banner_for_request(
+    config: &crate::config::Config,
+    query_lang: Option<&str>,
+    headers: &header::HeaderMap,
+) -> String {
+    let lang = resolve_lang(query_lang, headers);
+    config
+        .login_banner_i18n
+        .get(&lang)
+        .map(String::as_str)
+        .unwrap_or(&config.login_banner)
+        .to_string()
 }
 
 /// GET /help - the user guide as a static page, in the reader's language.
@@ -113,18 +149,25 @@ fn lang_cookie(headers: &header::HeaderMap) -> Option<String> {
 /// troubleshooting.
 pub async fn help_page(
     headers: header::HeaderMap,
-    Query(params): Query<HelpQuery>,
+    Query(params): Query<LangQuery>,
 ) -> Result<Response, AppError> {
     let chosen = params
         .lang
         .as_deref()
-        .filter(|l| matches!(*l, "en" | "de" | "tlh"))
+        .filter(|l| UI_LANGS.contains(l))
         .map(|l| l.to_string());
     let lang = chosen
         .clone()
         .or_else(|| lang_cookie(&headers))
         .unwrap_or_else(|| "en".to_string());
-    let mut response = serve_asset(&format!("assets/help-{lang}.html"), "", "")?;
+    let mut response = match serve_asset(&format!("assets/help-{lang}.html"), "", "") {
+        Ok(r) => r,
+        // A language the guide has no translation for yet (fr) gets
+        // the English source rather than a 404: gen-help.js writes
+        // one help page per USERGUIDE.<lang>.md that exists.
+        Err(_) if lang != "en" => serve_asset("assets/help-en.html", "", "")?,
+        Err(e) => return Err(e),
+    };
     if let Some(wanted) = chosen {
         // Remember the choice the way the UI remembers its switcher.
         let cookie = format!("fxcloud_lang={wanted}; Path=/; Max-Age=31536000; SameSite=Lax");

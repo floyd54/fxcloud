@@ -1,4 +1,4 @@
-use axum::extract::{ConnectInfo, Path, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -14,6 +14,7 @@ use crate::models::{
     ChangePasswordRequest, LoginRequest, RegisterRequest, UpdateMeRequest, User, UserOption,
 };
 use crate::web::state::SharedState;
+use crate::web::ui::{banner_for_request, LangQuery};
 
 /// A real Argon2id hash of a fixed string, spent when the username does
 /// not exist: the unknown-name path pays the same verification a wrong
@@ -103,8 +104,14 @@ pub async fn register(
         .into_response())
 }
 
-pub async fn login_banner(State(state): State<SharedState>) -> Json<Value> {
-    Json(json!({ "banner": state.config.login_banner }))
+pub async fn login_banner(
+    State(state): State<SharedState>,
+    headers: HeaderMap,
+    Query(params): Query<LangQuery>,
+) -> Json<Value> {
+    Json(json!({
+        "banner": banner_for_request(&state.config, params.lang.as_deref(), &headers)
+    }))
 }
 
 /// POST /api/login – verify credentials and open a session.

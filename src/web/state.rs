@@ -692,6 +692,7 @@ mod tests {
             webauthn_origin: None,
             webauthn_android_origins: Vec::new(),
             login_banner: String::new(),
+            login_banner_i18n: std::collections::HashMap::new(),
             register_budget: 10,
             office_url: None,
             office_origin: None,

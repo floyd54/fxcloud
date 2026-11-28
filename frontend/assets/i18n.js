@@ -1238,7 +1238,626 @@
   };
 
   /*
-   * Klingon (tlhIngan Hol) - the third flag, and the proof that the engine
+   * French - the flag after English in the switcher, translated from the
+   * English source (TRANSLATING.md): same keys, same section comments,
+   * accents spelled like everywhere in this file.
+   */
+  var FR = {
+    // topbar
+    "nav.settings": "Param\u00e8tres",
+    "nav.admin": "Administration des utilisateurs",
+    "nav.help": "Aide",
+    "nav.signout": "Se d\u00e9connecter",
+    "storage.title": "espace utilis\u00e9 sur le quota",
+    "storage.of": "{used} sur {quota}",
+    "lang.aria": "Langue",
+
+    // toolbar
+    "files.new": "Nouveau fichier",
+    "files.newFolder": "Nouveau dossier",
+    "files.upload": "Importer un fichier",
+    "files.uploadFolder": "Importer un dossier",
+    "files.trash": "Corbeille",
+    "files.emptyTrash": "Vider la corbeille",
+    "files.showHidden": "Afficher les fichiers cach\u00e9s",
+    "files.showHiddenHint":
+      "Afficher les fichiers et dossiers dont le nom commence par un point",
+    "files.selectAll": "S\u00e9lectionner tous les \u00e9l\u00e9ments de ce dossier",
+    "files.loading": "Chargement\u2026",
+    "crumb.home": "Accueil",
+
+    // dropzone (three pieces around the <strong>)
+    "drop.a": "D\u00e9posez des fichiers",
+    "drop.b": "ou des dossiers entiers",
+    "drop.c": "ici pour les importer, ou utilisez les boutons ci-dessus.",
+
+    // table headers
+    "table.name": "Nom",
+    "table.size": "Taille",
+    "table.modified": "Modifi\u00e9",
+
+    // bulk action bar
+    "bulk.one": "1 \u00e9l\u00e9ment s\u00e9lectionn\u00e9",
+    "bulk.n": "{n} \u00e9l\u00e9ments s\u00e9lectionn\u00e9s",
+    "bulk.download": "T\u00e9l\u00e9charger",
+    "bulk.move": "D\u00e9placer vers\u2026",
+    "bulk.copy": "Copier vers\u2026",
+    "bulk.share": "Partager",
+    "bulk.delete": "Supprimer",
+    "bulk.restore": "\u267b Restaurer",
+    "bulk.purge": "Supprimer d\u00e9finitivement",
+    "bulk.clear": "Effacer la s\u00e9lection",
+
+    // shared verbs (row menu and dialogs)
+    "act.open": "Ouvrir",
+    "act.edit": "Modifier",
+    "act.preview": "Aper\u00e7u",
+    "act.rename": "Renommer",
+    "act.close": "Fermer",
+    // office editor overlay (concepts/office.md)
+    "office.open": "Ouvrir dans l'\u00e9diteur Office",
+    "office.close": "Fermer l'\u00e9diteur",
+    "office.failed": "Impossible d'ouvrir l'\u00e9diteur Office",
+    "act.cancel": "Annuler",
+    "act.save": "Enregistrer",
+    "act.discard": "Abandonner",
+    "act.remove": "Retirer",
+    "act.restore": "Restaurer",
+    "act.items": "{n} \u00e9l\u00e9ments",
+    "act.itemsP": "{n} \u00e9l\u00e9ment(s)",
+
+    // rows
+    "row.select": "S\u00e9lectionner",
+    "row.actions": "Actions",
+    "row.folder": "Dossier",
+    "row.purgeOn": "Suppression automatique le {date}",
+    "row.encTitle":
+      "chiffr\u00e9 dans le navigateur - le serveur ne stocke que le texte chiffr\u00e9",
+
+    // empty states
+    "empty.hidden1": "Seuls les fichiers cach\u00e9s sont ici.",
+    "empty.hidden2":
+      "Activez <b>Afficher les fichiers cach\u00e9s</b> dans la barre d'outils pour les voir.",
+    "empty.trash": "La corbeille est vide.",
+    "empty.folder1": "Ce dossier est vide.",
+    "empty.folder2":
+      "Importez un fichier ou cr\u00e9ez un dossier pour commencer.",
+
+    // share dialog
+    "share.title1": "Partager \"{name}\"",
+    "share.titleN": "Partager {n} \u00e9l\u00e9ments",
+    "share.userAria": "Utilisateur avec qui partager",
+    "share.perm.read": "Lecture",
+    "share.perm.write": "\u00c9criture",
+    "share.perm.create": "Cr\u00e9ation",
+    "share.perm.delete": "Suppression",
+    "share.perm.share": "Partage",
+    "share.add": "Partager",
+    "share.cannotLoad": "Impossible de charger les utilisateurs",
+    "share.everySelected":
+      "Chaque \u00e9l\u00e9ment s\u00e9lectionn\u00e9 re\u00e7oit le m\u00eame partage et les m\u00eames autorisations.",
+    "share.none": "Pas encore partag\u00e9 avec quelqu'un.",
+    "share.noUsers": "Pas encore d'autres utilisateurs",
+    "share.inactive": " \u2014 inactif",
+    "share.fp": "Empreinte de la cl\u00e9 de {user} : ",
+    "share.noEnc":
+      "{user} n'a pas configur\u00e9 le chiffrement - les \u00e9l\u00e9ments chiffr\u00e9s restent illisibles pour lui.",
+    "share.changedShort": "cl\u00e9 modifi\u00e9e : {new} (\u00e9tait {old})",
+    "share.confirmChanged":
+      "L'empreinte de la cl\u00e9 de {user} A CHANG\u00c9.\n\n" +
+      "Avant :     {before}\nMaintenant : {now}\n\n" +
+      "Un changement est normal apr\u00e8s une r\u00e9cup\u00e9ration ou un nouvel appareil - " +
+      "c'est aussi ainsi qu'un serveur interm\u00e9diaire remettra sa propre cl\u00e9 \u00e0 " +
+      "quelqu'un d'autre. Comparez la nouvelle empreinte avec lui hors ligne " +
+      "avant de partager quoi que ce soit de chiffr\u00e9. Continuer ?",
+    "share.confirmNew":
+      "Empreinte de la cl\u00e9 de {user} :\n\n    {fp}\n\n" +
+      "Comparez-la avec ce qu'il voit dans son propre fxcloud (badge, puis " +
+      "\"Afficher les infos de cl\u00e9\") si vous voulez \u00eatre s\u00fbr qu'aucun " +
+      "interm\u00e9diaire ne s'interpose. Elle est m\u00e9moris\u00e9e \u00e0 partir de " +
+      "maintenant, tout changement ult\u00e9rieur sera signal\u00e9. Continuer ?",
+    "share.noKeyConfirm":
+      "{user} n'a pas configur\u00e9 le chiffrement, les \u00e9l\u00e9ments chiffr\u00e9s " +
+      "ne peuvent donc pas \u00eatre ouverts de son c\u00f4t\u00e9.\n\nPartager quand m\u00eame ?",
+    "share.cancelled":
+      "Le partage a \u00e9t\u00e9 annul\u00e9 : avec des cl\u00e9s verrouill\u00e9es, aucune enveloppe ne peut \u00eatre scell\u00e9e.",
+    "share.result": "{n} \u00e9l\u00e9ment(s) sur {m} partag\u00e9(s) avec {user}.",
+    "share.nothing": "Rien n'a \u00e9t\u00e9 partag\u00e9.",
+
+    // version history dialog
+    "versions.history": "Historique des versions",
+    "versions.title1": "Historique des versions de \"{name}\"",
+    "versions.empty": "Pas encore de versions pr\u00e9c\u00e9dentes.",
+    "versions.current": "Actuelle",
+    "versions.restoreConfirm":
+      "Restaurer cette version ? Le contenu actuel devient la version la plus r\u00e9cente.",
+    "versions.deleteConfirm": "Supprimer cette version et ses octets ?",
+
+    // move / copy dialog
+    "transfer.moveTitle": "D\u00e9placer {what} vers\u2026",
+    "transfer.copyTitle": "Copier {what} vers\u2026",
+    "transfer.moveHere": "D\u00e9placer ici",
+    "transfer.copyHere": "Copier ici",
+    "transfer.noSub": "Pas de sous-dossiers ici.",
+    "transfer.noKeyMove":
+      "Impossible de d\u00e9placer un \u00e9l\u00e9ment chiffr\u00e9 alors que cet onglet ne d\u00e9tient aucune cl\u00e9.",
+    "transfer.ownerMoveOnly":
+      "Un \u00e9l\u00e9ment chiffr\u00e9 ne peut \u00eatre d\u00e9plac\u00e9 que par son propri\u00e9taire : son enregistrement de cl\u00e9 doit \u00eatre r\u00e9associ\u00e9 \u00e0 la destination.",
+    "transfer.noneMove":
+      "Aucun des \u00e9l\u00e9ments s\u00e9lectionn\u00e9s ne peut \u00eatre d\u00e9plac\u00e9.",
+    "transfer.noneCopy":
+      "Aucun des \u00e9l\u00e9ments s\u00e9lectionn\u00e9s ne peut \u00eatre copi\u00e9.",
+    "transfer.copyBlocked":
+      "Impossible de copier {what}.\n\n" +
+      "Une copie re\u00e7oit un nouvel identifiant de ligne, et le " +
+      "r\u00e9enveloppement d'un enregistrement de cl\u00e9 pour une nouvelle " +
+      "ligne n'est pas encore branch\u00e9 sur la copie. D\u00e9placez-le, ou " +
+      "t\u00e9l\u00e9chargez-le et r\u00e9importez-le.",
+    "transfer.rollback":
+      "\"{name}\" n'a pas pu \u00eatre d\u00e9plac\u00e9 ({msg}), et son enregistrement " +
+      "de cl\u00e9 n'a pas pu \u00eatre remis non plus.\n\n" +
+      "Son enregistrement indique maintenant le dossier de destination - " +
+      "d\u00e9placez-le l\u00e0 d\u00e8s que le d\u00e9placement est autoris\u00e9, et il " +
+      "s'ouvrira \u00e0 nouveau.",
+
+    // prompts (client-side, one line each) and inline file creation
+    "prompt.newFolder": "Nom du nouveau dossier :",
+    "prompt.newFile": "Nom du nouveau fichier :",
+    "prompt.rename": "Renommer en :",
+    "file.textOnly":
+      "Seuls des fichiers texte peuvent \u00eatre cr\u00e9\u00e9s ici (.txt, .md, .csv, code, ...).\n" +
+      "Importez plut\u00f4t d'autres types de fichiers.",
+    "file.encFail":
+      "Le nouveau fichier n'a pas pu \u00eatre chiffr\u00e9, il a donc \u00e9t\u00e9 supprim\u00e9 : {msg}",
+
+    // confirms and batch reports
+    "confirm.purgeOne":
+      "Supprimer d\u00e9finitivement cet \u00e9l\u00e9ment ? Cette action est irr\u00e9versible.",
+    "confirm.purgeN":
+      "Supprimer d\u00e9finitivement {n} \u00e9l\u00e9ment(s) ? Cette action est irr\u00e9versible.",
+    "confirm.emptyTrash":
+      "Vider la corbeille ? Chaque \u00e9l\u00e9ment qu'elle contient est d\u00e9finitivement supprim\u00e9.",
+    "confirm.moveFolder":
+      "D\u00e9placer le dossier \"{name}\" et tout son contenu vers la corbeille ?",
+    "confirm.moveFile": "D\u00e9placer le fichier \"{name}\" vers la corbeille ?",
+    "confirm.bulkDelete":
+      "D\u00e9placer {n} \u00e9l\u00e9ment(s) sur {m} s\u00e9lectionn\u00e9(s) vers la corbeille ?",
+    "batch.files": "{k} fichier(s) \u00b7 {size}",
+    "batch.folders": "{k} dossier(s) \u00b7 avec tout leur contenu",
+    "batch.skipped":
+      "{missing} \u00e9l\u00e9ment(s) sur {total} s\u00e9lectionn\u00e9(s) ignor\u00e9(s) \u2014 permission manquante.",
+    "batch.failed": "{failed} \u00e9l\u00e9ment(s) sur {n} en \u00e9chec :",
+
+    // upload, preview, editor
+    "upload.at": "Import de {i}/{n} \u2014 {path}",
+    "upload.encrypted": " (chiffr\u00e9)",
+    "upload.failed": "{n} \u00e9l\u00e9ment(s) sur {m} n'ont pas pu \u00eatre import\u00e9s :",
+    "upload.itemFail": "{path} \u2014 {msg}",
+    "preview.failedWhy":
+      "\u00c9chec de l'aper\u00e7u : {why} - utilisez le t\u00e9l\u00e9chargement \u00e0 la place.",
+    "preview.failed":
+      "\u00c9chec de l'aper\u00e7u - le fichier est peut-\u00eatre indisponible. Utilisez le t\u00e9l\u00e9chargement \u00e0 la place.",
+    "preview.decrypting": "D\u00e9chiffrement de l'aper\u00e7u...",
+    "preview.encHint":
+      "ce fichier est chiffr\u00e9 - activez le chiffrement depuis le badge pour l'afficher en aper\u00e7u",
+    "preview.encEditHint":
+      "ce fichier est chiffr\u00e9 - activez le chiffrement depuis le badge pour le modifier",
+    "preview.newTab": "Ouvrir dans un nouvel onglet",
+    "preview.pdfNoEmbed": "Ce navigateur ne peut pas afficher les PDF dans la page - ouvrez-le dans un nouvel onglet.",
+    "preview.prev": "Pr\u00e9c\u00e9dent",
+    "preview.next": "Suivant",
+    "editor.loading": "chargement...",
+    "editor.saving": "enregistrement...",
+    "editor.saved": "enregistr\u00e9",
+    "editor.loadFailed": "\u00e9chec du chargement : {msg}",
+    "editor.saveFailed": "\u00e9chec de l'enregistrement : {msg}",
+    "editor.unsaved": "* non enregistr\u00e9",
+    "editor.unsaved.title": "Modifications non enregistr\u00e9es",
+    "editor.unsaved.body": "\"{name}\" comporte des modifications non enregistr\u00e9es.",
+    "editor.meta": "{lines} lignes, {chars} caract\u00e8res",
+    "editor.markdown": "Markdown",
+
+    // settings dialog
+    "settings.title": "Param\u00e8tres",
+    "settings.account": "Compte",
+    "settings.appearance": "Apparence",
+    "settings.username": "Nom d'utilisateur",
+    "settings.since": "Membre depuis",
+    "settings.storage": "Stockage",
+    "settings.displayName": "Nom affich\u00e9",
+    "settings.theme": "Th\u00e8me",
+    "settings.light": "Clair",
+    "settings.dark": "Sombre",
+    "settings.password": "Mot de passe",
+    "settings.passCurrent": "Mot de passe actuel",
+    "settings.passNew": "Nouveau mot de passe (8 caract\u00e8res minimum)",
+    "settings.passChange": "Changer le mot de passe",
+    "settings.passkeys": "Passkeys",
+    "settings.passkeysHint":
+      "Une passkey vous connecte avec un code PIN ou la biom\u00e9trie au lieu " +
+      "d'un mot de passe. La cl\u00e9 priv\u00e9e reste sur votre appareil ; le " +
+      "serveur ne stocke que la cl\u00e9 publique, donc un appareil perdu peut " +
+      "\u00eatre retir\u00e9 ici.",
+    "settings.addPasskey": "Ajouter une passkey",
+    "settings.sessions": "Sessions",
+    "settings.sessionsHint":
+      "Chaque connexion est sa propre session, affich\u00e9e avec l'appareil " +
+      "utilis\u00e9. Terminez celles que vous ne reconnaissez pas - cet appareil " +
+      "est d\u00e9connect\u00e9 aussit\u00f4t.",
+    "settings.sessionCurrent": "{device} (cet appareil)",
+    "settings.sessionUnknown": "appareil inconnu",
+    "settings.sessionCreated": "connect\u00e9 le {date}",
+    "settings.sessionLastUsed": "derni\u00e8re utilisation {date}",
+    "settings.sessionExpires": "expire le {date}",
+    "settings.sessionEndConfirm":
+      "Terminer cette session ? {device} sera d\u00e9connect\u00e9 aussit\u00f4t.",
+    "settings.sessionRevokeOthersConfirm":
+      "Se d\u00e9connecter partout ailleurs ? Chaque autre appareil devra se reconnecter.",
+    "settings.sessionEnded": "Sessions termin\u00e9es : {n}.",
+    "settings.sessionsRevokeOthers": "Se d\u00e9connecter partout ailleurs",
+    "settings.lang": "Langue",
+    "settings.langHint":
+      "S'applique imm\u00e9diatement et est m\u00e9moris\u00e9e dans ce navigateur.",
+    "settings.nameEmpty": "Le nom affich\u00e9 ne peut pas \u00eatre vide.",
+    "settings.nameSaved": "Nom affich\u00e9 enregistr\u00e9.",
+    "settings.themeSaved": "Th\u00e8me enregistr\u00e9.",
+    "settings.passShort":
+      "Le nouveau mot de passe doit comporter au moins 8 caract\u00e8res.",
+    "settings.passChanged":
+      "Mot de passe chang\u00e9. Les autres sessions de ce compte ont \u00e9t\u00e9 d\u00e9connect\u00e9es.",
+    "settings.versioning": "Historique des versions",
+    "settings.versioningHint":
+      "Nombre de versions conserv\u00e9es pour chaque fichier. 0 d\u00e9sactive la limite respective.",
+    "settings.keepN": "Versions par fichier",
+    "settings.keepDays": "Conserver pendant (jours)",
+    "settings.versioningSaved": "Param\u00e8tres d'historique enregistr\u00e9s.",
+
+    // passkeys
+    "passkey.added": "ajout\u00e9e le {date}",
+    "passkey.lastUsed": "derni\u00e8re utilisation {date}",
+    "passkey.empty": "Aucune passkey enregistr\u00e9e pour l'instant.",
+    "passkey.nameEmpty": "Le nom de la passkey ne peut pas \u00eatre vide.",
+    "passkey.renamed": "Passkey renomm\u00e9e.",
+    "passkey.removed": "Passkey supprim\u00e9e.",
+    "passkey.cancelled": "La cr\u00e9ation de la passkey a \u00e9t\u00e9 annul\u00e9e.",
+    "passkey.addedStatus": "Passkey ajout\u00e9e.",
+    "passkey.https":
+      "Les passkeys n\u00e9cessitent HTTPS (ou localhost) - ce navigateur les bloque ici.",
+    "passkey.namePrompt":
+      "Nom de la nouvelle passkey (par exemple : \"t\u00e9l\u00e9phone\", \"cl\u00e9 de s\u00e9curit\u00e9\") :",
+    "passkey.renamePrompt": "Nouveau nom pour cette passkey :",
+    "passkey.deviceRefused":
+      "La cr\u00e9ation de la passkey a \u00e9t\u00e9 annul\u00e9e ou refus\u00e9e par l'appareil.",
+    "passkey.removeConfirm":
+      "Retirer la passkey \"{label}\" ? Cet appareil ne pourra plus se connecter avec elle.",
+
+    // admin table + reset dialog
+    "admin.title": "Administration des utilisateurs",
+    "admin.user": "Utilisateur",
+    "admin.status": "Statut",
+    "admin.role": "R\u00f4le",
+    "admin.quota": "Quota",
+    "admin.active": "Actif",
+    "admin.inactive": "Inactif",
+    "admin.admin": "Admin",
+    "admin.member": "Membre",
+    "admin.quotaMiB": "Quota en Mio",
+    "admin.used": "{size} utilis\u00e9s",
+    "admin.deactivate": "D\u00e9sactiver",
+    "admin.activate": "Activer",
+    "admin.revoke": "R\u00e9voquer le statut d'admin",
+    "admin.make": "Nommer admin",
+    "admin.resetPw": "R\u00e9initialiser le mot de passe",
+    "admin.deleteUser": "Supprimer le compte d\u00e9finitivement",
+    "admin.deleteUserConfirm":
+      "Ce compte et toutes ses donn\u00e9es (fichiers, cl\u00e9s, sessions, partages) seront irr\u00e9m\u00e9diablement supprim\u00e9s. Continuer ?",
+    "admin.quotaBad":
+      "Le quota doit \u00eatre un nombre non n\u00e9gatif de Mio.",
+
+    // group folders: the admin dialog's section, the member's bootstrap,
+    // and the manager's key distribution (concepts/groups.md sections 4-6)
+    "admin.groups": "Dossiers de groupe",
+    "admin.tabUsers": "Utilisateurs",
+    "group.empty": "Pas encore de dossiers de groupe.",
+    "group.newName": "Nom du nouveau groupe",
+    "group.newQuota": "Quota en Mio",
+    "group.create": "Cr\u00e9er le groupe",
+    "group.created": "Le groupe \"{name}\" est pr\u00eat.",
+    "group.delete": "Supprimer le groupe",
+    "group.deleteConfirm":
+      "Supprimer le groupe \"{name}\" ? Il doit d'abord \u00eatre vide : aucun membre, aucun dossier.",
+    "group.rename": "Renommer le groupe",
+    "group.members": "Membres",
+    "group.addMember": "Ajouter un membre",
+    "group.addUsername": "Nom d'utilisateur",
+    "group.makeManager": "Nommer gestionnaire",
+    "group.makeMember": "Nommer membre",
+    "group.manager": "Gestionnaire",
+    "group.member": "Membre",
+    "group.newFolder": "Nouveau dossier de groupe",
+    "group.pick": "Groupe",
+    "group.folderName": "Nom du dossier",
+    "group.bootstrap": "Cr\u00e9er le dossier",
+    "group.noGroups": "Vous n'appartenez pas encore \u00e0 un dossier de groupe.",
+    "group.badge": "Dossier de groupe",
+    "group.distribute": "Distribuer les cl\u00e9s de dossier",
+    "group.distributeFolder": "Dossier : {name}",
+    "group.allSet": "Chaque membre d\u00e9tient une cl\u00e9 pour ce dossier.",
+    "group.wrap": "Envelopper et envoyer",
+    "group.noPublicKey":
+      "Pas encore de cl\u00e9 publique - ce membre doit d'abord configurer le chiffrement des fichiers.",
+    "group.plainFolder":
+      "Ce dossier ne contient pas encore de contenu chiffr\u00e9 - ouvrez-le et enregistrez d'abord un fichier chiffr\u00e9.",
+    "group.needUnlock":
+      "D\u00e9verrouillez le chiffrement des fichiers pour envelopper les cl\u00e9s de dossier aux membres.",
+    "reset.title": "Mot de passe temporaire",
+    "reset.user": "Pour {user} :",
+    "reset.hint":
+      "Donnez ce mot de passe \u00e0 l'utilisateur. Il ne fonctionne que pour la prochaine connexion -- " +
+      "l'utilisateur devrait le changer dans les Param\u00e8tres tout de suite.",
+    "reset.copy": "Copier",
+    "reset.done": "Termin\u00e9",
+
+    // encryption panes (static HTML)
+    "enc.setup.title": "Activer le chiffrement des fichiers",
+    "enc.setup.lead1": "Les fichiers que vous importez sont chiffr\u00e9s",
+    "enc.setup.lead2": "dans ce navigateur",
+    "enc.setup.lead3":
+      "avant de quitter votre appareil. Le serveur re\u00e7oit du texte chiffr\u00e9, une cl\u00e9 envelopp\u00e9e " +
+      "et aucun contenu lisible - il peut quand m\u00eame voir les noms de fichiers, les tailles " +
+      "et les partages, car c'est ce dont un service de stockage a besoin.",
+    "enc.setup.useLogin": "Utiliser mon mot de passe de connexion fxcloud",
+    "enc.setup.usePass": "Choisir une phrase secr\u00e8te s\u00e9par\u00e9e",
+    "enc.setup.passLabel": "Votre mot de passe de connexion fxcloud",
+    "enc.passphrase": "Phrase secr\u00e8te de stockage",
+    "enc.repeatPass": "R\u00e9p\u00e9ter la phrase secr\u00e8te",
+    "enc.setup.go": "Continuer",
+    "enc.setup.hintLogin":
+      "La connexion fait d\u00e9j\u00e0 d\u00e9penser au serveur un hash Argon2id de 64 Mio, " +
+      "donc un seul mot de passe solide peut tout couvrir. Votre navigateur " +
+      "peut le remplir \u00e0 partir du mot de passe avec lequel vous vous \u00eates " +
+      "connect\u00e9, et il est v\u00e9rifi\u00e9 contre votre compte avant toute cr\u00e9ation de cl\u00e9.",
+    "enc.setup.hintSep":
+      "Une phrase secr\u00e8te s\u00e9par\u00e9e n'est jamais envoy\u00e9e nulle part ; seule la " +
+      "d\u00e9rivation Argon2id de 64 Mio s'ex\u00e9cute ici. C'est un secret de plus " +
+      "\u00e0 garder : sans lui vos fichiers ne pourront plus \u00eatre ouverts.",
+    "enc.saved.title": "Enregistrez votre cl\u00e9 de r\u00e9cup\u00e9ration",
+    "enc.saved.lead":
+      "C'est le seul moyen de retrouver l'acc\u00e8s \u00e0 vos fichiers chiffr\u00e9s si la " +
+      "phrase secr\u00e8te est oubli\u00e9e. Vous pouvez l'afficher \u00e0 nouveau depuis les " +
+      "param\u00e8tres quand vous connaissez cette phrase secr\u00e8te - et en \u00e9mettre " +
+      "une nouvelle \u00e0 cet endroit.",
+    "enc.saved.dl": "T\u00e9l\u00e9charger la cl\u00e9 de r\u00e9cup\u00e9ration",
+    "enc.saved.ack":
+      "J'ai enregistr\u00e9 cette cl\u00e9 de r\u00e9cup\u00e9ration en lieu s\u00fbr et hors ligne.",
+    "enc.saved.hint":
+      "Quiconque d\u00e9tient ce fichier peut d\u00e9chiffrer vos fichiers. Perdre \u00e0 la " +
+      "fois lui et la phrase secr\u00e8te signifie que personne - pas m\u00eame nous - " +
+      "ne pourra plus les lire.",
+    "enc.saved.go": "Activer le chiffrement",
+    "enc.unlock.title": "Cet onglet est non chiffr\u00e9",
+    "enc.unlock.lead":
+      "Saisissez votre phrase secr\u00e8te de stockage pour activer le chiffrement " +
+      "ici : les nouveaux fichiers et imports seront alors chiffr\u00e9s dans ce " +
+      "navigateur, et les fichiers chiffr\u00e9s de ce compte s'ouvriront. Les cl\u00e9s " +
+      "restent uniquement en m\u00e9moire dans cet onglet - un rechargement vous " +
+      "ram\u00e8ne \u00e0 Non chiffr\u00e9.",
+    "enc.unlock.recover": "Utiliser la cl\u00e9 de r\u00e9cup\u00e9ration",
+    "enc.unlock.go": "D\u00e9verrouiller",
+    "enc.recover.title": "R\u00e9cup\u00e9rer avec votre cl\u00e9 de r\u00e9cup\u00e9ration",
+    "enc.recover.lead":
+      "Collez les 64 chiffres hexad\u00e9cimaux, puis choisissez une nouvelle phrase " +
+      "secr\u00e8te de stockage. Tous les fichiers chiffr\u00e9s existants continuent de " +
+      "fonctionner : seule l'enveloppe ext\u00e9rieure change.",
+    "enc.recover.keyLabel": "Cl\u00e9 de r\u00e9cup\u00e9ration",
+    "enc.recover.passLabel": "Nouvelle phrase secr\u00e8te de stockage",
+    "enc.recover.back": "Retour",
+    "enc.recover.go": "R\u00e9cup\u00e9rer",
+    "enc.info.title": "Le chiffrement est activ\u00e9",
+    "enc.info.lead":
+      "Les imports sont chiffr\u00e9s dans ce navigateur. Comparez l'empreinte " +
+      "ci-dessous \u00e0 celle affich\u00e9e \u00e0 l'autre personne avant de faire confiance " +
+      "\u00e0 un \u00e9change de cl\u00e9s (D\u00c9CISION 6).",
+    "enc.info.fpLabel": "Empreinte de la cl\u00e9",
+    "enc.info.lock": "D\u00e9sactiver pour cet onglet",
+
+    // fxenc runtime strings
+    "enc.badge.setup": "Chiffrer les imports",
+    "enc.badge.locked": "\uD83D\uDD13 Non chiffr\u00e9",
+    "enc.badge.unlocked": "\uD83D\uDD12 Chiffr\u00e9",
+    "enc.badge.unlocking": "D\u00e9verrouillage\u2026",
+    "enc.title.setup":
+      "Le chiffrement c\u00f4t\u00e9 client n'est pas encore configur\u00e9. Les fichiers que " +
+      "vous importez sont tels quels tant que vous ne l'activez pas. Cliquez " +
+      "pour le configurer.",
+    "enc.title.locked":
+      "Les nouveaux fichiers et imports de cet onglet sont stock\u00e9s tels quels. " +
+      "Cliquez pour activer le chiffrement ici - cela ouvre aussi les fichiers " +
+      "chiffr\u00e9s de ce compte.",
+    "enc.title.unlocked":
+      "Les imports sont chiffr\u00e9s dans ce navigateur avant de quitter l'appareil. " +
+      "Cliquez pour les d\u00e9sactiver pour cet onglet ou pour voir l'empreinte de " +
+      "la cl\u00e9 de ce compte.",
+    "enc.unsupported":
+      "Ce navigateur n'a pas de WebCrypto, les imports chiffr\u00e9s sont donc " +
+      "indisponibles. HTTPS (ou localhost) et un navigateur r\u00e9cent sont requis.",
+    "enc.checkLoginFail":
+      "Impossible de v\u00e9rifier le mot de passe de connexion ({status})",
+    "enc.enterLogin": "Saisissez votre mot de passe de connexion fxcloud.",
+    "enc.choosePass": "Choisissez une phrase secr\u00e8te de stockage.",
+    "enc.mismatch": "Les deux phrases secr\u00e8tes ne correspondent pas.",
+    "enc.checking": "V\u00e9rification de votre mot de passe de connexion\u2026",
+    "enc.wrongLogin": "Ce n'est pas votre mot de passe de connexion fxcloud.",
+    "enc.deriving": "D\u00e9rivation des cl\u00e9s (Argon2id, 64 Mio)\u2026",
+    "enc.enterPass": "Saisissez votre phrase secr\u00e8te de stockage.",
+    "enc.pasteRcv": "Collez les 64 chiffres hexad\u00e9cimaux de votre cl\u00e9 de r\u00e9cup\u00e9ration.",
+    "enc.chooseNew": "Choisissez une nouvelle phrase secr\u00e8te de stockage.",
+    "enc.rcvLen": "Une cl\u00e9 de r\u00e9cup\u00e9ration fait 32 octets - 64 chiffres hexad\u00e9cimaux.",
+    "enc.openRoot": "Ouverture de la cl\u00e9 racine du compte\u2026",
+    "enc.rewrapping": "R\u00e9enveloppement sous la nouvelle phrase secr\u00e8te\u2026",
+    "enc.exists":
+      "Ce compte a d\u00e9j\u00e0 un enregistrement de cl\u00e9 ; d\u00e9verrouillez-le avec sa phrase secr\u00e8te.",
+
+    // guards below surface as messages in alerts, previews and the editor
+    "enc.err.open": "d\u00e9verrouillez le chiffrement pour ouvrir ce fichier",
+    "enc.err.download": "d\u00e9verrouillez le chiffrement pour t\u00e9l\u00e9charger ce fichier",
+    "enc.err.preview": "d\u00e9verrouillez le chiffrement pour afficher ce fichier en aper\u00e7u",
+    "enc.err.save": "d\u00e9verrouillez le chiffrement pour enregistrer ce fichier",
+    "enc.err.unkeyed": "ce fichier n'a pas de cl\u00e9 enregistr\u00e9e pour l'ouvrir",
+    "enc.err.unwrapped":
+      "impossible de d\u00e9envelopper cette cl\u00e9 - mauvaise phrase secr\u00e8te, ou les donn\u00e9es ont \u00e9t\u00e9 alt\u00e9r\u00e9es",
+    "enc.err.notFolder": "la destination n'est pas un dossier",
+    "enc.err.uploadCancelled": "import chiffr\u00e9 annul\u00e9",
+    "enc.err.worker": "erreur du worker de chiffrement",
+    "enc.err.workerStopped": "worker de chiffrement arr\u00eat\u00e9",
+    "settings.autoUnlockTitle": "D\u00e9verrouillage automatique",
+    "settings.autoUnlockLabel": "D\u00e9verrouiller ce compte automatiquement apr\u00e8s la connexion",
+    "settings.autoUnlockHint":
+      "Sur un appareil qui a d\u00e9j\u00e0 d\u00e9verrouill\u00e9 une fois, fxcloud s'ouvre sans " +
+      "la phrase secr\u00e8te - apr\u00e8s un rechargement, et aussi apr\u00e8s une connexion " +
+      "par passkey. Le mot de passe de stockage lui-m\u00eame n'est jamais stock\u00e9 ; " +
+      "le d\u00e9sactiver supprime le d\u00e9verrouillage. Un nouvel appareil demande " +
+      "une seule fois.",
+    "recovery.title": "Cl\u00e9 de r\u00e9cup\u00e9ration",
+    "recovery.hint": "R\u00e9afficher la cl\u00e9 ou en \u00e9mettre une nouvelle - les deux exigent votre phrase secr\u00e8te de stockage.",
+    "recovery.passLabel": "Phrase secr\u00e8te de stockage",
+    "recovery.show": "Afficher la cl\u00e9 de r\u00e9cup\u00e9ration",
+    "recovery.regen": "En \u00e9mettre une nouvelle",
+    "recovery.download": "T\u00e9l\u00e9charger",
+    "recovery.confirm": "Invalider l'ancienne cl\u00e9 de r\u00e9cup\u00e9ration et en \u00e9mettre une nouvelle ? L'ancienne cl\u00e9 n'ouvrira plus ce compte.",
+    "recovery.wrongPass": "Phrase secr\u00e8te incorrecte - la cl\u00e9 n'a pas pu \u00eatre ouverte.",
+    "recovery.absent": "Aucune cl\u00e9 de r\u00e9cup\u00e9ration n'est enregistr\u00e9e pour ce compte - \u00e9mettez-en une ici.",
+    "recovery.none": "Le chiffrement n'est pas configur\u00e9 pour ce compte.",
+    "recovery.shown": "Affich\u00e9e. Enregistrez-la hors ligne, pas dans le dossier cloud.",
+    "recovery.rotated": "Nouvelle cl\u00e9 de r\u00e9cup\u00e9ration \u00e9mise - l'ancienne est morte. T\u00e9l\u00e9chargez-la maintenant et conservez-la pr\u00e9cieusement.",
+
+    "enc.migrate.title": "Chiffrer les fichiers existants",
+    "enc.migrate.settingsHint": "Parcourt l'arbre et chiffre chaque fichier en clair ici dans le navigateur ; l'historique des versions de chaque fichier suit. Arr\u00eatez et continuez \u00e0 tout moment.",
+    "enc.migrate.all": "Tout l'arbre",
+    "enc.migrate.folder": "Dossier {name}",
+    "enc.migrate.idle": "Pr\u00eat.",
+    "enc.migrate.running": "Chiffrement ...",
+    "enc.migrate.cancelled": "Annul\u00e9 - ce qui a \u00e9t\u00e9 chiffr\u00e9 reste chiffr\u00e9.",
+    "enc.migrate.done": "{enc} chiffr\u00e9(s), {already} d\u00e9j\u00e0, {failed} en \u00e9chec",
+    "enc.migrate.failed": "\u00c9chec : {names}",
+    "enc.migrate.continue": "Continuer apr\u00e8s avoir lib\u00e9r\u00e9 de l'espace",
+    "enc.migrate.cancel": "Annuler",
+    "enc.migrate.menu": "Chiffrer le dossier maintenant\u2026",
+    "enc.rekey.title": "Recycler les cl\u00e9s du dossier",
+    "enc.rekey.menu": "Recycler les cl\u00e9s du dossier\u2026",
+    "enc.rekey.running": "Recyclage des cl\u00e9s ...",
+    "enc.rekey.done": "{folders} dossiers recycl\u00e9s, {grantees} enveloppes rescell\u00e9es, {failed} en \u00e9chec",
+    "enc.rekey.nothing": "Rien \u00e0 faire - aucun dossier chiffr\u00e9 en dessous.",
+    "enc.rekey.afterRevoke": "Recycler les cl\u00e9s du dossier maintenant ? Cela prot\u00e8ge tout ce qui y sera \u00e9crit \u00e0 partir de maintenant.",
+    "enc.rotate.title": "Faire tourner la cl\u00e9",
+    "enc.rotate.menu": "Faire tourner la cl\u00e9 du fichier\u2026",
+    "enc.rotate.confirm": "Faire tourner la cl\u00e9 de {name} ? Le contenu est rechiffr\u00e9 et l'historique des versions est jet\u00e9 - il \u00e9tait \u00e9crit sous l'ancienne cl\u00e9.",
+    "enc.rotate.running": "Rechiffrement ...",
+    "enc.rotate.done": "{rotated} fichier(s) rechiffr\u00e9(s), {grantees} enveloppes rescell\u00e9es, {failed} en \u00e9chec",
+    "names.menu": "Chiffrer les noms : {state}",
+    "names.title": "Chiffrer les noms",
+    "names.enc": "Chiffrement des noms ...",
+    "names.dec": "D\u00e9chiffrement des noms ...",
+    "names.done": "{rows} noms trait\u00e9s, {failed} en \u00e9chec",
+    "share.namesNoKey": "Ce fichier n'a pas encore de cl\u00e9 - depuis un dossier aux noms chiffr\u00e9s, seuls des fichiers chiffr\u00e9s peuvent \u00eatre partag\u00e9s. Enregistrez-le (chiffr\u00e9) d'abord, puis partagez.",
+    "zone.menu": "Zone de chiffrement : {state}",
+    "zone.on": "activ\u00e9e",
+    "zone.off": "d\u00e9sactiv\u00e9e",
+    "zone.needUnlock": "Ce dossier est une zone de chiffrement - d\u00e9verrouillez le chiffrement pour \u00e9crire ici.",
+
+    // login / register page
+    "login.title": "Connexion \u00b7 fxcloud",
+    "login.tagline": "Vos fichiers, synchronis\u00e9s et au m\u00eame endroit.",
+    "login.tab.signin": "Se connecter",
+    "login.tab.passkey": "Passkey",
+    "login.tab.register": "Cr\u00e9er un compte",
+    "login.username": "Nom d'utilisateur",
+    "login.display": "Nom affich\u00e9",
+    "login.password": "Mot de passe",
+    "login.wait": "Veuillez patienter\u2026",
+    "login.waiting": "En attente de votre appareil...",
+    "login.passkeyHint":
+      "Connectez-vous avec la passkey enregistr\u00e9e pour ce compte - l'appareil " +
+      "demande un code PIN ou la biom\u00e9trie au lieu d'un mot de passe.",
+    "login.passkeyBtn": "Se connecter avec une passkey",
+    "login.err.generic": "Une erreur est survenue.",
+    "login.err.invalid": "Nom d'utilisateur ou mot de passe invalide.",
+    "login.err.inactive":
+      "Compte cr\u00e9\u00e9. Il doit \u00eatre activ\u00e9 avant de pouvoir se connecter \u2013 " +
+      "veuillez contacter votre administrateur.",
+    "login.err.network": "Erreur r\u00e9seau. Le serveur est-il en marche ?",
+    "login.err.https":
+      "Ce navigateur ne peut pas utiliser de passkeys ici - ouvrez le site en HTTPS (ou sur localhost).",
+    "login.err.needUser": "Saisissez votre nom d'utilisateur.",
+    "login.err.startFail": "Impossible de d\u00e9marrer la connexion par passkey.",
+    "login.err.noPasskeyUsed":
+      "Aucune passkey n'a \u00e9t\u00e9 utilis\u00e9e - l'invite a \u00e9t\u00e9 annul\u00e9e, expir\u00e9e, ou ce compte n'en a pas sur cet appareil.",
+    "login.err.passkeyFail": "\u00c9chec de la connexion par passkey : {msg}",
+    "login.err.noPasskey": "Aucune passkey n'a \u00e9t\u00e9 utilis\u00e9e.",
+    "login.err.finishFail": "\u00c9chec de la connexion par passkey.",
+    "login.err.unknown": "Utilisateur inconnu ou aucune passkey correspondante.",
+
+    // server error codes (the server sends the code, this side translates)
+    "err.not_found": "Introuvable.",
+    "err.unauthorized": "Connexion requise.",
+    "err.forbidden": "Non autoris\u00e9.",
+    "err.inactive_account": "Ce compte n'est pas encore actif.",
+    "err.rate_limited": "Trop de tentatives - r\u00e9essayez dans {seconds} secondes.",
+    "err.quota_exceeded": "Quota d\u00e9pass\u00e9 : {used} sur {quota} utilis\u00e9s.",
+    "err.bad_request": "Requ\u00eate invalide.",
+    "err.conflict": "Existe d\u00e9j\u00e0 ou modification concurrente.",
+    "err.internal": "Erreur interne du serveur.",
+    "err.request_failed": "La requ\u00eate a \u00e9chou\u00e9 ({status})",
+
+    // permission names as the server reports them in share rows
+    "perm.read": "lecture",
+    "perm.update": "modification",
+    "perm.create": "cr\u00e9ation",
+    "perm.delete": "suppression",
+    "perm.share": "partage",
+
+    // public links (concepts/public_links.md)
+    "share.public.title": "Lien public",
+    "share.public.sub": "Quiconque a le lien peut l'ouvrir - aucun compte n\u00e9cessaire.",
+    "share.public.presetRead": "Lecture - afficher et t\u00e9l\u00e9charger",
+    "share.public.presetAdd": "Ajout - importer seulement",
+    "share.public.presetFull": "Complet - importer, t\u00e9l\u00e9charger et supprimer",
+    "share.public.expiry": "Expiration",
+    "share.public.rolling30": "30 jours apr\u00e8s la derni\u00e8re utilisation",
+    "share.public.rolling90": "90 jours apr\u00e8s la derni\u00e8re utilisation",
+    "share.public.fixed30": "30 jours apr\u00e8s la cr\u00e9ation",
+    "share.public.fixed90": "90 jours apr\u00e8s la cr\u00e9ation",
+    "share.public.never": "Jamais",
+    "share.public.label": "\u00c9tiquette (facultatif)",
+    "share.public.create": "Cr\u00e9er le lien",
+    "share.public.copy": "Copier le lien",
+    "share.public.copied": "Copi\u00e9",
+    "share.public.once": "Copiez-le maintenant - ce lien n'est affich\u00e9 qu'une seule fois.",
+    "share.public.none": "Pas encore de liens publics pour cet \u00e9l\u00e9ment.",
+    "share.public.revoke": "R\u00e9voquer",
+    "share.public.downloads": "{n} t\u00e9l\u00e9chargements",
+    "share.public.used": "Derni\u00e8re utilisation {when}",
+    "share.public.usedNever": "Jamais utilis\u00e9",
+    "share.public.expires": "Expire {when}",
+    "share.public.encrypted": "Les \u00e9l\u00e9ments chiffr\u00e9s ne peuvent pas encore servir de lien public.",
+    "share.public.linkLabel": "Adresse du lien public",
+
+    // public-link visitor page
+    "visitor.loading": "Chargement...",
+    "visitor.notFound": "Ce lien est invalide ou a \u00e9t\u00e9 r\u00e9voqu\u00e9.",
+    "visitor.expired": "Ce lien a expir\u00e9.",
+    "visitor.upload": "Importer",
+    "visitor.download": "T\u00e9l\u00e9charger",
+    "visitor.delete": "Supprimer",
+    "visitor.empty": "Ce dossier est vide.",
+    "visitor.up": "Haut",
+    "visitor.root": "Partag\u00e9",
+    "visitor.uploaded": "{name} import\u00e9.",
+    "visitor.deleteConfirm": "D\u00e9placer \"{name}\" vers la corbeille du propri\u00e9taire ?",
+  };
+
+  /*
+   * Klingon (tlhIngan Hol) - the last flag, and the proof that the engine
    * carries no hard-coded pair anywhere. Canonical vocabulary where the
    * language has a word (juH home, poS open, qaw forget, yuD download,
    * laD load, quj key, Sa' wait), consistent KLI-style compounds where it
@@ -1811,8 +2430,8 @@
   // The catalogue both the UI and tests/check-i18n.js read. German is
   // first wherever the languages are ordered (switcher, this map); English
   // is the default language and the fallback dictionary in t().
-  var LANGS = { de: DE, en: EN, tlh: TLH };
-  var CODES = ["de", "en", "tlh"];
+  var LANGS = { de: DE, en: EN, fr: FR, tlh: TLH };
+  var CODES = ["de", "en", "fr", "tlh"];
   var STORAGE_KEY = "fxcloud.lang";
   var currentCode = "en";
 
@@ -1825,7 +2444,7 @@
   }
 
   /** Locale tag for date/number formatting, or undefined for the browser's. */
-  var LOCALES = { de: "de-DE" }; // tlh has no Intl locale: browser default
+  var LOCALES = { de: "de-DE", fr: "fr-FR" }; // tlh has no Intl locale: browser default
   function dateLocale() {
     return LOCALES[currentCode];
   }
@@ -1859,22 +2478,59 @@
   }
 
   function detect() {
+    // ?lang=xx wins for this page load (a link someone was sent) and
+    // is persisted like a switcher pick, then the stored choice, then
+    // the cookie the server and /help write - the same chain
+    // src/web/ui.rs resolve_lang walks, so a server-rendered banner
+    // and the page around it agree. Never the browser language:
+    // whoever wants another language sets it once and it sticks.
+    var q = queryParamLang();
+    if (q) {
+      try {
+        window.localStorage && window.localStorage.setItem(STORAGE_KEY, q);
+      } catch (e) {
+        /* private mode: the cookie synced below still carries it */
+      }
+      return q;
+    }
     var stored = null;
     try {
       stored = window.localStorage && window.localStorage.getItem(STORAGE_KEY);
     } catch (e) {
       /* private mode, Node harness: fall through to the default */
     }
-    // A stored choice wins. Without one the UI starts on English, the
-    // default: no browser-language guessing, whoever wants German (or any
-    // later language) sets it once and it sticks.
     if (stored && LANGS[stored]) return stored;
-    return "en";
+    return cookieLang() || "en";
+  }
+
+  /** The whitelisted ?lang= of the URL, or null (no location in the
+   *  Node harness). Validated against LANGS exactly like the server
+   *  validates its query (src/web/ui.rs UI_LANGS). */
+  function queryParamLang() {
+    try {
+      if (typeof location === "undefined" || !location.search) return null;
+      var m = /[?&]lang=([a-z]+)/.exec(location.search);
+      return m && LANGS[m[1]] ? m[1] : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** The fxcloud_lang cookie, or null (no document cookie in the harness). */
+  function cookieLang() {
+    try {
+      if (typeof document === "undefined" || !document.cookie) return null;
+      var m = /(?:^|;\s*)fxcloud_lang=([a-z]+)/.exec(document.cookie);
+      return m && LANGS[m[1]] ? m[1] : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   /*
-   * The two flags, drawn as inline SVG: three stripes for Germany, a
-   * simplified Union Jack for English. Deliberately not emoji - Windows
+   * The flags, drawn as inline SVG: three stripes for Germany, a
+   * tricolore for French, a simplified Union Jack for English.
+   * Deliberately not emoji - Windows
    * renders regional-indicator pairs as the letters "DE"/"GB" instead of a
    * flag, and the point of a flag is that it reads at a glance everywhere.
    */
@@ -1884,6 +2540,14 @@
         '<rect width="5" height="1" y="0" fill="#000000"/>' +
         '<rect width="5" height="1" y="1" fill="#DD0000"/>' +
         '<rect width="5" height="1" y="2" fill="#FFCE00"/></svg>';
+    }
+    if (code === "fr") {
+      // The tricolore: blue, white, red - vertical stripes, so it
+      // cannot be read as the German horizontal ones at a glance.
+      return '<svg viewBox="0 0 3 2" width="18" height="11" aria-hidden="true">' +
+        '<rect width="1" height="2" x="0" fill="#002395"/>' +
+        '<rect width="1" height="2" x="1" fill="#FFFFFF"/>' +
+        '<rect width="1" height="2" x="2" fill="#ED2939"/></svg>';
     }
     if (code === "tlh") {
       // The Empire's flag: red field, the black trefoil - three notched
@@ -1906,7 +2570,7 @@
   }
 
   // The language's own name for itself, one per flag button.
-  var ENDONYMS = { de: "Deutsch", en: "English", tlh: "tlhIngan Hol" };
+  var ENDONYMS = { de: "Deutsch", en: "English", fr: "Fran\u00e7ais", tlh: "tlhIngan Hol" };
 
   function endonym(code) {
     return ENDONYMS[code] || ENDONYMS.en;
