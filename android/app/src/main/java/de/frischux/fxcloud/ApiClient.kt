@@ -75,6 +75,156 @@ class ApiClient(var baseUrl: String) {
         return reply
     }
 
+    // ------------------------------------------------- admin: groups + users
+
+    /** One group member as the admin dialog shows them (0 member,
+     *  1 manager - groups.md section4). */
+    data class GroupMember(
+        val userId: Long,
+        val username: String,
+        val displayName: String,
+        val role: Long
+    )
+
+    /** A group card: identity, quota against consumption, members. */
+    data class GroupInfo(
+        val id: Long,
+        val name: String,
+        val quotaBytes: Long,
+        val usedBytes: Long,
+        val createdByName: String?,
+        val members: List<GroupMember>
+    )
+
+    /** One account, for the member picker (admin only). */
+    data class UserRow(
+        val id: Long,
+        val username: String,
+        val displayName: String,
+        val active: Boolean
+    )
+
+    /** GET /api/admin/groups - a bare JSON array of GroupInfo. */
+    fun groupList(): List<GroupInfo> {
+        val reply = get("/api/admin/groups")
+        if (reply.code != 200) serverError(reply, "Groups")
+        val arr = JSONArray(reply.body)
+        val out = ArrayList<GroupInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val members = o.optJSONArray("members") ?: JSONArray()
+            val ms = ArrayList<GroupMember>(members.length())
+            for (j in 0 until members.length()) {
+                val m = members.getJSONObject(j)
+                ms.add(
+                    GroupMember(
+                        m.optLong("user_id", -1),
+                        m.optString("username", ""),
+                        m.optString("display_name", ""),
+                        m.optLong("role", 0)
+                    )
+                )
+            }
+            out.add(
+                GroupInfo(
+                    o.optLong("id", -1),
+                    o.optString("name", ""),
+                    o.optLong("quota_bytes", 0),
+                    o.optLong("used_bytes", 0),
+                    if (o.isNull("created_by_name")) null
+                    else o.optString("created_by_name"),
+                    ms
+                )
+            )
+        }
+        return out
+    }
+
+    /** GET /api/admin/users - the member picker's accounts. */
+    fun userList(): List<UserRow> {
+        val reply = get("/api/admin/users")
+        if (reply.code != 200) serverError(reply, "Users")
+        val arr = JSONArray(reply.body)
+        val out = ArrayList<UserRow>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            out.add(
+                UserRow(
+                    o.optLong("id", -1),
+                    o.optString("username", ""),
+                    o.optString("display_name", ""),
+                    o.optBoolean("is_active", false)
+                )
+            )
+        }
+        return out
+    }
+
+    /** POST /api/admin/groups {name, quota_bytes} - the creator
+     *  becomes the group's first manager (server-side, groups.md). */
+    fun groupCreate(name: String, quotaBytes: Long) {
+        val body = JSONObject().put("name", name).put("quota_bytes", quotaBytes)
+        val reply = post("/api/admin/groups", body)
+        if (reply.code !in 200..299) serverError(reply, "Create group")
+    }
+
+    /** PUT /api/admin/groups/{id} - partial update: each field present
+     *  is written on its own (the web sends {name} for a rename). */
+    fun groupRename(id: Long, name: String) {
+        val body = JSONObject().put("name", name)
+        val reply = read(open("/api/admin/groups/$id", "PUT", body.toString()))
+        if (reply.code !in 200..299) serverError(reply, "Rename group")
+    }
+
+    fun groupSetQuota(id: Long, quotaBytes: Long) {
+        val body = JSONObject().put("quota_bytes", quotaBytes)
+        val reply = read(open("/api/admin/groups/$id", "PUT", body.toString()))
+        if (reply.code !in 200..299) serverError(reply, "Set quota")
+    }
+
+    /** DELETE /api/admin/groups/{id} - refused with409 while members
+     *  or files remain; the server's message becomes the dialog text. */
+    fun groupDelete(id: Long) = del("/api/admin/groups/$id", "Delete group")
+
+    /** POST /admin/groups/{id}/members {username, role} - adding by
+     *  name, exactly like the web's card input. */
+    fun groupAddMember(id: Long, username: String, role: Long) {
+        val body = JSONObject().put("username", username).put("role", role)
+        val reply = post("/api/admin/groups/$id/members", body)
+        if (reply.code !in 200..299) serverError(reply, "Add member")
+    }
+
+    fun groupSetRole(id: Long, userId: Long, role: Long) {
+        val body = JSONObject().put("role", role)
+        val reply =
+            read(open("/api/admin/groups/$id/members/$userId", "PUT", body.toString()))
+        if (reply.code !in 200..299) serverError(reply, "Set role")
+    }
+
+    fun groupRemoveMember(id: Long, userId: Long) =
+        del("/api/admin/groups/$id/members/$userId", "Remove member")
+
+    /** DELETE with the refusal shape of the version delete: the
+     *  server's error text (a409's reason) over the bare status. */
+    private fun del(path: String, what: String) {
+        val conn = openRaw(path, "DELETE", 15_000)
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            val body = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+            conn.disconnect()
+            val msg = try {
+                JSONObject(body).optString("error")
+            } catch (e: Throwable) {
+                ""
+            }
+            throw java.io.IOException(
+                if (msg.isNotEmpty()) "$what: $msg" else "$what ($code)"
+            )
+        }
+        conn.inputStream.use { it.readBytes() }
+        conn.disconnect()
+    }
+
     /** GET /api/login-banner - the deployment's notice for this
      *  login screen; empty when the server has none. */
     fun loginBanner(): String {
@@ -122,7 +272,8 @@ class ApiClient(var baseUrl: String) {
         val username: String,
         val autoUnlock: Boolean,
         val displayName: String,
-        val theme: String
+        val theme: String,
+        val isAdmin: Boolean
     )
 
     fun me(): Me {
@@ -134,7 +285,8 @@ class ApiClient(var baseUrl: String) {
             o.optString("username", ""),
             o.optBoolean("auto_unlock", false),
             o.optString("display_name", ""),
-            o.optString("theme", "")
+            o.optString("theme", ""),
+            o.optBoolean("is_admin", false)
         )
     }
 
@@ -160,7 +312,8 @@ class ApiClient(var baseUrl: String) {
             o.optString("username", ""),
             o.optBoolean("auto_unlock", false),
             o.optString("display_name", ""),
-            o.optString("theme", "")
+            o.optString("theme", ""),
+            o.optBoolean("is_admin", false)
         )
     }
 

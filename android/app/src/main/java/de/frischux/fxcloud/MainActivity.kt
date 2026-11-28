@@ -111,7 +111,7 @@ private const val DEFAULT_SERVER = "https://fxcloud.frischux.de"
 private enum class Kind { IMAGE, TEXT, PDF, OTHER }
 
 /** What the plus-menu in the path bar creates (S5 parity). */
-private enum class CreateKind { FOLDER, FILE }
+private enum class CreateKind { FOLDER, FILE, GROUP, GROUP_RENAME }
 
 /** The extension tables of the web's PREVIEW_EXT, minus what the app
  *  cannot render in-process (video/audio/pdf/html say so instead). */
@@ -216,6 +216,10 @@ class MainActivity : FragmentActivity() {
      *  exists for this account - Compose reads it on the settings
      *  switch and the passphrase pane; written on the UI thread. */
     private var bioUnlock by mutableStateOf(false)
+
+    /** The account administers (Me.is_admin): gates the user menu's
+     *  "Manage groups" entry - the server gates the calls. */
+    private var myIsAdmin by mutableStateOf(false)
 
     /**
      * Unlock output and the root key live in memory only - never in
@@ -359,6 +363,15 @@ class MainActivity : FragmentActivity() {
     /** Non-null: the create-name dialog (folder or file). */
     private var createDialog by mutableStateOf<CreateKind?>(null)
     private var createName by mutableStateOf("")
+    /** The group a GROUP_RENAME dialog acts on, and the new group's
+     *  quota in MiB (the dialog's second field). */
+    private var createTargetId by mutableStateOf<Long?>(null)
+    private var createQuotaMib by mutableStateOf("1024")
+
+    /** The admin groups overlay (Manage groups - is_admin only). */
+    private var groupsOpen by mutableStateOf(false)
+    private var groupItems by mutableStateOf<List<ApiClient.GroupInfo>>(emptyList())
+    private var deleteGroupConfirm by mutableStateOf<ApiClient.GroupInfo?>(null)
 
     /** Folder ids visited since the root - what the system back button
      *  walks out of (UI thread only). */
@@ -424,6 +437,7 @@ class MainActivity : FragmentActivity() {
                     bioUnlock = prefs.getString("biodevice.${me.id}", null) != null
                     themeMode = prefs.getString("thememode", null) ?: me.theme.ifEmpty { "system" }
                     myDisplayName = me.displayName
+                    myIsAdmin = me.isAdmin
                     settingsName = me.displayName
                     keysJson = keys
                     busy = false
@@ -538,6 +552,7 @@ class MainActivity : FragmentActivity() {
             bioUnlock = prefs.getString("biodevice.${me.id}", null) != null
             themeMode = prefs.getString("thememode", null) ?: me.theme.ifEmpty { "system" }
             myDisplayName = me.displayName
+            myIsAdmin = me.isAdmin
             settingsName = me.displayName
             keysJson = keys
             busy = false
@@ -650,6 +665,10 @@ class MainActivity : FragmentActivity() {
         helpOpen = false
         helpUrl = ""
         helpWeb = null
+        groupsOpen = false
+        groupItems = emptyList()
+        deleteGroupConfirm = null
+        myIsAdmin = false
         versionsOpen = false
         versionsFor = null
         versionItems = emptyList()
@@ -1729,25 +1748,76 @@ class MainActivity : FragmentActivity() {
     private fun CreateUi(kind: CreateKind) {
         AlertDialog(
             onDismissRequest = { createDialog = null },
-            title = { Text(if (kind == CreateKind.FOLDER) "New folder" else "New file") },
-            text = {
-                OutlinedTextField(
-                    createName, { createName = it },
-                    label = {
-                        Text(if (kind == CreateKind.FOLDER) "Folder name" else "File name")
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+            title = {
+                Text(
+                    when (kind) {
+                        CreateKind.FOLDER -> "New folder"
+                        CreateKind.FILE -> "New file"
+                        CreateKind.GROUP -> "New group"
+                        CreateKind.GROUP_RENAME -> "Rename group"
+                    }
                 )
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        createName, { createName = it },
+                        label = {
+                            Text(
+                                when (kind) {
+                                    CreateKind.FOLDER -> "Folder name"
+                                    CreateKind.FILE -> "File name"
+                                    CreateKind.GROUP -> "Group name"
+                                    CreateKind.GROUP_RENAME -> "New name"
+                                }
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (kind == CreateKind.GROUP) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            createQuotaMib, { createQuotaMib = it },
+                            label = { Text("Quota (MiB)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Storage budget for the whole group.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton({
                     val name = createName.trim()
                     if (name.isNotBlank()) {
                         createDialog = null
-                        createRow(kind, name)
+                        when (kind) {
+                            CreateKind.GROUP -> {
+                                val mib = createQuotaMib.toLongOrNull() ?: 1024L
+                                runGroupAction("Group created") {
+                                    it.groupCreate(name, mib * 1_048_576L)
+                                }
+                            }
+                            CreateKind.GROUP_RENAME -> {
+                                val target = createTargetId
+                                if (target != null) {
+                                    runGroupAction("Group renamed") {
+                                        it.groupRename(target, name)
+                                    }
+                                }
+                            }
+                            else -> createRow(kind, name)
+                        }
                     }
-                }) { Text("Create") }
+                }) {
+                    Text(if (kind == CreateKind.GROUP_RENAME) "Rename" else "Create")
+                }
             },
             dismissButton = {
                 TextButton({ createDialog = null }) { Text("Cancel") }
@@ -2695,6 +2765,12 @@ class MainActivity : FragmentActivity() {
             openSettings()
             true
         }
+        if (myIsAdmin) {
+            popup.menu.add("Manage groups").setOnMenuItemClickListener {
+                openGroups()
+                true
+            }
+        }
         popup.menu.add("Help").setOnMenuItemClickListener {
             openHelp()
             true
@@ -3198,6 +3274,331 @@ class MainActivity : FragmentActivity() {
             BiometricManager.BIOMETRIC_SUCCESS
     }
 
+    // ------------------------------------------------------ groups (admin)
+
+    /** The user menu's "Manage groups" (is_admin only): close
+     *  whatever else is up and load the cards. */
+    private fun openGroups() {
+        val c = api ?: return
+        if (busy) return
+        shareFor = null
+        shareDialog = null
+        preview = null
+        rotateConfirm = false
+        rowMenu = null
+        deleteConfirm = null
+        selection = emptySet()
+        transfer = null
+        trashOpen = false
+        trashItems = emptyList()
+        purgeConfirm = null
+        emptyConfirm = false
+        settingsOpen = false
+        closeEditorInternal()
+        versionsOpen = false
+        versionsFor = null
+        versionItems = emptyList()
+        deleteVersionConfirm = null
+        helpOpen = false
+        helpUrl = ""
+        helpWeb = null
+        deleteGroupConfirm = null
+        notice = null
+        groupsOpen = true
+        loadGroups(c)
+    }
+
+    private fun loadGroups(c: ApiClient) {
+        busy = true
+        Thread {
+            try {
+                val items = c.groupList()
+                runOnUiThread {
+                    groupItems = items
+                    busy = false
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    // Only a failure closes the overlay; an empty list
+                    // is a valid state - the admin came here to create
+                    // the first group.
+                    if (groupItems.isEmpty()) groupsOpen = false
+                    notice = "Groups: ${e.message}"
+                }
+            }
+        }.start()
+    }
+
+    private fun closeGroups() {
+        groupsOpen = false
+        groupItems = emptyList()
+        deleteGroupConfirm = null
+        notice = null
+    }
+
+    /** One mutation, then the cards reload - the web's rhythm. */
+    private fun runGroupAction(message: String, call: (ApiClient) -> Unit) {
+        val c = api ?: return
+        if (busy) return
+        busy = true
+        notice = null
+        Thread {
+            try {
+                call(c)
+                runOnUiThread {
+                    busy = false
+                    loadGroups(c)
+                    notice = message
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = e.message ?: "Failed"
+                }
+            }
+        }.start()
+    }
+
+    @Composable
+    private fun GroupsUi() {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton({ closeGroups() }) { Text("\u2190 Back") }
+                Text(
+                    "Groups",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                TextButton(
+                    {
+                        createName = ""
+                        createQuotaMib = "1024"
+                        createDialog = CreateKind.GROUP
+                    },
+                    enabled = !busy
+                ) { Text("+ New") }
+                if (busy) {
+                    CircularProgressIndicator(
+                        Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp
+                    )
+                }
+            }
+            notice?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+            if (!busy && groupItems.isEmpty()) {
+                Text(
+                    "No groups yet - create one with + New.",
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+                )
+            }
+            LazyColumn(Modifier.weight(1f)) {
+                items(groupItems, key = { it.id }) { g ->
+                    GroupCard(g)
+                }
+            }
+        }
+    }
+
+    /** One card per group, mirroring the web's: name against the
+     *  quota, the members with their roles, and the actions. */
+    @Composable
+    private fun GroupCard(g: ApiClient.GroupInfo) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 5.dp)
+                .background(
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.045f),
+                    RoundedCornerShape(10.dp)
+                )
+                .padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    g.name,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "${formatSize(g.usedBytes)} / ${formatSize(g.quotaBytes)}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                )
+            }
+            if (g.createdByName != null) {
+                Text(
+                    "by ${g.createdByName}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            if (g.members.isEmpty()) {
+                Text(
+                    "No members yet.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+            g.members.forEach { m ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            m.displayName.ifBlank { m.username },
+                            fontSize = 14.sp
+                        )
+                        if (m.displayName.isNotBlank()) {
+                            Text(
+                                m.username,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            )
+                        }
+                    }
+                    Text(
+                        if (m.role == 1L) "Manager" else "Member",
+                        fontSize = 12.sp,
+                        color = if (m.role == 1L) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(end = 4.dp)
+                    )
+                    TextButton(
+                        {
+                            val newRole = if (m.role == 1L) 0L else 1L
+                            runGroupAction("Role updated") {
+                                it.groupSetRole(g.id, m.userId, newRole)
+                            }
+                        },
+                        enabled = !busy
+                    ) {
+                        Text(
+                            if (m.role == 1L) "Make member" else "Make manager",
+                            fontSize = 13.sp
+                        )
+                    }
+                    TextButton(
+                        {
+                            runGroupAction("Member removed") {
+                                it.groupRemoveMember(g.id, m.userId)
+                            }
+                        },
+                        enabled = !busy
+                    ) {
+                        Text(
+                            "\u2715",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+            // Add a member by name - the web's card input, same
+            // server contract ({username, role:0}).
+            var newName by remember(g.id) { mutableStateOf("") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    newName, { newName = it },
+                    label = { Text("Add member") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    {
+                        val n = newName.trim()
+                        if (n.isNotBlank()) {
+                            newName = ""
+                            runGroupAction("Member added") {
+                                it.groupAddMember(g.id, n, 0)
+                            }
+                        }
+                    },
+                    enabled = !busy
+                ) { Text("Add") }
+            }
+            // The quota the web's way: MiB in, bytes out.
+            var newQuota by remember(g.quotaBytes) {
+                mutableStateOf((g.quotaBytes / 1_048_576L).toString())
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    newQuota, { newQuota = it },
+                    label = { Text("Quota (MiB)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    {
+                        val mib = newQuota.toLongOrNull()
+                        if (mib != null && mib >= 0) {
+                            runGroupAction("Quota set") {
+                                it.groupSetQuota(g.id, mib * 1_048_576L)
+                            }
+                        } else {
+                            notice = "Quota must be a non-negative number of MiB"
+                        }
+                    },
+                    enabled = !busy
+                ) { Text("Set") }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row {
+                TextButton(
+                    {
+                        createTargetId = g.id
+                        createName = g.name
+                        createDialog = CreateKind.GROUP_RENAME
+                    },
+                    enabled = !busy
+                ) { Text("Rename") }
+                TextButton({ deleteGroupConfirm = g }, enabled = !busy) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+
+    /** One group gone for good - the server's409 (members or files
+     *  still there) comes back as the notice, verbatim. */
+    @Composable
+    private fun DeleteGroupUi(g: ApiClient.GroupInfo) {
+        AlertDialog(
+            onDismissRequest = { deleteGroupConfirm = null },
+            title = { Text("Delete group?") },
+            text = {
+                Text(
+                    "\"${g.name}\" is deleted only when it is empty: " +
+                        "the server refuses while members or files still " +
+                        "point at it. Members lose access immediately."
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    deleteGroupConfirm = null
+                    runGroupAction("Group deleted") { it.groupDelete(g.id) }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton({ deleteGroupConfirm = null }) { Text("Cancel") }
+            }
+        )
+    }
+
     // ---------------------------------------------------- rotate (S4c)
 
     /**
@@ -3330,6 +3731,7 @@ class MainActivity : FragmentActivity() {
                     // preview (no Edit there) still sits above its list.
                     erow != null -> EditorUi(erow)
                     versionsOpen && vrow != null -> VersionsUi(vrow)
+                    groupsOpen -> GroupsUi()
                     step == Step.LOGIN -> LoginUi()
                     step == Step.PASSPHRASE -> UnlockUi()
                     else -> FilesUi()
@@ -3345,6 +3747,7 @@ class MainActivity : FragmentActivity() {
                     vrow?.let { r -> DeleteVersionUi(r, v) }
                 }
                 if (editorCloseConfirm) EditorCloseUi()
+                deleteGroupConfirm?.let { DeleteGroupUi(it) }
             }
         }
     }
