@@ -355,10 +355,17 @@ everything around managing them:
   group-specific branch at all. The manager's pending-key
   distribution UI stays web-side in v1 (groups.md decision 7 lives
   in the folder UI); the app only reads what it is given.
+- **Bootstrap - resolved.** The root's "+" menu grows "New group
+  folder" exactly where the web puts its `new-group-btn` (root only,
+  and only for someone in at least one group): a picker over
+  `GET /api/groups` and a name, then `POST /api/files/folder
+  {"parent_id": null, "group": ...}` - the same endpoint and the
+  same guard the web's dialog sends, plus the temp+rename dance
+  when the root keeps names at rest (a no-op otherwise, so the
+  plaintext case is byte-identical to the web). The membership list
+  refreshes when the menu opens and after every group mutation.
 - **Boundaries kept:** no share-to-group in the app (G2 decides
-  that), no user administration (stays web), and the group-root
-  bootstrap (`POST /api/files/folder {"group": ...}`) follows
-  whatever the web's create flow does - mirrored, not invented.
+  that), and no user administration (stays web).
 
 ## Folder sync - automatic upload of a phone folder
 

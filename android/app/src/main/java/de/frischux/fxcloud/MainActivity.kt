@@ -110,8 +110,9 @@ private const val DEFAULT_SERVER = "https://fxcloud.frischux.de"
 /** What a preview can show in v1 (S3b): image and text, nothing else. */
 private enum class Kind { IMAGE, TEXT, PDF, OTHER }
 
-/** What the plus-menu in the path bar creates (S5 parity). */
-private enum class CreateKind { FOLDER, FILE, GROUP, GROUP_RENAME }
+/** What the plus-menu in the path bar creates (S5 parity; the
+ *  group folder is the groups slice). */
+private enum class CreateKind { FOLDER, FILE, GROUP_FOLDER, GROUP, GROUP_RENAME }
 
 /** The extension tables of the web's PREVIEW_EXT, minus what the app
  *  cannot render in-process (video/audio/pdf/html say so instead). */
@@ -367,6 +368,10 @@ class MainActivity : FragmentActivity() {
      *  quota in MiB (the dialog's second field). */
     private var createTargetId by mutableStateOf<Long?>(null)
     private var createQuotaMib by mutableStateOf("1024")
+    /** The group for the group-folder bootstrap (the picker's pick). */
+    private var createGroupTarget by mutableStateOf<Long?>(null)
+    /** My groups for that picker (GET /api/groups). */
+    private var myGroups by mutableStateOf(emptyList<ApiClient.MyGroup>())
 
     /** The admin groups overlay (Manage groups - is_admin only). */
     private var groupsOpen by mutableStateOf(false)
@@ -1659,10 +1664,16 @@ class MainActivity : FragmentActivity() {
                 } else {
                     null
                 }
-                val id = if (kind == CreateKind.FOLDER) {
-                    c.createFolder(target, temp ?: name)
-                } else {
-                    c.createFile(target, temp ?: name)
+                val id = when (kind) {
+                    CreateKind.FOLDER -> c.createFolder(target, temp ?: name)
+                    // The group folder lives at the root by contract
+                    // (group with a parent is a 400); the dialog's
+                    // picker preselects, this only guards a stale id.
+                    CreateKind.GROUP_FOLDER -> c.createFolder(
+                        target, temp ?: name,
+                        createGroupTarget ?: error("No group selected")
+                    )
+                    else -> c.createFile(target, temp ?: name)
                 }
                 createdId = id
                 if (temp != null && parentKey != null) {
@@ -1706,6 +1717,12 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun CreateMenu() {
         var open by remember { mutableStateOf(false) }
+        // The group folder bootstraps from the root only (groups.md
+        // section 6), so the membership list refreshes when the menu
+        // opens there - always fresh, nothing to invalidate.
+        LaunchedEffect(open) {
+            if (open && parent == null) refreshMyGroups()
+        }
         Box {
             TextButton({ open = true }, enabled = !busy) { Text("+") }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -1725,6 +1742,19 @@ class MainActivity : FragmentActivity() {
                         createDialog = CreateKind.FILE
                     }
                 )
+                // Root only, and only for someone in at least one
+                // group - the web's new-group-btn rule, verbatim.
+                if (parent == null && myGroups.isNotEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text("New group folder") },
+                        onClick = {
+                            open = false
+                            createName = ""
+                            createGroupTarget = myGroups.first().id
+                            createDialog = CreateKind.GROUP_FOLDER
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Upload") },
                     onClick = {
@@ -1753,6 +1783,7 @@ class MainActivity : FragmentActivity() {
                     when (kind) {
                         CreateKind.FOLDER -> "New folder"
                         CreateKind.FILE -> "New file"
+                        CreateKind.GROUP_FOLDER -> "New group folder"
                         CreateKind.GROUP -> "New group"
                         CreateKind.GROUP_RENAME -> "Rename group"
                     }
@@ -1767,6 +1798,7 @@ class MainActivity : FragmentActivity() {
                                 when (kind) {
                                     CreateKind.FOLDER -> "Folder name"
                                     CreateKind.FILE -> "File name"
+                                    CreateKind.GROUP_FOLDER -> "Folder name"
                                     CreateKind.GROUP -> "Group name"
                                     CreateKind.GROUP_RENAME -> "New name"
                                 }
@@ -1786,6 +1818,35 @@ class MainActivity : FragmentActivity() {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Storage budget for the whole group.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                    if (kind == CreateKind.GROUP_FOLDER) {
+                        Spacer(Modifier.height(8.dp))
+                        var pickOpen by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(
+                                { pickOpen = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    myGroups.find { it.id == createGroupTarget }?.name
+                                        ?: "Choose a group"
+                                )
+                            }
+                            DropdownMenu(pickOpen, { pickOpen = false }) {
+                                myGroups.forEach { g ->
+                                    DropdownMenuItem({ Text(g.name) }, onClick = {
+                                        createGroupTarget = g.id
+                                        pickOpen = false
+                                    })
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Members of the group see this folder in their root.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -3346,8 +3407,10 @@ class MainActivity : FragmentActivity() {
         Thread {
             try {
                 call(c)
+                val groups = try { c.myGroups() } catch (e: Throwable) { null }
                 runOnUiThread {
                     busy = false
+                    if (groups != null) myGroups = groups
                     loadGroups(c)
                     notice = message
                 }
@@ -3357,6 +3420,17 @@ class MainActivity : FragmentActivity() {
                     notice = e.message ?: "Failed"
                 }
             }
+        }.start()
+    }
+
+    /** GET /api/groups for the group-folder picker; a failed read
+     *  keeps the list we have (the menu then offers no group entry
+     *  rather than a wrong one). */
+    private fun refreshMyGroups() {
+        val c = api ?: return
+        Thread {
+            val list = try { c.myGroups() } catch (e: Throwable) { null } ?: return@Thread
+            runOnUiThread { myGroups = list }
         }.start()
     }
 

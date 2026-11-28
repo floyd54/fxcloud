@@ -160,6 +160,27 @@ class ApiClient(var baseUrl: String) {
         return out
     }
 
+    /** One of my groups as GET /api/groups lists it (the member
+     *  view: id, name, role - enough for the group-folder picker). */
+    data class MyGroup(
+        val id: Long,
+        val name: String,
+        val role: Long
+    )
+
+    /** GET /api/groups - a bare JSON array of MyGroup. */
+    fun myGroups(): List<MyGroup> {
+        val reply = get("/api/groups")
+        if (reply.code != 200) serverError(reply, "My groups")
+        val arr = JSONArray(reply.body)
+        val out = ArrayList<MyGroup>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            out.add(MyGroup(o.getLong("id"), o.getString("name"), o.optLong("role", 0)))
+        }
+        return out
+    }
+
     /** POST /api/admin/groups {name, quota_bytes} - the creator
      *  becomes the group's first manager (server-side, groups.md). */
     fun groupCreate(name: String, quotaBytes: Long) {
@@ -358,8 +379,11 @@ class ApiClient(var baseUrl: String) {
 
     /** POST /api/files/folder {parent_id, name} - a new empty folder
      *  (the temp+rename dance for names-at-rest happens in the caller,
-     *  like the web's newFolder). Returns the new id. */
-    fun createFolder(parentId: Long?, name: String): Long {
+     *  like the web's newFolder). `group` bootstraps a group's
+     *  top-level folder: allowed with parent null only, exactly like
+     *  the web's new-group dialog (groups.md section 6). Returns the
+     *  new id. */
+    fun createFolder(parentId: Long?, name: String, group: Long? = null): Long {
         val body = JSONObject()
         if (parentId == null) {
             body.put("parent_id", JSONObject.NULL)
@@ -367,6 +391,7 @@ class ApiClient(var baseUrl: String) {
             body.put("parent_id", parentId)
         }
         body.put("name", name)
+        if (group != null) body.put("group", group)
         val reply = post("/api/files/folder", body)
         if (reply.code != 200) serverError(reply, "Create folder")
         return JSONObject(reply.body).getJSONObject("entry").getLong("id")
