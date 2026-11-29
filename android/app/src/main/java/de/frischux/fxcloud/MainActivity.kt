@@ -11,11 +11,14 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.text.Html
+import android.text.TextUtils
 import android.text.method.LinkMovementMethod
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.ImageView
 import android.widget.PopupMenu
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -42,6 +45,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -238,6 +242,9 @@ class MainActivity : FragmentActivity() {
     private var notice by mutableStateOf<String?>(null)
     private var rows by mutableStateOf<List<Row>>(emptyList())
     private var crumbs by mutableStateOf<List<Crumb>>(emptyList())
+    /** The folder's README.md as rendered HTML, the banner above the
+     *  rows (Nextcloud style); null in every folder without one. */
+    private var readmeBanner by mutableStateOf<String?>(null)
     private var parent by mutableStateOf<Long?>(null)
 
     /** Non-null replaces the whole list area with the S3b preview. */
@@ -701,6 +708,7 @@ class MainActivity : FragmentActivity() {
         val target = parent
         busy = true
         notice = null
+        readmeBanner = null
         Thread {
             try {
                 val path = if (target == null) "/api/files" else "/api/files?parent=$target"
@@ -740,6 +748,31 @@ class MainActivity : FragmentActivity() {
                     rows = parsed
                     crumbs = crumbList
                     busy = false
+                }
+
+                // The folder's README.md rides on top of the rows
+                // (Nextcloud style): the preview's own download and
+                // decrypt path, off the critical path - an unreadable
+                // README shows no banner (never a notice), and a fast
+                // exit from the folder drops the result.
+                val readme = parsed.firstOrNull {
+                    !it.isDir && it.name == "README.md" && it.size in 1..1_000_000L
+                }
+                if (readme != null) {
+                    try {
+                        val raw = c.download(readme.id)
+                        val bytes =
+                            if (readme.encVersion > 0) decryptBody(c, readme, raw)
+                            else raw
+                        if (bytes.isNotEmpty() && bytes.size <= 1_000_000) {
+                            val html = Markdown.toHtml(String(bytes, Charsets.UTF_8))
+                            runOnUiThread {
+                                if (parent == target) readmeBanner = html
+                            }
+                        }
+                    } catch (e: Throwable) {
+                        // optional decoration: no banner, no error
+                    }
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -4054,6 +4087,88 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** The folder's README.md as a banner above the rows (Nextcloud
+     *  style): collapsed to six lines with a tap to expand, rendered
+     *  through the editor's markdown pane - TextView and Html, no
+     *  WebView for a header. Links are shown but not followed: the
+     *  tap belongs to expanding. */
+    @Composable
+    private fun ReadmeBanner(html: String) {
+        var expanded by remember(html) { mutableStateOf(false) }
+        val color = MaterialTheme.colorScheme.onBackground
+        val link = MaterialTheme.colorScheme.primary
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .background(
+                    MaterialTheme.colorScheme.surfaceVariant,
+                    RoundedCornerShape(10.dp)
+                )
+                .then(
+                    if (expanded) Modifier
+                    else Modifier.clickable { expanded = true }
+                )
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "README.md",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    if (expanded) "Show less" else "Show more",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            AndroidView(
+                factory = { ctx ->
+                    val tv = TextView(ctx)
+                    ScrollView(ctx).apply {
+                        isFillViewport = false
+                        addView(
+                            tv,
+                            ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            )
+                        )
+                    }
+                },
+                update = { sv ->
+                    val tv = sv.getChildAt(0) as TextView
+                    // Set only when the source changed: re-setting the
+                    // text would reset a scrolled banner to the top.
+                    if (tv.tag != html) {
+                        tv.tag = html
+                        tv.textSize = 14f
+                        tv.setTextColor(color.toArgb())
+                        tv.setLinkTextColor(link.toArgb())
+                        tv.text = Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT)
+                    }
+                    tv.maxLines = if (expanded) Int.MAX_VALUE else 6
+                    tv.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (expanded) Modifier.heightIn(max = 520.dp)
+                        else Modifier.wrapContentHeight()
+                    )
+                    .padding(horizontal = 12.dp)
+            )
+        }
+    }
+
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun FilesUi() {
@@ -4148,6 +4263,9 @@ class MainActivity : FragmentActivity() {
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
+            }
+            readmeBanner?.let { html ->
+                ReadmeBanner(html)
             }
             LazyColumn(Modifier.weight(1f)) {
                 // The web's renderRows rule: dot-entries only with the

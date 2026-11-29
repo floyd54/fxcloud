@@ -383,11 +383,11 @@ server/web-side (the app itself stays English in v1).
 3. ~~HTML preview in the app~~ - done: extension and `text/html`
    mime detect it, the WebView renders with scripts, network and
    file access off (the web's sandboxed iframe, made stricter).
-4. **README folder banner:** a folder holding a `README.md` shows
-   it as a banner at the top of its listing (Nextcloud style - the
-   user uses this often). Read the row when the folder opens,
-   render it as markdown, collapse beyond a few lines; in an
-   encrypted tree it reads through the same key path as any file.
+4. ~~README folder banner~~ - done: a folder holding `README.md`
+   reads it on open (the preview's download+decrypt path, 1 MB cap,
+   silently no banner when it cannot), renders it through
+   `Markdown.toHtml` + the editor's TextView pane, and shows it
+   collapsed to six lines with tap-to-expand above the rows.
 5. Multi-file upload.
 6. Public links (the app mints them; reading a link stays
    web-side in v1).
