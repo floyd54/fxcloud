@@ -391,7 +391,13 @@ server/web-side (the app itself stays English in v1).
    web carries the same banner (`loadFiles` feeds `loadReadme`,
    `mdToHtml` into the clamped panel); a locked encrypted README
    stays hidden there instead of prompting to unlock.
-5. Multi-file upload.
+5. ~~Multi-file upload~~ - done: the picker switched from
+   `GetContent` to `GetMultipleContents`, and `doUpload` takes the
+   whole list - one URI after the other through `uploadOne`, the
+   notice counting "Uploading n of m", a single pick keeping its
+   "Uploaded name" message, and a mid-selection failure reporting
+   how far it got with what already uploaded staying (the tree
+   walk's honesty, same wording shape).
 6. Public links (the app mints them; reading a link stays
    web-side in v1).
 7. Folder sync (design below).

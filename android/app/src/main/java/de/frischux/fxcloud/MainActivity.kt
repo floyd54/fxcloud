@@ -267,11 +267,13 @@ class MainActivity : FragmentActivity() {
     /** The S4c confirmation before a key rotation drops history. */
     private var rotateConfirm by mutableStateOf(false)
 
-    /** The system picker for S3c: any file, read through the content
-     *  resolver - the picker's URI needs no storage permission. */
+    /** The system picker for S3c: any files, read through the content
+     *  resolver - the picker's URI needs no storage permission. A
+     *  multi-selection is the queue's multi-file upload: same path,
+     *  one URI after the other (a single one is a list of one). */
     private val pickFile =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) doUpload(uri)
+        registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+            if (!uris.isNullOrEmpty()) doUpload(uris)
         }
 
     /** The folder picker behind "Upload folder": the granted tree is
@@ -1070,8 +1072,8 @@ class MainActivity : FragmentActivity() {
      * rename to the id-bound blob - N3/N5), give a recordless folder
      * its record (ensureChainKey), fresh file key, encrypt, PUT the
      * container. A failure after the row exists discards it, so no
-     * half-written or plaintext leftover stays behind. Both upload
-     * paths - one file and a whole tree - end here.
+     * half-written or plaintext leftover stays behind. Every upload
+     * path - one file, a multi-selection, a whole tree - ends here.
      */
     private fun uploadOne(
         c: ApiClient,
@@ -1115,33 +1117,55 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun doUpload(uri: Uri) {
+    /** One, a multi-selection or a whole selection: every URI is read,
+     *  checked and pushed through uploadOne in order, the notice
+     *  counting along like the tree walk's. What was uploaded stays
+     *  when one fails - the message says how far it got. */
+    private fun doUpload(uris: List<Uri>) {
         val c = api ?: return
-        if (busy) return
+        if (uris.isEmpty() || busy) return
         val target = parent
         val namesEnc = rootKey != null && crumbs.lastOrNull()?.namesEnc == 1
         busy = true
         notice = null
         Thread {
+            var done = 0
+            var lastName = ""
             try {
-                val name = queryName(uri) ?: "upload.bin"
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw RuntimeException("Cannot read the selected file")
-                if (bytes.size > 50_000_000) {
-                    throw RuntimeException(
-                        "Uploads up to50 MB for now (${bytes.size / 1_000_000} MB)"
-                    )
+                for (uri in uris) {
+                    val name = queryName(uri) ?: "upload.bin"
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw RuntimeException("Cannot read $name")
+                    if (bytes.size > 50_000_000) {
+                        throw RuntimeException(
+                            "$name is too large (${bytes.size / 1_000_000} MB, limit 50)"
+                        )
+                    }
+                    uploadOne(c, target, name, bytes, namesEnc)
+                    lastName = name
+                    done++
+                    if (uris.size > 1) {
+                        runOnUiThread { notice = "Uploading $done of ${uris.size}..." }
+                    }
                 }
-                uploadOne(c, target, name, bytes, namesEnc)
+                val message =
+                    if (uris.size == 1) "Uploaded $lastName" else "Uploaded $done files"
                 runOnUiThread {
                     busy = false
                     loadTree() // clears the notice; set it after
-                    notice = "Uploaded $name"
+                    notice = message
                 }
             } catch (e: Throwable) {
+                val soFar = done
+                val total = uris.size
                 runOnUiThread {
                     busy = false
-                    notice = "Upload failed: ${e.message}"
+                    notice =
+                        if (total > 1 && soFar > 0) {
+                            "Stopped after $soFar of $total: ${e.message}"
+                        } else {
+                            "Upload failed: ${e.message}"
+                        }
                 }
             }
         }.start()
