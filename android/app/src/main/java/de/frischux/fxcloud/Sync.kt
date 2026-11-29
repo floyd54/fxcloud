@@ -46,6 +46,10 @@ data class SyncRule(
     val targetId: Long?,
     val targetLabel: String,
     var enabled: Boolean = true,
+    /** The watermark stands unless this is on: with it, everything
+     *  not yet recorded uploads on the next run - the camera-roll
+     *  case, where the pre-existing files are the point. */
+    var includeExisting: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     var lastRunAt: Long? = null,
     var lastResult: String? = null,
@@ -58,6 +62,7 @@ data class SyncRule(
         .put("target", targetId ?: JSONObject.NULL)
         .put("targetName", targetLabel)
         .put("enabled", enabled)
+        .put("includeExisting", includeExisting)
         .put("createdAt", createdAt)
         .put("lastRunAt", lastRunAt ?: JSONObject.NULL)
         .put("lastResult", lastResult ?: JSONObject.NULL)
@@ -71,6 +76,7 @@ data class SyncRule(
             targetId = if (o.isNull("target")) null else o.getLong("target"),
             targetLabel = o.optString("targetName", "Home"),
             enabled = o.optBoolean("enabled", true),
+            includeExisting = o.optBoolean("includeExisting", false),
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
             lastRunAt = if (o.isNull("lastRunAt")) null else o.getLong("lastRunAt"),
             lastResult = if (o.isNull("lastResult")) null else o.getString("lastResult"),
@@ -363,13 +369,21 @@ object SyncEngine {
                         continue
                     }
                     val entry = manifest[path]
-                    if (entry != null &&
+                    val synced = entry != null && !entry.isNull("id")
+                    val unchanged = entry != null &&
                         entry.optLong("s") == size && entry.optLong("m") == mtime
-                    ) {
-                        skipped++ // seen and unchanged (synced or baselined)
+                    // Seen and unchanged: a file that synced before, or a
+                    // baselined one while the watermark stands. The rule's
+                    // "Upload existing files" switch lifts the watermark -
+                    // the camera-roll case, where the files that predate
+                    // the rule are exactly what should go up.
+                    if (unchanged && (synced || !rule.includeExisting)) {
+                        skipped++
                         continue
                     }
-                    if (entry == null && mtime in 1..rule.createdAt) {
+                    if (entry == null && !rule.includeExisting &&
+                        mtime in 1..rule.createdAt
+                    ) {
                         // The watermark: files the folder already had
                         // become the baseline without an upload; edited
                         // later, they upload like any change.

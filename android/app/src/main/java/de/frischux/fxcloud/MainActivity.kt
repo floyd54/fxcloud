@@ -4723,8 +4723,36 @@ class MainActivity : FragmentActivity() {
                             }
                             Switch(
                                 checked = rule.enabled,
+                                enabled = syncRunningId == null,
                                 onCheckedChange = { on ->
                                     rule.enabled = on
+                                    val all = SyncStore.load(filesDir)
+                                    SyncStore.save(filesDir, all.map { o ->
+                                        if (o.id == rule.id) rule else o
+                                    })
+                                    syncRules = SyncStore.load(filesDir)
+                                }
+                            )
+                        }
+                        // The watermark's way out: without it every rule
+                        // baselines a folder's whole past (the spec's
+                        // quiet first run), which is wrong for a camera
+                        // roll - there the old files are the point.
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Upload existing files",
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                            )
+                            Switch(
+                                checked = rule.includeExisting,
+                                enabled = syncRunningId == null,
+                                onCheckedChange = { on ->
+                                    rule.includeExisting = on
                                     val all = SyncStore.load(filesDir)
                                     SyncStore.save(filesDir, all.map { o ->
                                         if (o.id == rule.id) rule else o

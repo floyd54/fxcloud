@@ -443,7 +443,11 @@ auto-upload Nextcloud never quite managed.
   storage): per source file size + last-modified and the server id
   it became. First run is the watermark (everything newer than
   setup), later runs are new-or-changed only; the recorded id is
-  what makes a re-upload an overwrite, not a second row.
+  what makes a re-upload an overwrite, not a second row. A per-rule
+  switch, **Upload existing files**, lifts the watermark for that
+  rule: everything not yet recorded uploads on the next run - the
+  camera-roll case, where the files that predate the rule are
+  exactly what should go up; off by default keeps a first run quiet.
 - **When it runs:** (1) **Sync now** with live progress in the sync
   screen, (2) a silent catch-up on app open, (3) a WorkManager
   periodic worker (15 minutes - the platform's own floor). No
