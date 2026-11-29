@@ -312,9 +312,14 @@ class ApiClient(var baseUrl: String) {
     }
 
     /** GET /api/login-banner - the deployment's notice for this
-     *  login screen; empty when the server has none. */
+     *  login screen; empty when the server has none. The device's
+     *  system language rides along (?lang=): the server answers in
+     *  it when the deployment carries that version, and falls back
+     *  to English otherwise - an unsupported language is English. */
     fun loginBanner(): String {
-        val reply = get("/api/login-banner")
+        val reply = get(
+            "/api/login-banner?lang=" + java.util.Locale.getDefault().language
+        )
         if (reply.code != 200) return ""
         return try {
             JSONObject(reply.body).optString("banner", "")
