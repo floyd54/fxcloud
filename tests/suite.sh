@@ -3689,9 +3689,9 @@ curl -s "$BASE/api/login-banner?lang=fr" | grep -q '"banner":"Serveur de d' \
 curl -s "$BASE/login?lang=xx" | grep -q 'Demonstration server' \
   && ok "an unknown ?lang falls back to the base banner" \
   || bad "an unknown language did not fall back to the base banner"
-curl -s "$BASE/help?lang=fr" | grep -q '?lang=de' \
-  && ok "the guide without a French translation serves the English one" \
-  || bad "help?lang=fr did not serve a help page"
+curl -s "$BASE/help?lang=fr" | grep -q 'Retour à fxcloud' \
+  && ok "the French guide serves for ?lang=fr" \
+  || bad "help?lang=fr did not serve the French guide"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot
@@ -4638,11 +4638,11 @@ done
   && ok "every committed key vector opens (or rejects) exactly as committed" \
   || bad "fx-keys-vectors.json drifted from fxcrypto.js - regenerate it deliberately"
 # The help pages are build products of the guides (gen-help.js): the
-# committed HTML must match what the markdown converts to, in all three
-# languages, or an edit to USERGUIDE(.de/.tlh).md silently never reaches
-# /help.
+# committed HTML must match what the markdown converts to, in all four
+# languages, or an edit to USERGUIDE(.de/.fr/.tlh).md silently never
+# reaches /help.
 "$NODE" "$REPO/frontend/tests/gen-help.js" --check \
-  && ok "help pages match USERGUIDE(.de/.tlh).md" \
+  && ok "help pages match USERGUIDE(.de/.fr/.tlh).md" \
   || bad "help pages drifted from the guides - run gen-help.js"
 # The C ABI itself (phase 5 slice 3): compile c/smoke.c against the
 # SHIPPED header and the built static library with -Werror, then run it -

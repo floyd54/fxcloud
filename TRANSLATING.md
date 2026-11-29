@@ -23,9 +23,10 @@ language picks the flag once; the choice sticks in
 A language joins the server too: the cookie whitelist and the request's
 language chain live in `UI_LANGS` (`src/web/ui.rs`), and a per-language
 login banner is one `FXCLOUD_LOGIN_BANNER_<LANG>` variable next to the
-base `FXCLOUD_LOGIN_BANNER` (INSTALL.md). The guide serves
-`help-<lang>.html` when `USERGUIDE.<lang>.md` exists and falls back to
-the English guide until it does.
+base `FXCLOUD_LOGIN_BANNER` (INSTALL.md). The help guide joins in
+`gen-help.js` (`LANGS` + `CHROME`): it serves `help-<lang>.html` when
+`USERGUIDE.<lang>.md` exists and falls back to the English guide until
+it does - French is the worked example (`USERGUIDE.fr.md`).
 
 ## What a new language needs
 

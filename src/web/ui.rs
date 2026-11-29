@@ -162,9 +162,9 @@ pub async fn help_page(
         .unwrap_or_else(|| "en".to_string());
     let mut response = match serve_asset(&format!("assets/help-{lang}.html"), "", "") {
         Ok(r) => r,
-        // A language the guide has no translation for yet (fr) gets
-        // the English source rather than a 404: gen-help.js writes
-        // one help page per USERGUIDE.<lang>.md that exists.
+        // A language whose guide is not translated yet gets the
+        // English source rather than a 404: gen-help.js writes one
+        // help page per USERGUIDE.<lang>.md that exists.
         Err(_) if lang != "en" => serve_asset("assets/help-en.html", "", "")?,
         Err(e) => return Err(e),
     };

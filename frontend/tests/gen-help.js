@@ -27,6 +27,7 @@ const OUT_DIR = path.join(REPO, "frontend", "assets");
 const LANGS = [
   { code: "en", source: "USERGUIDE.md", out: "help-en.html", label: "English" },
   { code: "de", source: "USERGUIDE.de.md", out: "help-de.html", label: "Deutsch" },
+  { code: "fr", source: "USERGUIDE.fr.md", out: "help-fr.html", label: "Français" },
   { code: "tlh", source: "USERGUIDE.tlh.md", out: "help-tlh.html", label: "tlhIngan Hol" },
 ];
 
@@ -36,6 +37,7 @@ const LANGS = [
 const CHROME = {
   en: { back: "Back to fxcloud", lang: "Language" },
   de: { back: "Zurück zu fxcloud", lang: "Sprache" },
+  fr: { back: "Retour à fxcloud", lang: "Langue" },
   tlh: { back: "fxcloud poS", lang: "Hol" },
 };
 
