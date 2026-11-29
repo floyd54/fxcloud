@@ -827,7 +827,9 @@ class MainActivity : FragmentActivity() {
                 // README shows no banner (never a notice), and a fast
                 // exit from the folder drops the result.
                 val readme = parsed.firstOrNull {
-                    !it.isDir && it.name == "README.md" && it.size in 1..1_000_000L
+                    !it.isDir &&
+                        it.name.equals("README.md", ignoreCase = true) &&
+                        it.size in 1..1_000_000L
                 }
                 if (readme != null) {
                     try {
@@ -4279,11 +4281,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    /** The folder's README.md as a banner above the rows (Nextcloud
-     *  style): collapsed to six lines with a tap to expand, rendered
-     *  through the editor's markdown pane - TextView and Html, no
-     *  WebView for a header. Links are shown but not followed: the
-     *  tap belongs to expanding. */
+    /** The folder's README as a banner above the rows (Nextcloud
+     *  style): the content is the banner - no repeated heading -
+     *  clamped to six lines with the toggle underneath, rendered
+     *  through the editor's markdown pane (TextView and Html).
+     *  Links are shown but not followed: the tap belongs to
+     *  expanding. Any casing of README.md counts (loadTree). */
     @Composable
     private fun ReadmeBanner(html: String) {
         var expanded by remember(html) { mutableStateOf(false) }
@@ -4302,26 +4305,6 @@ class MainActivity : FragmentActivity() {
                     else Modifier.clickable { expanded = true }
                 )
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "README.md",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    if (expanded) "Show less" else "Show more",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
             AndroidView(
                 factory = { ctx ->
                     val tv = TextView(ctx)
@@ -4358,6 +4341,20 @@ class MainActivity : FragmentActivity() {
                     )
                     .padding(horizontal = 12.dp)
             )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (expanded) "Show less" else "Show more",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 

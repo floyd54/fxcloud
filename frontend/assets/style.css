@@ -326,8 +326,9 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
 .bulkbar .btn { padding: 7px 13px; font-size: 13.5px; }
 .bulk-count { font-size: 14px; font-weight: 600; }
 
-/* The folder's README.md as a banner (Nextcloud style): clamped to
-   about six lines until the head is tapped, then it scrolls itself. */
+/* The folder's README as a banner (Nextcloud style): the content is
+   the banner - no repeated heading - clamped to about six lines with
+   the toggle underneath, then it scrolls itself. */
 .readme {
   margin-bottom: 12px;
   background: var(--panel);
@@ -339,9 +340,10 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
 .readme-head {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   width: 100%;
-  padding: 6px 12px;
+  padding: 2px 12px 8px;
   border: 0;
   background: none;
   font: inherit;
@@ -349,17 +351,9 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
   cursor: pointer;
 }
 .readme-head:hover { background: var(--row-hover); }
-.readme-name {
-  margin-right: auto;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  color: var(--muted);
-}
 .readme-more { font-size: 12.5px; color: var(--accent); }
 .readme-body {
-  padding: 0 12px 10px;
+  padding: 10px 12px 0;
   font-size: 14px;
   line-height: 1.5;
   max-height: 9em;

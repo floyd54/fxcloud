@@ -383,14 +383,15 @@ server/web-side (the app itself stays English in v1).
 3. ~~HTML preview in the app~~ - done: extension and `text/html`
    mime detect it, the WebView renders with scripts, network and
    file access off (the web's sandboxed iframe, made stricter).
-4. ~~README folder banner~~ - done: a folder holding `README.md`
-   reads it on open (the preview's download+decrypt path, 1 MB cap,
-   silently no banner when it cannot), renders it through
-   `Markdown.toHtml` + the editor's TextView pane, and shows it
-   collapsed to six lines with tap-to-expand above the rows. The
-   web carries the same banner (`loadFiles` feeds `loadReadme`,
-   `mdToHtml` into the clamped panel); a locked encrypted README
-   stays hidden there instead of prompting to unlock.
+4. ~~README folder banner~~ - done: a folder holding a `README.md`
+   in any casing reads it on open (the preview's download+decrypt
+   path, 1 MB cap, silently no banner when it cannot), renders it
+   through `Markdown.toHtml` + the editor's TextView pane, and shows
+   the content itself - no repeated heading - collapsed to six lines
+   with the toggle underneath. The web carries the same banner
+   (`loadFiles` feeds `loadReadme`, `mdToHtml` into the clamped
+   panel); a locked encrypted README stays hidden there instead of
+   prompting to unlock.
 5. ~~Multi-file upload~~ - done: the picker switched from
    `GetContent` to `GetMultipleContents`, and `doUpload` takes the
    whole list - one URI after the other through `uploadOne`, the

@@ -3161,9 +3161,9 @@ grep -q 'loadReadme(listRes\.entries)' "$UI" \
 grep -q 'loadReadme(\[\])' "$UI" \
   && ok "the trash drops the banner" \
   || bad "loadTrash does not clear the README banner"
-grep -q 'e\.name === "README\.md"' "$UI" \
-  && ok "the banner looks for exactly README.md" \
-  || bad "loadReadme does not look for README.md"
+grep -q 'e\.name\.toLowerCase() === "readme\.md"' "$UI" \
+  && ok "the banner looks for README.md in any casing" \
+  || bad "loadReadme does not look for README.md case-insensitively"
 grep -q 'e\.size <= 1024 \* 1024' "$UI" \
   && ok "the banner caps the README at 1 MB" \
   || bad "loadReadme has no size cap"
