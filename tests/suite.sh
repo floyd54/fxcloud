@@ -3148,6 +3148,28 @@ grep -q 'previewKind(entry\.name, entry\.mime)' "$UI" \
 grep -q 'mime\.startsWith("text/")' "$UI" \
   && ok "the fallback maps text/* onto the editor kind" \
   || bad "app.js has no text/* fallback in previewKind()"
+# The folder README banner (Nextcloud style): the shell exists, every
+# folder load feeds it, the trash drops it, and the size cap plus the
+# locked case keep it from prompting or ever growing huge.
+grep -q 'id="readme"' "$REPO/frontend/index.html" \
+  && grep -q 'id="readme-body"' "$REPO/frontend/index.html" \
+  && ok "the folder carries the README banner shell" \
+  || bad "index.html has no README banner"
+grep -q 'loadReadme(listRes\.entries)' "$UI" \
+  && ok "every folder load feeds the banner" \
+  || bad "loadFiles does not call loadReadme"
+grep -q 'loadReadme(\[\])' "$UI" \
+  && ok "the trash drops the banner" \
+  || bad "loadTrash does not clear the README banner"
+grep -q 'e\.name === "README\.md"' "$UI" \
+  && ok "the banner looks for exactly README.md" \
+  || bad "loadReadme does not look for README.md"
+grep -q 'e\.size <= 1024 \* 1024' "$UI" \
+  && ok "the banner caps the README at 1 MB" \
+  || bad "loadReadme has no size cap"
+grep -q 'if (!FXEnc\.unlocked()) return' "$UI" \
+  && ok "a locked encrypted README shows no banner instead of prompting" \
+  || bad "loadReadme does not guard the locked case"
 
 # A save changes the row on the server, and the folder behind the lightbox is
 # the second place that holds a key for it: newFile() hands the editor the

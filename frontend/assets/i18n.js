@@ -245,6 +245,10 @@
     "editor.meta": "{lines} Zeilen, {chars} Zeichen",
     "editor.markdown": "Markdown",
 
+    // folder README banner
+    "readme.more": "Mehr anzeigen",
+    "readme.less": "Weniger anzeigen",
+
     // settings dialog
     "settings.title": "Einstellungen",
     "settings.account": "Konto",
@@ -849,6 +853,10 @@
     "editor.unsaved.body": "\"{name}\" has unsaved changes.",
     "editor.meta": "{lines} lines, {chars} chars",
     "editor.markdown": "Markdown",
+
+    // folder README banner
+    "readme.more": "Show more",
+    "readme.less": "Show less",
 
     // settings dialog
     "settings.title": "Settings",
@@ -1457,6 +1465,10 @@
     "editor.meta": "{lines} lignes, {chars} caract\u00e8res",
     "editor.markdown": "Markdown",
 
+    // folder README banner
+    "readme.more": "Afficher plus",
+    "readme.less": "Afficher moins",
+
     // settings dialog
     "settings.title": "Param\u00e8tres",
     "settings.account": "Compte",
@@ -2062,6 +2074,10 @@
     "editor.unsaved.body": "\"{name}\" chIm qanbe'.",
     "editor.meta": "{lines} gram, {chars} nat",
     "editor.markdown": "Markdown",
+
+    // folder README banner
+    "readme.more": "lop yItu'",
+    "readme.less": "puS yItu'",
 
     // settings dialog
     "settings.title": "choH",

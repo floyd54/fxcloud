@@ -89,6 +89,16 @@
       <button class="btn secondary" id="bulk-clear" type="button" data-i18n="bulk.clear">Clear</button>
     </div>
 
+    <!-- The folder's README.md as a banner (Nextcloud style): the body
+         fills from loadFiles, collapsed until the head is tapped. -->
+    <div class="readme" id="readme" hidden>
+      <button class="readme-head" id="readme-toggle" type="button" aria-expanded="false">
+        <span class="readme-name">README.md</span>
+        <span class="readme-more" data-i18n="readme.more">Show more</span>
+      </button>
+      <div class="readme-body" id="readme-body"></div>
+    </div>
+
     <div class="panel">
       <table>
         <thead>

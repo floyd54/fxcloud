@@ -883,6 +883,55 @@
   // answer the create and rename flows read.
   let currentNamesEnc = false;
 
+  // ---------- folder README banner (Nextcloud style) ----------
+  // loadFiles feeds it after the rows render. A locked encrypted README
+  // is simply not shown: a header never prompts to unlock (the row's own
+  // preview does that). The seq guards against a slower fetch outliving
+  // a navigation into another folder.
+  let readmeOpen = false;
+  let readmeSeq = 0;
+
+  function setReadmeOpen(open) {
+    readmeOpen = open;
+    document.getElementById("readme").classList.toggle("open", open);
+    const head = document.getElementById("readme-toggle");
+    head.setAttribute("aria-expanded", String(open));
+    const more = head.querySelector(".readme-more");
+    more.dataset.i18n = open ? "readme.less" : "readme.more";
+    more.textContent = t(more.dataset.i18n);
+  }
+
+  async function loadReadme(entries) {
+    const banner = document.getElementById("readme");
+    const seq = ++readmeSeq;
+    document.getElementById("readme-toggle").onclick = () =>
+      setReadmeOpen(!readmeOpen);
+    const entry = entries.find(
+      (e) => !e.is_dir && e.name === "README.md" && e.size > 0 && e.size <= 1024 * 1024
+    );
+    // Resolve fresh: the banner of the folder before this one never
+    // survives into this one, whatever the outcome below.
+    banner.hidden = true;
+    if (!entry) return;
+    try {
+      let text;
+      if (entry.enc_version > 0) {
+        if (!FXEnc.unlocked()) return; // hidden, never a prompt
+        text = await FXEnc.readText(entry);
+      } else {
+        text = await api(`/api/files/preview?id=${entry.id}`).then((r) => r.text());
+      }
+      if (seq !== readmeSeq) return; // another folder loaded meanwhile
+      if (!text || text.length > 1024 * 1024) return;
+      document.getElementById("readme-body").innerHTML = mdToHtml(text);
+      readmeOpen = false;
+      setReadmeOpen(false);
+      banner.hidden = false;
+    } catch (e) {
+      // decoration only: no banner, no notice
+    }
+  }
+
   async function loadFiles(parent) {
     const url = parent == null ? "/api/files" : `/api/files?parent=${parent}`;
     const [listRes, crumbRes] = await Promise.all([
@@ -914,6 +963,7 @@
     selected.clear();
     lastCheckIndex = null;
     renderRows(listRes.entries);
+    loadReadme(listRes.entries);
     currentPerms =
       parent == null || folderPerms[parent] == null ? PERM_ALL : folderPerms[parent];
     renderToolbar();
@@ -944,6 +994,9 @@
       { id: null, name: "Trash" },
     ]);
     renderRows(listRes.entries);
+    // The trash has no README: this also drops a banner from the folder
+    // behind it and any fetch still in flight for that folder.
+    loadReadme([]);
     // The trash swaps the whole toolbar, so no per-folder mask applies here.
     currentPerms = PERM_ALL;
     renderToolbar();
