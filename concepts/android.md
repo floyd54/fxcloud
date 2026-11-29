@@ -405,7 +405,16 @@ server/web-side (the app itself stays English in v1).
    encrypted rows get the web's hint instead of the form, and the
    server's refusals surface as the notice. Reading a link stays
    web-side in v1.
-7. Folder sync (design below).
+7. ~~Folder sync~~ - done: rules (SAF tree with a persisted grant ->
+   target picked from the file list like move/copy), the change
+   manifest with the `createdAt` watermark (old files baselined
+   without upload, new-or-changed upload, the recorded id turning a
+   change into an overwrite with the version pin), **Sync now** with
+   a live line, a silent catch-up once per app open, and a
+   15-minute WorkManager worker that rebuilds the session from
+   prefs and - because keys never leave memory - says
+   "Locked - open the app to sync" on encrypted rules when no
+   unlock is held. Rules can be removed (their manifest with them).
 
 ## Folder sync - automatic upload of a phone folder
 
@@ -454,7 +463,12 @@ auto-upload Nextcloud never quite managed.
 Implementation phases: **1)** rules + storage + the two pickers +
 manual "Sync now" with progress (end-to-end testable), **2)** the
 change manifest + watermark + catch-up on open, **3)** WorkManager
-periodic + status polish.
+periodic + status polish. All three shipped together (queue item 7),
+with two additions to the sketch: a rule can be **removed** (an
+undeletable rule would turn the screen into a trap) - its manifest
+goes with it - and the worker's encrypted-rules skip is written
+*onto the rule* ("Locked - open the app to sync") instead of
+vanishing into a log nobody reads.
 
 ## Tests
 

@@ -90,6 +90,11 @@ dependencies {
     // lint's InvalidFragmentVersionForActivityResult fails the bundle.
     implementation("androidx.fragment:fragment:1.9.1")
 
+    // Folder sync (concepts/android.md): the periodic catch-up.
+    // Plain work-runtime - the Worker is synchronous like every other
+    // thread in the app; no coroutines anywhere.
+    implementation("androidx.work:work-runtime:2.9.1")
+
     // Host-side golden-vector tests only (concepts/android.md A4).
     testImplementation("junit:junit:4.13.2")
     // Reading the committed fixtures on the JVM (android's org.json is

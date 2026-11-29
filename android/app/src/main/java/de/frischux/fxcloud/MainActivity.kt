@@ -3,6 +3,7 @@ package de.frischux.fxcloud
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -238,7 +239,14 @@ class MainActivity : FragmentActivity() {
      * unlocking again on the next start, like the browser's reload.
      */
     @Volatile private var packedSession: ByteArray? = null
+    /** Mirrored into SyncKeys at every write: while this activity
+     *  holds the unlock, the folder-sync worker can encrypt too (a
+     *  cold process has nothing and skips - DECISION7 unchanged). */
     @Volatile private var rootKey: ByteArray? = null
+        set(value) {
+            field = value
+            SyncKeys.rk = value
+        }
 
     // Compose state, written on the UI thread only.
     private var step by mutableStateOf(Step.LOGIN)
@@ -285,6 +293,32 @@ class MainActivity : FragmentActivity() {
     private val pickFolder =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) doUploadTree(uri)
+        }
+
+    /** The source picker behind "Add folder pair" (folder sync): the
+     *  grant is taken persistently (the rule must read the tree again
+     *  tomorrow, from a worker too), then the target pick follows in
+     *  the file list. */
+    private val pickSyncSource =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (e: Throwable) {
+                    // a provider without persistable grants still works
+                    // for this session's runs
+                }
+                syncDraftTree = uri.toString()
+                syncDraftName = try {
+                    queryName(uri) ?: "Folder"
+                } catch (e: Throwable) {
+                    "Folder"
+                }
+                syncPickingTarget = true
+                syncOpen = false
+            }
         }
 
     // ------------------------------------------------------------ sharing (S4a)
@@ -401,6 +435,22 @@ class MainActivity : FragmentActivity() {
     private var groupItems by mutableStateOf<List<ApiClient.GroupInfo>>(emptyList())
     private var deleteGroupConfirm by mutableStateOf<ApiClient.GroupInfo?>(null)
 
+    // ------------------------------------------------- folder sync (spec)
+
+    /** The folder-sync screen: rules, verdicts, and the run state -
+     *  the screen is the status truth (last run, live line, errors). */
+    private var syncOpen by mutableStateOf(false)
+    private var syncRules by mutableStateOf(emptyList<SyncRule>())
+    private var syncRunningId by mutableStateOf<Long?>(null)
+    private var syncLine by mutableStateOf<String?>(null)
+    /** The picked source waiting for its target: the destination pick
+     *  runs in the file list, exactly like the move/copy flow's. */
+    private var syncDraftTree by mutableStateOf<String?>(null)
+    private var syncDraftName by mutableStateOf("")
+    private var syncPickingTarget by mutableStateOf(false)
+    /** One silent catch-up per session (the spec's "on app open"). */
+    private var syncCatchUpDone = false
+
     /** Folder ids visited since the root - what the system back button
      *  walks out of (UI thread only). */
     private val history = ArrayList<Long?>()
@@ -421,6 +471,9 @@ class MainActivity : FragmentActivity() {
             findViewById<TextView>(R.id.headerUser).setOnClickListener { showUserMenu(it) }
             findViewById<ComposeView>(R.id.compose).setContent { AppUi() }
             restoreSession()
+            // Folder sync: the periodic catch-up, enqueued once (KEEP)
+            // - a worker without a session or key skips and says so.
+            FolderSyncWorker.enqueue(this)
         } catch (t: Throwable) {
             // The S1 escape hatch, kept: if even the frame fails, say so
             // where it cannot be missed.
@@ -817,9 +870,11 @@ class MainActivity : FragmentActivity() {
             editorCloseConfirm -> editorCloseConfirm = false
             rowMenu != null -> rowMenu = null
             createDialog != null -> createDialog = null
+            syncPickingTarget -> cancelSyncTargetPick()
             trashOpen -> closeTrash()
             helpOpen -> leaveHelp()
             settingsOpen -> closeSettings()
+            syncOpen -> closeSync()
             shareFor != null -> {
                 shareFor = null
                 shareDialog = null
@@ -1078,15 +1133,11 @@ class MainActivity : FragmentActivity() {
         pickFolder.launch(null)
     }
 
-    /**
-     * The S3c flow, mirrored from app.js/fxenc.js: create the row (a
-     * random server-meaningless name under a names_enc folder, then
-     * rename to the id-bound blob - N3/N5), give a recordless folder
-     * its record (ensureChainKey), fresh file key, encrypt, PUT the
-     * container. A failure after the row exists discards it, so no
-     * half-written or plaintext leftover stays behind. Every upload
-     * path - one file, a multi-selection, a whole tree - ends here.
-     */
+    /** The shared upload core, now in SyncEngine.pushFile (the folder
+     *  sync walks the same path): this wrapper reads the tab's root
+     *  key at call time - create, names_enc rename dance, fresh file
+     *  key, PUT, discard on failure. Every upload path - one file, a
+     *  multi-selection, a whole tree - ends here. */
     private fun uploadOne(
         c: ApiClient,
         target: Long?,
@@ -1094,39 +1145,7 @@ class MainActivity : FragmentActivity() {
         bytes: ByteArray,
         namesEnc: Boolean
     ) {
-        val rk = rootKey
-        val parentKey = if (rk == null) null else Chain.ensureKey(c, rk, target)
-        val temp = if (namesEnc) {
-            "n" + java.util.Base64.getUrlEncoder()
-                .encodeToString(Chain.randomBytes(16))
-        } else {
-            null
-        }
-        val id = c.createFile(target, temp ?: name)
-        try {
-            if (temp != null && parentKey != null) {
-                val wrapped = FxCore.wrapChild(
-                    parentKey, id, name.toByteArray(Charsets.UTF_8)
-                )
-                c.rename(
-                    id,
-                    java.util.Base64.getUrlEncoder().encodeToString(wrapped)
-                )
-            }
-            if (parentKey != null) {
-                val fileKey = Chain.randomBytes(32)
-                val wrappedKey = FxCore.wrapChild(parentKey, id, fileKey)
-                val container = FxCore.encryptBytes(id, fileKey, bytes)
-                c.putContent(
-                    id, container, java.util.Base64.getEncoder().encodeToString(wrappedKey)
-                )
-            } else {
-                c.putContent(id, bytes, null)
-            }
-        } catch (e: Throwable) {
-            c.discard(id)
-            throw e
-        }
+        SyncEngine.pushFile(c, rootKey, target, name, bytes, namesEnc)
     }
 
     /** One, a multi-selection or a whole selection: every URI is read,
@@ -2891,6 +2910,101 @@ class MainActivity : FragmentActivity() {
         loadTree() // restores and purges changed what is behind
     }
 
+    // ------------------------------------------------------- folder sync
+
+    private fun openSync() {
+        if (busy || syncPickingTarget) return
+        syncRules = SyncStore.load(filesDir)
+        syncOpen = true
+    }
+
+    private fun closeSync() {
+        syncOpen = false
+        notice = null
+    }
+
+    /** Back out of the destination pick: the draft source goes too -
+     *  an unpicked half pair is no rule. */
+    private fun cancelSyncTargetPick() {
+        syncPickingTarget = false
+        syncDraftTree = null
+        syncOpen = true
+    }
+
+    /** The destination moment: the folder the list stands in becomes
+     *  the target and the rule exists. The pick runs in the file list
+     *  (the move/copy flow's picker), so "Home" is a target too. */
+    private fun confirmSyncTargetPick() {
+        val tree = syncDraftTree
+        syncPickingTarget = false
+        if (tree == null) {
+            syncOpen = true
+            return
+        }
+        val rules = SyncStore.load(filesDir)
+        rules.add(
+            SyncRule(
+                id = System.currentTimeMillis(),
+                treeUri = tree,
+                sourceLabel = syncDraftName.ifBlank { "Folder" },
+                targetId = parent,
+                targetLabel = crumbs.lastOrNull()?.name ?: "Home"
+            )
+        )
+        SyncStore.save(filesDir, rules)
+        syncRules = rules
+        syncDraftTree = null
+        syncOpen = true
+        notice = null
+    }
+
+    /** Run rules in one background pass: the screen's live line comes
+     *  per file, each verdict lands on its rule, and the engine's lock
+     *  keeps the periodic worker from walking the same tree at once. */
+    private fun runSyncRules(rules: List<SyncRule>) {
+        val c = api ?: return
+        if (rules.isEmpty() || syncRunningId != null) return
+        val rk = rootKey
+        val resolver = contentResolver
+        val dir = filesDir
+        Thread {
+            for (rule in rules) {
+                runOnUiThread {
+                    syncRunningId = rule.id
+                    syncLine = null
+                }
+                try {
+                    val report = SyncEngine.runRule(c, rk, rule, resolver, dir) { line ->
+                        runOnUiThread { syncLine = line }
+                    }
+                    rule.lastRunAt = System.currentTimeMillis()
+                    rule.lastResult = report.summary()
+                    rule.lastError = report.error
+                } catch (e: Throwable) {
+                    rule.lastError = e.message ?: "Sync failed"
+                }
+                SyncStore.save(dir, SyncStore.load(dir).map { old ->
+                    if (old.id == rule.id) rule else old
+                })
+                val snapshot = SyncStore.load(dir)
+                runOnUiThread { syncRules = snapshot }
+            }
+            runOnUiThread {
+                syncRunningId = null
+                syncLine = null
+            }
+        }.start()
+    }
+
+    /** The spec's silent catch-up on app open: once per session, off
+     *  the screen - the rules' own verdicts are the status. */
+    private fun scheduleCatchUp() {
+        if (syncCatchUpDone) return
+        syncCatchUpDone = true
+        val rules = SyncStore.load(filesDir).filter { it.enabled }
+        if (rules.isNotEmpty()) runSyncRules(rules)
+    }
+
     // ----------------------------------------------------------- help (web parity)
 
     /** The web's user dropdown, on the header's name: settings, help,
@@ -2909,6 +3023,10 @@ class MainActivity : FragmentActivity() {
         }
         popup.menu.add("Help").setOnMenuItemClickListener {
             openHelp()
+            true
+        }
+        popup.menu.add("Folder sync").setOnMenuItemClickListener {
+            openSync()
             true
         }
         popup.menu.add("Sign out").setOnMenuItemClickListener {
@@ -3070,6 +3188,12 @@ class MainActivity : FragmentActivity() {
             }
         }.start()
     }
+
+    /** Millis -> "2026-11-29 14:03" in the reader's zone (a local run
+     *  stamp, not a server ISO string like formatDate's). */
+    private fun formatMillis(at: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(at))
 
     /** ISO timestamp -> "2026-11-20 09:15" (UTC as stored). */
     private fun formatDate(iso: String): String =
@@ -3843,6 +3967,9 @@ class MainActivity : FragmentActivity() {
             // Trash is a destination of the file screens only.
             findViewById<ImageView>(R.id.headerTrash).visibility =
                 if (step == Step.FILES) View.VISIBLE else View.GONE
+            // A silent catch-up on arrival at the file screens: the
+            // enabled rules run once per session open (folder sync).
+            if (step == Step.FILES) scheduleCatchUp()
         }
         // The server's theme over the system default (the web's
         // theme section): "system" defers to the device.
@@ -3881,6 +4008,7 @@ class MainActivity : FragmentActivity() {
                     erow != null -> EditorUi(erow)
                     versionsOpen && vrow != null -> VersionsUi(vrow)
                     groupsOpen -> GroupsUi()
+                    syncOpen -> SyncUi()
                     step == Step.LOGIN -> LoginUi()
                     step == Step.PASSPHRASE -> UnlockUi()
                     else -> FilesUi()
@@ -4277,6 +4405,12 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 when {
+                    syncPickingTarget -> {
+                        TextButton({ cancelSyncTargetPick() }) { Text("Cancel") }
+                        TextButton({ confirmSyncTargetPick() }, enabled = !busy) {
+                            Text("Use this folder")
+                        }
+                    }
                     transfer != null -> {
                         TextButton({ cancelTransfer() }) { Text("Cancel") }
                         TextButton({ executeTransfer() }, enabled = !busy) {
@@ -4496,6 +4630,146 @@ class MainActivity : FragmentActivity() {
             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clip.setPrimaryClip(ClipData.newPlainText("fxcloud", text))
         Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
+    /** The folder-sync screen: the rules with their verdicts, the add
+     *  flow's two picks, the live line while a run is on. No cancel
+     *  and no notification - the spec's boundaries: this screen is
+     *  the status truth. */
+    @Composable
+    private fun SyncUi() {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton({ closeSync() }) { Text("← Back") }
+                Text(
+                    "Folder sync",
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Medium
+                )
+                if (syncRunningId != null) {
+                    CircularProgressIndicator(
+                        Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp
+                    )
+                }
+            }
+            Column(
+                Modifier.weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+            ) {
+                Text(
+                    "New and changed files in a phone folder upload to a " +
+                        "server folder automatically. Nothing downloads and " +
+                        "nothing is deleted - one way, by design.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                )
+                Spacer(Modifier.height(12.dp))
+                if (syncRules.isEmpty() && syncRunningId == null) {
+                    Text(
+                        "No rules yet - add a folder pair.",
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                syncRules.forEach { rule ->
+                    val running = syncRunningId == rule.id
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .padding(12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(rule.sourceLabel, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "→ ${rule.targetLabel}",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                )
+                            }
+                            Switch(
+                                checked = rule.enabled,
+                                onCheckedChange = { on ->
+                                    rule.enabled = on
+                                    val all = SyncStore.load(filesDir)
+                                    SyncStore.save(filesDir, all.map { o ->
+                                        if (o.id == rule.id) rule else o
+                                    })
+                                    syncRules = SyncStore.load(filesDir)
+                                }
+                            )
+                        }
+                        if (running) {
+                            Text(
+                                "Syncing " + (syncLine ?: "…"),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        rule.lastRunAt?.let { at ->
+                            Text(
+                                "Last run: ${formatMillis(at)}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                            )
+                        }
+                        rule.lastResult?.let { r ->
+                            Text(
+                                r,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
+                        rule.lastError?.let { err ->
+                            Text(
+                                err,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                { runSyncRules(listOf(rule)) },
+                                enabled = !running && syncRunningId == null
+                            ) { Text("Sync now") }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(
+                                {
+                                    val kept = SyncStore.load(filesDir)
+                                        .filterNot { it.id == rule.id }
+                                    SyncStore.save(filesDir, kept)
+                                    SyncStore.dropManifest(filesDir, rule.id)
+                                    syncRules = kept
+                                },
+                                enabled = syncRunningId == null
+                            ) {
+                                Text("Remove", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+                Button(
+                    { pickSyncSource.launch(null) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Add folder pair") }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Runs when the app opens and every 15 minutes in the " +
+                        "background while the app is running.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+        }
     }
 
     /** S4a: share one row or a selection - grantee picker, fingerprint
