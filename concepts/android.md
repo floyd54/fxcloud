@@ -398,8 +398,13 @@ server/web-side (the app itself stays English in v1).
    "Uploaded name" message, and a mid-selection failure reporting
    how far it got with what already uploaded staying (the tree
    walk's honesty, same wording shape).
-6. Public links (the app mints them; reading a link stays
-   web-side in v1).
+6. ~~Public links~~ - done: ShareUi grows the section - the
+   web's presets (Read/Add/Full = masks 1/4/15), expiry mode and
+   label, mint with the absolute URL shown once and copyable to
+   the clipboard, list with expiry/last use/downloads and revoke;
+   encrypted rows get the web's hint instead of the form, and the
+   server's refusals surface as the notice. Reading a link stays
+   web-side in v1.
 7. Folder sync (design below).
 
 ## Folder sync - automatic upload of a phone folder

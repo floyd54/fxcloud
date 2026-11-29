@@ -181,6 +181,71 @@ class ApiClient(var baseUrl: String) {
         return out
     }
 
+    /** One of the caller's public links (public_links.md): the
+     *  overview never carries a token - only its sha256 is stored. */
+    data class PublicLink(
+        val id: Long,
+        val label: String,
+        val permissionNames: List<String>,
+        val expiryMode: String,
+        val expiresAt: String?,
+        val lastAccessAt: String?,
+        val downloadCount: Long
+    )
+
+    /** GET /api/links?file_id= - one row's links, newest first. */
+    fun linksFor(fileId: Long): List<PublicLink> {
+        val reply = get("/api/links?file_id=$fileId")
+        if (reply.code != 200) serverError(reply, "Public links")
+        val arr = JSONObject(reply.body).getJSONArray("links")
+        val out = ArrayList<PublicLink>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val names = o.optJSONArray("permission_names") ?: JSONArray()
+            val ns = ArrayList<String>(names.length())
+            for (j in 0 until names.length()) ns.add(names.getString(j))
+            out.add(
+                PublicLink(
+                    id = o.getLong("id"),
+                    label = o.optString("label", ""),
+                    permissionNames = ns,
+                    expiryMode = o.optString("expiry_mode", "rolling"),
+                    expiresAt = if (o.isNull("expires_at")) null else o.getString("expires_at"),
+                    lastAccessAt =
+                        if (o.isNull("last_access_at")) null else o.getString("last_access_at"),
+                    downloadCount = o.optLong("download_count", 0)
+                )
+            )
+        }
+        return out
+    }
+
+    /** POST /api/links - mint a link; the absolute visitor URL in
+     *  the answer is the only time the token exists in the clear
+     *  (the server keeps its sha256). Its refusals - encrypted or
+     *  name-encrypted rows - come back as the usual error text. */
+    fun linkCreate(
+        fileId: Long,
+        permissions: Long,
+        expiryMode: String,
+        expiresInDays: Long?,
+        label: String?
+    ): String {
+        val body = JSONObject()
+            .put("file_id", fileId)
+            .put("permissions", permissions)
+            .put("expiry_mode", expiryMode)
+        if (expiresInDays != null) body.put("expires_in_days", expiresInDays)
+        if (!label.isNullOrBlank()) body.put("label", label)
+        val reply = post("/api/links", body)
+        if (reply.code !in 200..299) serverError(reply, "Create link")
+        val path = JSONObject(reply.body).getString("url")
+        return baseUrl.trimEnd('/') + path
+    }
+
+    /** DELETE /api/links/{id} - revoke (owner only). */
+    fun linkRevoke(id: Long) = del("/api/links/$id", "Revoke link")
+
     /** POST /api/admin/groups {name, quota_bytes} - the creator
      *  becomes the group's first manager (server-side, groups.md). */
     fun groupCreate(name: String, quotaBytes: Long) {

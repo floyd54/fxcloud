@@ -1,5 +1,8 @@
 package de.frischux.fxcloud
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -82,6 +85,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -294,6 +298,14 @@ class MainActivity : FragmentActivity() {
     private var shareKey by mutableStateOf<ApiClient.PublicKey?>(null)
     private var sharePerms by mutableStateOf(setOf(1, 2, 4, 8, 16))
     private var shareDialog by mutableStateOf<ShareDialog?>(null)
+    /** The share screen's public-link section (public_links.md):
+     *  mint once - the URL exists in the clear only in that one
+     *  response - list, revoke. Reading a link stays web-side in v1. */
+    private var publicLinks by mutableStateOf(emptyList<ApiClient.PublicLink>())
+    private var publicUrl by mutableStateOf<String?>(null)
+    private var publicPreset by mutableStateOf(1L)
+    private var publicExpiry by mutableStateOf("rolling:30")
+    private var publicLabel by mutableStateOf("")
 
     /** The permission checkboxes of the web's share dialog, in order. */
     private val permOptions = listOf(
@@ -4392,6 +4404,100 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** One row's public links onto the screen; a failed read keeps
+     *  the section empty rather than breaking the share flow. */
+    private fun loadPublicLinks(fileId: Long) {
+        val c = api ?: return
+        Thread {
+            val list = try { c.linksFor(fileId) } catch (e: Throwable) { null }
+            if (list != null) runOnUiThread { publicLinks = list }
+        }.start()
+    }
+
+    /** Mint: the preset carries the mask, the expiry the mode and
+     *  days - the server validates both, so a tampered value is a
+     * 400, never a wider link. The URL is shown once, right here. */
+    private fun mintPublicLink(row: Row) {
+        val c = api ?: return
+        if (busy) return
+        val expiry = publicExpiry
+        val mode: String
+        val days: Long?
+        if (expiry == "never") {
+            mode = "never"
+            days = null
+        } else {
+            val parts = expiry.split(":")
+            mode = parts[0]
+            days = parts[1].toLongOrNull() ?: 30L
+        }
+        val perms = publicPreset
+        val label = publicLabel.ifBlank { null }
+        busy = true
+        notice = null
+        Thread {
+            try {
+                val url = c.linkCreate(row.id, perms, mode, days, label)
+                runOnUiThread {
+                    busy = false
+                    publicUrl = url
+                    publicLabel = ""
+                    loadPublicLinks(row.id)
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = e.message ?: "Create link failed"
+                }
+            }
+        }.start()
+    }
+
+    /** Revoke, then the list reloads - the web's rhythm. */
+    private fun revokePublic(fileId: Long, id: Long) {
+        val c = api ?: return
+        if (busy) return
+        busy = true
+        Thread {
+            try {
+                c.linkRevoke(id)
+                val links = c.linksFor(fileId)
+                runOnUiThread {
+                    publicLinks = links
+                    busy = false
+                    notice = "Link revoked"
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = e.message ?: "Revoke failed"
+                }
+            }
+        }.start()
+    }
+
+    private fun presetLabel(mask: Long) = when (mask) {
+        4L -> "Add - upload only"
+        15L -> "Full - upload, download and delete"
+        else -> "Read - view and download"
+    }
+
+    private fun expiryLabel(mode: String) = when (mode) {
+        "rolling:90" -> "90 days after last use"
+        "fixed:30" -> "30 days after creation"
+        "fixed:90" -> "90 days after creation"
+        "never" -> "Never"
+        else -> "30 days after last use"
+    }
+
+    /** One line to the clipboard with the toast the web's copy has. */
+    private fun copyText(context: Context, text: String) {
+        val clip =
+            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clip.setPrimaryClip(ClipData.newPlainText("fxcloud", text))
+        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    }
+
     /** S4a: share one row or a selection - grantee picker, fingerprint
      *  with TOFU, permissions, the existing shares (one row only), and
      *  the confirm dialogs before anything is sealed. */
@@ -4399,6 +4505,18 @@ class MainActivity : FragmentActivity() {
     private fun ShareUi(rows: List<Row>) {
         var menuOpen by remember { mutableStateOf(false) }
         val single = rows.singleOrNull()
+        val ctx = LocalContext.current
+        // Fresh section per row: the URL of a link minted for another
+        // row never shows here, and the form starts at the web's
+        // defaults (Read,30 days after last use).
+        LaunchedEffect(single?.id) {
+            publicUrl = null
+            publicLinks = emptyList()
+            publicLabel = ""
+            publicPreset = 1L
+            publicExpiry = "rolling:30"
+            if (single != null && single.encVersion == 0) loadPublicLinks(single.id)
+        }
         Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -4526,6 +4644,135 @@ class MainActivity : FragmentActivity() {
                             }
                             TextButton({ revokeShare(s.id) }, enabled = !busy) {
                                 Text("Revoke", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+                if (single != null) {
+                    Spacer(Modifier.height(16.dp))
+                    Text("Public link", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Anyone with the link can open it - no account needed.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (single.encVersion > 0) {
+                        // The web hides its form the same way; the server
+                        // refuses name-encrypted rows with its own reason.
+                        Text(
+                            "Encrypted entries cannot back a public link yet.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    } else {
+                        var presetOpen by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(
+                                { presetOpen = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(presetLabel(publicPreset)) }
+                            DropdownMenu(presetOpen, { presetOpen = false }) {
+                                listOf(
+                                    1L to "Read - view and download",
+                                    4L to "Add - upload only",
+                                    15L to "Full - upload, download and delete"
+                                ).forEach { (mask, name) ->
+                                    DropdownMenuItem({ Text(name) }, onClick = {
+                                        publicPreset = mask
+                                        presetOpen = false
+                                    })
+                                }
+                            }
+                        }
+                        var expiryOpen by remember { mutableStateOf(false) }
+                        Box {
+                            TextButton(
+                                { expiryOpen = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(expiryLabel(publicExpiry)) }
+                            DropdownMenu(expiryOpen, { expiryOpen = false }) {
+                                listOf(
+                                    "rolling:30" to "30 days after last use",
+                                    "rolling:90" to "90 days after last use",
+                                    "fixed:30" to "30 days after creation",
+                                    "fixed:90" to "90 days after creation",
+                                    "never" to "Never"
+                                ).forEach { (mode, name) ->
+                                    DropdownMenuItem({ Text(name) }, onClick = {
+                                        publicExpiry = mode
+                                        expiryOpen = false
+                                    })
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            publicLabel, { publicLabel = it },
+                            label = { Text("Label (optional)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Button(
+                            { mintPublicLink(single) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Create link") }
+                        publicUrl?.let { url ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Copy it now - this link is shown only once.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(url, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                TextButton({ copyText(ctx, url) }, enabled = !busy) {
+                                    Text("Copy")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (publicLinks.isEmpty()) {
+                            Text(
+                                "No public links for this item yet.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            )
+                        }
+                        publicLinks.forEach { l ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        (if (l.label.isNotBlank()) "${l.label} · " else "") +
+                                            l.permissionNames.joinToString(", "),
+                                        fontSize = 14.sp
+                                    )
+                                    Text(
+                                        listOf(
+                                            if (l.expiryMode == "never") "Never"
+                                            else l.expiresAt?.let {
+                                                "Expires ${formatDate(it)}"
+                                            } ?: "",
+                                            l.lastAccessAt?.let {
+                                                "Last used ${formatDate(it)}"
+                                            } ?: "Never used",
+                                            "${l.downloadCount} downloads"
+                                        ).filter { it.isNotBlank() }.joinToString(" · "),
+                                        fontSize = 12.sp,
+                                        color =
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                    )
+                                }
+                                TextButton(
+                                    { revokePublic(single.id, l.id) },
+                                    enabled = !busy
+                                ) {
+                                    Text("Revoke", color = MaterialTheme.colorScheme.error)
+                                }
                             }
                         }
                     }
