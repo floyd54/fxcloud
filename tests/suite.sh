@@ -3692,6 +3692,16 @@ curl -s "$BASE/login?lang=xx" | grep -q 'Demonstration server' \
 curl -s "$BASE/help?lang=fr" | grep -q 'Retour à fxcloud' \
   && ok "the French guide serves for ?lang=fr" \
   || bad "help?lang=fr did not serve the French guide"
+# About: the endpoint must report Cargo's own version, and both user
+# menus' entry needs its button and dialog in the page.
+V=$(grep -m1 '^version = ' "$REPO/Cargo.toml" | cut -d'"' -f2)
+curl -s "$BASE/api/version" | grep -q "\"version\":\"$V\"" \
+  && ok "the version endpoint reports the build's own version" \
+  || bad "/api/version does not say $V"
+grep -q 'id="about-btn"' "$REPO/frontend/index.html" \
+  && grep -q 'id="about-modal"' "$REPO/frontend/index.html" \
+  && ok "the user menu carries About with its dialog" \
+  || bad "no About entry in the user menu"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot

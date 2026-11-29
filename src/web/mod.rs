@@ -171,6 +171,7 @@ pub fn build_router(state: SharedState) -> Router {
         // banner): open on purpose - both login forms ask for it
         // before a session exists.
         .route("/login-banner", get(routes::auth::login_banner))
+        .route("/version", get(routes::meta::version))
         .route("/logout", post(routes::auth::logout))
         .route("/me", get(routes::auth::me))
         .route("/me", put(routes::auth::update_me))

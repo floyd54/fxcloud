@@ -450,6 +450,10 @@ class MainActivity : FragmentActivity() {
     private var syncPickingTarget by mutableStateOf(false)
     /** One silent catch-up per session (the spec's "on app open"). */
     private var syncCatchUpDone = false
+    /** The About dialog and the server's version line (the app's own
+     *  version comes from PackageManager). */
+    private var aboutOpen by mutableStateOf(false)
+    private var aboutServer by mutableStateOf<String?>(null)
 
     /** Folder ids visited since the root - what the system back button
      *  walks out of (UI thread only). */
@@ -3007,6 +3011,25 @@ class MainActivity : FragmentActivity() {
 
     // ----------------------------------------------------------- help (web parity)
 
+    /** About: the server's version, fetched once per open - the
+     *  endpoint is unauthenticated, the app just needs its number. */
+    private fun openAbout() {
+        aboutOpen = true
+        aboutServer = null
+        val c = api ?: return
+        Thread {
+            val v = try {
+                val reply = c.get("/api/version")
+                if (reply.code == 200) {
+                    JSONObject(reply.body).optString("version", "")
+                } else ""
+            } catch (e: Throwable) {
+                ""
+            }
+            if (v.isNotEmpty()) runOnUiThread { aboutServer = v }
+        }.start()
+    }
+
     /** The web's user dropdown, on the header's name: settings, help,
      *  sign out - the app has no admin dialog, that stays web. */
     private fun showUserMenu(anchor: View) {
@@ -3027,6 +3050,10 @@ class MainActivity : FragmentActivity() {
         }
         popup.menu.add("Folder sync").setOnMenuItemClickListener {
             openSync()
+            true
+        }
+        popup.menu.add("About").setOnMenuItemClickListener {
+            openAbout()
             true
         }
         popup.menu.add("Sign out").setOnMenuItemClickListener {
@@ -4015,6 +4042,7 @@ class MainActivity : FragmentActivity() {
                 }
                 // Row-action dialogs: they float above whichever screen
                 // is up (AlertDialogs live in their own window).
+                if (aboutOpen) AboutDialog()
                 createDialog?.let { CreateUi(it) }
                 rowMenu?.let { RowMenuUi(it) }
                 deleteConfirm?.let { DeleteUi(it) }
@@ -4770,6 +4798,69 @@ class MainActivity : FragmentActivity() {
                 )
             }
         }
+    }
+
+    /** The About block: tagline, the app's build version from
+     *  PackageManager, the server's from /api/version, the author -
+     *  GitHub in the browser, the guide in the app's own help. */
+    @Composable
+    private fun AboutDialog() {
+        val ctx = LocalContext.current
+        AlertDialog(
+            onDismissRequest = { aboutOpen = false },
+            title = { Text("About fxcloud") },
+            text = {
+                Column {
+                    Text("A personal cloud in one binary.", fontSize = 14.sp)
+                    Spacer(Modifier.height(12.dp))
+                    val appVer = remember {
+                        try {
+                            ctx.packageManager
+                                .getPackageInfo(ctx.packageName, 0).versionName ?: "?"
+                        } catch (e: Throwable) {
+                            "?"
+                        }
+                    }
+                    Text(
+                        "App $appVer",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                    )
+                    Text(
+                        if (aboutServer != null) "Server $aboutServer" else "Server …",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "©2026 Patrick Frisch",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    )
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton({
+                        try {
+                            ctx.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/floyd54/fxcloud")
+                                )
+                            )
+                        } catch (e: Throwable) {
+                            // no browser to hand it to
+                        }
+                    }) { Text("GitHub") }
+                    TextButton({
+                        aboutOpen = false
+                        openHelp()
+                    }) { Text("User guide") }
+                    TextButton({ aboutOpen = false }) { Text("Close") }
+                }
+            }
+        )
     }
 
     /** S4a: share one row or a selection - grantee picker, fingerprint

@@ -907,7 +907,9 @@
     document.getElementById("readme-toggle").onclick = () =>
       setReadmeOpen(!readmeOpen);
     const entry = entries.find(
-      (e) => !e.is_dir && e.name === "README.md" && e.size > 0 && e.size <= 1024 * 1024
+      (e) =>
+        !e.is_dir && e.name.toLowerCase() === "readme.md" &&
+        e.size > 0 && e.size <= 1024 * 1024
     );
     // Resolve fresh: the banner of the folder before this one never
     // survives into this one, whatever the outcome below.
@@ -4571,6 +4573,40 @@
   // The guide: a plain page in the reader's language (the cookie i18n
   // keeps in sync decides which), same tab so Back works as expected.
   document.getElementById("help-btn").addEventListener("click", () => {
+    window.location.href = "/help";
+  });
+  // About: version from the endpoint, the author block static. The web
+  // is the server, so the version it reports is this build's.
+  const aboutModal = document.getElementById("about-modal");
+  let aboutVersion = "";
+  function openAbout() {
+    aboutModal.style.display = "flex";
+    document.getElementById("about-version").textContent =
+      aboutVersion ? "Version " + aboutVersion : "";
+    if (!aboutVersion) {
+      api("/api/version")
+        .then((r) => r.json())
+        .then((d) => {
+          aboutVersion = d.version || "";
+          if (aboutModal.style.display !== "none") {
+            document.getElementById("about-version").textContent =
+              "Version " + aboutVersion;
+          }
+        })
+        .catch(() => {});
+    }
+  }
+  document.getElementById("about-btn").addEventListener("click", () => {
+    setUserMenu(false);
+    openAbout();
+  });
+  document.getElementById("about-close-btn").addEventListener("click", () => {
+    aboutModal.style.display = "none";
+  });
+  document.getElementById("about-github-btn").addEventListener("click", () => {
+    window.open("https://github.com/floyd54/fxcloud", "_blank", "noopener");
+  });
+  document.getElementById("about-guide-btn").addEventListener("click", () => {
     window.location.href = "/help";
   });
   // User menu + settings.

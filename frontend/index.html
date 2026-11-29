@@ -31,6 +31,7 @@
         <button type="button" id="user-settings-btn" data-i18n="nav.settings">Settings</button>
         <button type="button" id="user-admin-btn" style="display:none" data-i18n="nav.admin">User administration</button>
         <button type="button" id="help-btn" data-i18n="nav.help">Help</button>
+        <button type="button" id="about-btn" data-i18n="nav.about">About</button>
         <button type="button" id="logout-btn" data-i18n="nav.signout">Sign out</button>
       </div>
     </div>
@@ -89,14 +90,15 @@
       <button class="btn secondary" id="bulk-clear" type="button" data-i18n="bulk.clear">Clear</button>
     </div>
 
-    <!-- The folder's README.md as a banner (Nextcloud style): the body
-         fills from loadFiles, collapsed until the head is tapped. -->
+    <!-- The folder's README as a banner (Nextcloud style): the body
+         fills from loadFiles, collapsed until the footer's tap. The
+         name is not repeated as a heading - the content is the
+         banner; any casing of README.md counts (loadReadme). -->
     <div class="readme" id="readme" hidden>
+      <div class="readme-body" id="readme-body"></div>
       <button class="readme-head" id="readme-toggle" type="button" aria-expanded="false">
-        <span class="readme-name">README.md</span>
         <span class="readme-more" data-i18n="readme.more">Show more</span>
       </button>
-      <div class="readme-body" id="readme-body"></div>
     </div>
 
     <div class="panel">
@@ -438,6 +440,22 @@
       </div>
       <div class="modal-footer">
         <button class="btn" id="reset-close-btn" type="button" data-i18n="reset.done">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About: the build's version from /api/version, the author block
+       static - the web is the server, so its version is this build. -->
+  <div class="modal-backdrop" id="about-modal" style="display:none">
+    <div class="modal reset-modal">
+      <h3 data-i18n="about.title">About fxcloud</h3>
+      <p class="reset-hint" data-i18n="about.tagline">A personal cloud in one binary.</p>
+      <p class="reset-user" id="about-version"></p>
+      <p class="reset-hint">©2026 Patrick Frisch</p>
+      <div class="modal-footer">
+        <button class="btn secondary" id="about-github-btn" type="button">GitHub</button>
+        <button class="btn" id="about-guide-btn" type="button" data-i18n="about.guide">User guide</button>
+        <button class="btn" id="about-close-btn" type="button" data-i18n="act.close">Close</button>
       </div>
     </div>
   </div>
