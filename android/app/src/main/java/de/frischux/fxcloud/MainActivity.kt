@@ -108,17 +108,19 @@ private enum class Step { LOGIN, PASSPHRASE, FILES }
 private const val DEFAULT_SERVER = "https://fxcloud.frischux.de"
 
 /** What a preview can show in v1 (S3b): image and text, nothing else. */
-private enum class Kind { IMAGE, TEXT, PDF, OTHER }
+private enum class Kind { IMAGE, TEXT, PDF, HTML, OTHER }
 
 /** What the plus-menu in the path bar creates (S5 parity; the
  *  group folder is the groups slice). */
 private enum class CreateKind { FOLDER, FILE, GROUP_FOLDER, GROUP, GROUP_RENAME }
 
 /** The extension tables of the web's PREVIEW_EXT, minus what the app
- *  cannot render in-process (video/audio/pdf/html say so instead). */
+ *  cannot render in-process (video/audio say so instead; html has its
+ *  own WebView). */
 private val IMAGE_EXTS = setOf(
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "apng", "avif"
 )
+private val HTML_EXTS = setOf("html", "htm")
 private val TEXT_EXTS = setOf(
     "txt", "text", "md", "markdown", "csv", "tsv", "log", "json", "xml",
     "yml", "yaml", "toml", "ini", "cfg", "conf", "env", "sql", "rst",
@@ -823,7 +825,11 @@ class MainActivity : FragmentActivity() {
         val ext = name.substringAfterLast('.', "").lowercase()
         if (ext in IMAGE_EXTS) return Kind.IMAGE
         if (ext == "pdf") return Kind.PDF
+        if (ext in HTML_EXTS) return Kind.HTML
         if (ext in TEXT_EXTS) return Kind.TEXT
+        // text/html is a page, not source: the mime catch-all below
+        // would read it as text (the web's previewKind splits them).
+        if (mime == "text/html") return Kind.HTML
         if (mime?.startsWith("text/") == true) return Kind.TEXT
         if (mime?.startsWith("image/") == true) return Kind.IMAGE
         return Kind.OTHER
@@ -850,7 +856,7 @@ class MainActivity : FragmentActivity() {
         val kind = previewKind(row.name, row.mime)
         if (kind == Kind.OTHER) {
             val ext = row.name.substringAfterLast('.', "").uppercase()
-            notice = "$ext preview comes later - image, text and PDF open today"
+            notice = "$ext preview comes later - image, text, PDF and HTML open today"
             return
         }
         busy = true
@@ -4596,6 +4602,44 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
+                Kind.HTML -> AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            // The web previews HTML in a sandboxed iframe
+                            // with scripts off (app.js sets sandbox="");
+                            // a WebView's default is scripts off too, and
+                            // this makes the rest match: no network, no
+                            // file or content access - a previewed page
+                            // can render, nothing more.
+                            settings.javaScriptEnabled = false
+                            settings.blockNetworkLoads = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            // No viewport meta in the file is no reason
+                            // to lay out at desktop width: fit the
+                            // width, let the pinch zoom.
+                            settings.useWideViewPort = false
+                            settings.loadWithOverviewMode = true
+                            settings.setSupportZoom(true)
+                            settings.builtInZoomControls = true
+                            settings.displayZoomControls = false
+                            isHorizontalScrollBarEnabled = false
+                        }
+                    },
+                    update = { wv ->
+                        // Recomposition must not reload the page - that
+                        // would reset the scroll position - so the
+                        // source doubles as the change tag.
+                        if (wv.tag != p.text) {
+                            wv.tag = p.text
+                            wv.loadDataWithBaseURL(
+                                null, p.text ?: "", "text/html", "utf-8", null
+                            )
+                        }
+                    },
+                    onRelease = { wv -> wv.destroy() },
+                    modifier = Modifier.fillMaxSize()
+                )
                 else -> SelectionContainer {
                     Text(
                         p.text ?: "",

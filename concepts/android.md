@@ -171,7 +171,7 @@ mirrors the web twin (`app.js` / `fxenc.js`).
 | Sub-slice | Contents |
 |-----------|----------|
 | S3a primitives | JNI: `encryptBytes`/`decryptBytes` (FXE1, bound to the file id - a row move fails decryption, as on the web), `unlockWithRecovery` (same packed session as S2), `shareEnvelopeAad`/`eciesOpen`/`eciesSeal`. Golden pins: `fx1-vectors.json` (read side - the write side is the JS roundtrip's), `recovery_open`, `ecies_open`, `ecies_seal` (error cases; success = seal->open roundtrip, the envelope carries an ephemeral key). |
-| S3b preview | file tap -> `GET /api/files/download?id=` -> content key (`Chain.keyFor` + `unwrapChild` on the row's `enc_key`) -> `decryptBytes` -> render. v1 renders image, text and PDF (the platform's `PdfRenderer`,15 pages max); video/audio/html say so instead of pretending. Plaintext rows preview straight with the server's mime, encrypted rows decide by extension because the server only ever answers `octet-stream`. Whole file into memory - streaming/range is deliberately later. The
+| S3b preview | file tap -> `GET /api/files/download?id=` -> content key (`Chain.keyFor` + `unwrapChild` on the row's `enc_key`) -> `decryptBytes` -> render. v1 renders image, text, PDF (the platform's `PdfRenderer`,15 pages max) and HTML (a WebView with scripts, network and file access off - the web's sandboxed iframe, made stricter); video/audio say so instead of pretending. Plaintext rows preview straight with the server's mime, encrypted rows decide by extension because the server only ever answers `octet-stream`. Whole file into memory - streaming/range is deliberately later. The
 image view swipes: sideways steps through the folder's gallery (the
 web's arrow buttons as a gesture - tree order, previewables only,
 stops at the ends), down closes it; the ← button and the system back
@@ -380,7 +380,9 @@ server/web-side (the app itself stays English in v1).
    the server's language whitelist, the French dictionary, and
    `?lang=` as a real choice (query, then localStorage, then the
    cookie - the chain `detect()` walks).
-3. HTML preview in the app (the preview list minus html today).
+3. ~~HTML preview in the app~~ - done: extension and `text/html`
+   mime detect it, the WebView renders with scripts, network and
+   file access off (the web's sandboxed iframe, made stricter).
 4. **README folder banner:** a folder holding a `README.md` shows
    it as a banner at the top of its listing (Nextcloud style - the
    user uses this often). Read the row when the folder opens,
