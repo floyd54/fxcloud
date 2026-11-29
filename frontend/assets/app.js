@@ -3940,6 +3940,13 @@
   function renderAdminRows(users) {
     const tbody = document.getElementById("admin-rows");
     tbody.innerHTML = "";
+    // The pending counter above the table: inactive accounts are what
+    // an operator opens this dialog to find, and an alphabetical list
+    // hides them. Zero hides the badge entirely.
+    const pending = users.filter((u) => !u.is_active).length;
+    const badge = document.getElementById("admin-pending");
+    badge.hidden = pending === 0;
+    if (pending > 0) badge.textContent = t("admin.pendingCount", { n: pending });
     const myId = meData && meData.id;
     for (const u of users) {
       const tr = document.createElement("tr");

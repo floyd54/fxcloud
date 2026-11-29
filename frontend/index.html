@@ -377,6 +377,10 @@
 
         <div class="settings-content">
           <section class="settings-panel" data-admin-panel="users">
+            <!-- The pending counter: inactive accounts are what an operator
+                 opens this dialog to find, and an alphabetical table hides
+                 them. Filled by renderAdminRows, hidden at zero. -->
+            <span class="admin-badge off" id="admin-pending" hidden></span>
             <div class="admin-table-wrap">
               <table class="admin-table">
                 <thead>

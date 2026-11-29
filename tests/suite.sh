@@ -4024,6 +4024,14 @@ grep -q 'max-height: min(' "$REPO/frontend/assets/style.css" \
 NS18N=$(grep -c '"settings.appearance":' "$REPO/frontend/assets/i18n.js")
 [ "$NS18N" = "4" ] && ok "the nav's Appearance label exists in all four languages" \
   || bad "settings.appearance appears $NS18N times, want 4"
+# The pending counter in the user administration: inactive accounts are
+# what an operator opens the dialog to find, and the alphabetical table
+# hides them - the badge counts them and hides itself at zero.
+grep -q 'id="admin-pending"' "$REPO/frontend/index.html" \
+  && grep -q 'admin.pendingCount' "$UI" \
+  && grep -q 'badge.hidden = pending === 0' "$UI" \
+  && ok "the admin dialog counts its inactive accounts" \
+  || bad "no pending counter in the user administration"
 
 # ---- hardening batch: walk caps, origin warning, timing parity (F6/F8/F10) ----
 # Placed before the F1 section like the session pins above: the sign-ins

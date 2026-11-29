@@ -1390,6 +1390,10 @@ textarea#enc-rcv-key:focus {
 .admin-badge.off { background: #fdecea; color: #c0392b; }
 .admin-badge.admin { background: #e8f0fe; color: #1a56c4; }
 .admin-badge.member { background: #eef0f2; color: var(--muted); }
+/* The badge sets display:inline-block, which would defeat the hidden
+   attribute it also uses (the counter hides itself at zero). */
+.admin-badge[hidden] { display: none; }
+#admin-pending { margin-bottom: 8px; }
 .admin-quota-cell { white-space: nowrap; }
 .admin-quota-cell .used { color: var(--muted); font-size: 12.5px; }
 .admin-row-actions { display: flex; gap: 6px; justify-content: flex-end; }
