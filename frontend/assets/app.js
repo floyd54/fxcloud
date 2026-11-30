@@ -313,6 +313,41 @@
   }
   let lastEntries = [];
 
+  // Encrypted rows decrypt client-side (the server is key-blind), so
+  // their thumbnails pay the same bandwidth a review would: full
+  // download, decrypt, canvas-downscale. The little JPEGs are cached
+  // per page by id:size; the loading is lazy (IntersectionObserver)
+  // so only tiles a reviewer actually reaches cost anything.
+  const encThumbs = new Map();
+  const thumbObserver =
+    typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver((entries) => {
+          for (const e of entries) {
+            if (e.isIntersecting) {
+              thumbObserver.unobserve(e.target);
+              if (typeof e.target.__thumbLoad === "function") e.target.__thumbLoad();
+            }
+          }
+        })
+      : null;
+
+  async function encThumbUrl(entry) {
+    const key = entry.id + ":" + entry.size;
+    if (encThumbs.has(key)) return encThumbs.get(key);
+    const blob = await FXEnc.previewBlob(entry);
+    const bmp = await createImageBitmap(blob);
+    const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close();
+    const out = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.8));
+    const url = URL.createObjectURL(out);
+    encThumbs.set(key, url);
+    return url;
+  }
+
   function renderGrid(entries) {
     lastEntries = entries;
     const grid = document.getElementById("file-grid");
@@ -339,6 +374,9 @@
         entry.is_dir ||
         entry.enc_version > 0 ||
         previewKind(entry.name, entry.mime) !== "image";
+      const isEncImage =
+        !entry.is_dir && entry.enc_version > 0 &&
+        previewKind(entry.name, entry.mime) === "image";
       if (!needsIcon) {
         const img = document.createElement("img");
         img.loading = "lazy";
@@ -354,6 +392,24 @@
           ? "📁"
           : entry.enc_version > 0 ? "🔒" : "📄";
         tile.appendChild(icon);
+        // An encrypted image swaps its lock for the real thumbnail
+        // once the decrypt-and-shrink job lands (and stays a lock if
+        // it never does - locked, undecodable, cancelled).
+        if (isEncImage) {
+          tile.__thumbLoad = async () => {
+            try {
+              const url = await encThumbUrl(entry);
+              const img = document.createElement("img");
+              img.alt = entry.name;
+              img.src = url;
+              if (tile.firstChild) tile.replaceChild(img, tile.firstChild);
+            } catch (e) {
+              /* the lock tile is the honest fallback */
+            }
+          };
+          if (thumbObserver) thumbObserver.observe(tile);
+          else tile.__thumbLoad();
+        }
       }
       const name = document.createElement("div");
       name.className = "tile-name";

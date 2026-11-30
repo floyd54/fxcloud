@@ -3150,9 +3150,9 @@ grep -q 'function previewKind(name, mime)' "$UI" \
 grep -q 'previewKind(entry\.name, entry\.mime)' "$UI" \
   && ok "the callers pass the entry's mime along with its name" \
   || bad "no caller hands entry.mime to previewKind()"
-[ "$(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")" = "5" ] \
-  && ok "all five decision points consult the mime type" \
-  || bad "expected 5 mime-aware previewKind() calls, found $(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")"
+[ "$(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")" = "6" ] \
+  && ok "all six decision points consult the mime type" \
+  || bad "expected 6 mime-aware previewKind() calls, found $(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")"
 grep -q 'mime\.startsWith("text/")' "$UI" \
   && ok "the fallback maps text/* onto the editor kind" \
   || bad "app.js has no text/* fallback in previewKind()"

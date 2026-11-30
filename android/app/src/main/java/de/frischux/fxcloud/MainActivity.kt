@@ -286,7 +286,7 @@ class MainActivity : FragmentActivity() {
         @Synchronized
         fun put(key: String, bmp: Bitmap) {
             map[key] = bmp
-            while (map.size > 256) {
+            while (map.size > 120) {
                 val it = map.entries.iterator()
                 if (it.hasNext()) {
                     it.next()
@@ -1153,12 +1153,12 @@ class MainActivity : FragmentActivity() {
      * cost hundreds of MB) and honour the EXIF orientation every
      * camera tags - without it, portraits lie on their side.
      */
-    private fun decodeImage(bytes: ByteArray): Bitmap? {
+    private fun decodeImage(bytes: ByteArray, maxDim: Int = 4096): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) {
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
             sample *= 2
         }
         val bitmap = BitmapFactory.decodeByteArray(
@@ -4498,8 +4498,8 @@ class MainActivity : FragmentActivity() {
      *  list's own click dispatch. */
     @Composable
     private fun GridTile(row: Row) {
-        val isImage = !row.isDir && row.encVersion == 0 &&
-            previewKind(row.name, row.mime) == Kind.IMAGE
+        val isImage = !row.isDir && previewKind(row.name, row.mime) == Kind.IMAGE
+        val isEncrypted = row.encVersion > 0
         var bmp by remember(row.id, row.size) { mutableStateOf<Bitmap?>(null) }
         LaunchedEffect(row.id, row.size) {
             if (isImage && bmp == null) {
@@ -4511,13 +4511,23 @@ class MainActivity : FragmentActivity() {
                     val c = api
                     if (c != null) {
                         Thread {
-                            val bytes = try {
-                                c.thumb(row.id, 320, row.size)
+                            // The server is key-blind: an encrypted row's
+                            // thumbnail is downloaded, decrypted and sampled
+                            // right here - the same bytes a review opens one
+                            // by one, only lazy and cached. decodeImage also
+                            // honours the camera's EXIF orientation.
+                            val decoded = try {
+                                if (isEncrypted) {
+                                    val raw = c.download(row.id)
+                                    val plain = decryptBody(c, row, raw)
+                                    decodeImage(plain, 420)
+                                } else {
+                                    c.thumb(row.id, 320, row.size)?.let {
+                                        BitmapFactory.decodeByteArray(it, 0, it.size)
+                                    }
+                                }
                             } catch (e: Throwable) {
                                 null
-                            }
-                            val decoded = bytes?.let {
-                                BitmapFactory.decodeByteArray(it, 0, it.size)
                             }
                             if (decoded != null) {
                                 thumbCache.put(key, decoded)
