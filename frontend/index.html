@@ -67,6 +67,10 @@
       <div class="grow"></div>
       <button class="btn secondary" id="hidden-toggle" type="button" aria-pressed="false"
               data-i18n-title="files.showHiddenHint" data-i18n-aria="files.showHidden"><span class="btn-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12Q12 4.8 21 12Q12 19.2 3 12z"/><circle cx="12" cy="12" r="3.25"/></svg></span><span class="btn-label" data-i18n="files.showHidden">Show hidden</span></button>
+      <!-- The grid view (the Kachelansicht): one tap between the table
+           and the thumbnail tiles - remembered per browser. -->
+      <button class="btn secondary" id="grid-toggle" type="button" aria-pressed="false">
+        <span class="btn-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/></svg></span><span class="btn-label" data-i18n="view.grid">Grid</span></button>
     </div>
 
     <div class="dropzone" id="dropzone">
@@ -100,6 +104,8 @@
         <span class="readme-more" data-i18n="readme.more">Show more</span>
       </button>
     </div>
+
+    <div class="file-grid" id="file-grid" style="display:none"></div>
 
     <div class="panel">
       <table>

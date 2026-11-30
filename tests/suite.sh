@@ -3150,9 +3150,9 @@ grep -q 'function previewKind(name, mime)' "$UI" \
 grep -q 'previewKind(entry\.name, entry\.mime)' "$UI" \
   && ok "the callers pass the entry's mime along with its name" \
   || bad "no caller hands entry.mime to previewKind()"
-[ "$(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")" = "3" ] \
-  && ok "all three decision points consult the mime type" \
-  || bad "expected 3 mime-aware previewKind() calls, found $(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")"
+[ "$(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")" = "5" ] \
+  && ok "all five decision points consult the mime type" \
+  || bad "expected 5 mime-aware previewKind() calls, found $(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")"
 grep -q 'mime\.startsWith("text/")' "$UI" \
   && ok "the fallback maps text/* onto the editor kind" \
   || bad "app.js has no text/* fallback in previewKind()"
@@ -3426,9 +3426,9 @@ perl -0777 -e '
 # the tooltip on desktop and the long-press tooltip on touch.
 ICO_N=$(grep -c 'class="btn-ico"' "$IDX")
 LBL_N=$(grep -c 'class="btn-label"' "$IDX")
-[ "$ICO_N" = "8" ] && [ "$LBL_N" = "8" ] \
+[ "$ICO_N" = "9" ] && [ "$LBL_N" = "9" ] \
   && ok "every toolbar button splits icon and label ($ICO_N/$LBL_N)" \
-  || bad "icon/label spans: icons=$ICO_N labels=$LBL_N (want8/8)"
+  || bad "icon/label spans: icons=$ICO_N labels=$LBL_N (want 9/9)"
 TF=$(grep -c 'data-i18n-title="files\.\(new\|newFolder\|upload\|uploadFolder\|trash\|emptyTrash\|showHiddenHint\)"' "$IDX")
 TG=$(grep -c 'data-i18n-title="group.newFolder"' "$IDX")
 [ "$TF" = "7" ] && [ "$TG" = "1" ] \
@@ -3710,6 +3710,32 @@ grep -q 'id="about-btn"' "$REPO/frontend/index.html" \
   && grep -q 'id="about-modal"' "$REPO/frontend/index.html" \
   && ok "the user menu carries About with its dialog" \
   || bad "no About entry in the user menu"
+# The thumbnail endpoint - the grid view's tile source (the feedback:
+# a sync dump is unreviewable at full size). Only images, only for
+# readers, cached forever by an identity that carries the size.
+note "the grid view's tiles come from /api/files/thumb"
+cp "$REPO/frontend/assets/icons/icon-32.png" "$ROOT/src/tile.png"
+TID=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"tile.png\"}")" entry.id)
+curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: application/octet-stream' \
+  --data-binary "@$ROOT/src/tile.png" "$BASE/api/files/content?id=$TID"
+TOUT="$ROOT/thumb.jpg"
+RC=$(curl -s -o "$TOUT" -w '%{http_code}' -b "$JA" \
+  "$BASE/api/files/thumb?id=$TID&sz=$(wc -c < "$ROOT/src/tile.png")")
+[ "$RC" = "200" ] && ok "the thumbnail endpoint answers 200" || bad "thumb: $RC"
+[ "$(head -c 2 "$TOUT" | od -An -tx1 | tr -d ' \n')" = "ffd8" ] \
+  && ok "the thumbnail is a JPEG" \
+  || bad "thumb magic: $(head -c 2 "$TOUT" | od -An -tx1)"
+curl -sI -b "$JA" "$BASE/api/files/thumb?id=$TID&sz=1" | grep -qi 'immutable' \
+  && ok "tiles cache forever (the identity carries the size)" \
+  || bad "thumb lacks immutable caching"
+RC=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/files/thumb?id=$TID")
+[ "$RC" = "401" ] && ok "the thumbnail endpoint needs a session" || bad "thumb unauth: $RC"
+NID=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"tile.txt\"}")" entry.id)
+curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: text/plain' \
+  --data-binary 'hallo' "$BASE/api/files/content?id=$NID"
+RC=$(curl -s -o /dev/null -w '%{http_code}' -b "$JA" "$BASE/api/files/thumb?id=$NID")
+[ "$RC" = "404" ] && ok "a non-image has no thumbnail (the tile keeps its icon)" \
+  || bad "thumb of text: $RC"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot

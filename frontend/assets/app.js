@@ -298,6 +298,85 @@
     btn.setAttribute("aria-pressed", String(showHidden));
   }
 
+  // The grid view (Kachelansicht): thumbnail tiles from
+  // /api/files/thumb, one tap between it and the table. The feedback
+  // that started it: a sync dump of hundreds of images is
+  // unreviewable at full size, and the endpoint's identity (id +
+  // size) caches every tile forever. Encrypted rows stay icon tiles
+  // - the server is key-blind - and clicking still opens the
+  // lightbox's client-side decrypt.
+  let viewMode = "list";
+  try {
+    viewMode = window.localStorage.getItem("fxcloud.view") || "list";
+  } catch (e) {
+    /* private mode: the choice simply does not survive */
+  }
+  let lastEntries = [];
+
+  function renderGrid(entries) {
+    lastEntries = entries;
+    const grid = document.getElementById("file-grid");
+    const panel = document.querySelector(".panel");
+    const isGrid = viewMode === "grid";
+    const toggle = document.getElementById("grid-toggle");
+    toggle.setAttribute("aria-pressed", String(isGrid));
+    const label = toggle.querySelector(".btn-label");
+    label.dataset.i18n = isGrid ? "view.list" : "view.grid";
+    label.textContent = t(label.dataset.i18n);
+    // With nothing to show the table keeps its empty-state message.
+    grid.style.display = isGrid && entries.length ? "" : "none";
+    panel.style.display = isGrid && entries.length ? "none" : "";
+    if (!isGrid || !entries.length) return;
+    grid.innerHTML = "";
+    for (const entry of entries) {
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "tile";
+      // The thumbnail request is for plaintext images only (the server
+      // is key-blind) - but a TILE is never gated on plaintext: the
+      // icon case falls through to the lightbox's client-side decrypt.
+      const needsIcon =
+        entry.is_dir ||
+        entry.enc_version > 0 ||
+        previewKind(entry.name, entry.mime) !== "image";
+      if (!needsIcon) {
+        const img = document.createElement("img");
+        img.loading = "lazy";
+        img.alt = entry.name;
+        img.src =
+          "/api/files/thumb?id=" + entry.id +
+          "&max=320&sz=" + entry.size;
+        tile.appendChild(img);
+      } else {
+        const icon = document.createElement("div");
+        icon.className = "tile-icon";
+        icon.textContent = entry.is_dir
+          ? "📁"
+          : entry.enc_version > 0 ? "🔒" : "📄";
+        tile.appendChild(icon);
+      }
+      const name = document.createElement("div");
+      name.className = "tile-name";
+      name.textContent = entry.name;
+      tile.appendChild(name);
+      // The row's own dispatch: folders open, previews open in the
+      // lightbox, office rows open in the engine.
+      tile.addEventListener("click", () => {
+        const perms = permsOf(entry);
+        if (!trashView && entry.is_dir) {
+          openFolder(entry.id, perms);
+        } else if (
+          !trashView && (perms & PERM_READ) && previewKind(entry.name, entry.mime)
+        ) {
+          openPreview(entry);
+        } else if (!trashView && canOffice(entry, perms)) {
+          openOffice(entry);
+        }
+      });
+      grid.appendChild(tile);
+    }
+  }
+
   function renderRows(entries) {
     rawEntries = entries; // the unfiltered listing, for the toggle and sort to repaint
     rowsEl.innerHTML = "";
@@ -435,6 +514,7 @@
 
       rowsEl.appendChild(tr);
     });
+    renderGrid(entries);
   }
 
   // ---------- selection (multi-select) ----------
@@ -4598,6 +4678,18 @@
   // keeps in sync decides which), same tab so Back works as expected.
   document.getElementById("help-btn").addEventListener("click", () => {
     window.location.href = "/help";
+  });
+  // The grid view toggle: one tap between the table and the tiles,
+  // remembered like Show hidden - and the last listing repaints
+  // without a round trip.
+  document.getElementById("grid-toggle").addEventListener("click", () => {
+    viewMode = viewMode === "grid" ? "list" : "grid";
+    try {
+      window.localStorage.setItem("fxcloud.view", viewMode);
+    } catch (e) {
+      /* private mode: the choice simply does not survive */
+    }
+    renderGrid(lastEntries);
   });
   // About: version from the endpoint, the author block static. The web
   // is the server, so the version it reports is this build's.

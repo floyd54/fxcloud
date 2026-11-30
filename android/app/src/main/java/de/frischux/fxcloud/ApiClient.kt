@@ -423,6 +423,21 @@ class ApiClient(var baseUrl: String) {
      * when the row is encrypted (the server answers octet-stream, it
      * cannot read them), the plaintext with its mime otherwise.
      */
+    /** GET /api/files/thumb - a resized JPEG for the grid's tiles
+     *  (null when the row has no thumbnail: encrypted, non-image,
+     *  unreadable - the tile keeps its icon). */
+    fun thumb(id: Long, max: Int, size: Long): ByteArray? {
+        val conn = open("/api/files/thumb?id=$id&max=$max&sz=$size", "GET", null)
+        val code = conn.responseCode
+        if (code != 200) {
+            conn.disconnect()
+            return null
+        }
+        val bytes = conn.inputStream.use { it.readBytes() }
+        conn.disconnect()
+        return bytes
+    }
+
     fun download(id: Long): ByteArray {
         val conn = open("/api/files/download?id=$id", "GET", null)
         val code = conn.responseCode

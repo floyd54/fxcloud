@@ -43,14 +43,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -97,6 +102,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -266,6 +272,29 @@ class MainActivity : FragmentActivity() {
      *  then the key - the direction flips the key only. */
     private var sortKey by mutableStateOf(SortKey.NAME)
     private var sortAsc by mutableStateOf(true)
+    /** The grid view (Kachelansicht): tiles instead of rows. */
+    private var gridMode by mutableStateOf(false)
+    /** Tiles' decoded thumbnails: a small LRU keyed by the endpoint's
+     *  identity (id:size), so a rewritten row misses naturally and the
+     *  grid never keeps megabytes of decoded photos around. */
+    private val thumbCache = object {
+        private val map = LinkedHashMap<String, Bitmap>(32, 0.75f, true)
+
+        @Synchronized
+        fun get(key: String): Bitmap? = map[key]
+
+        @Synchronized
+        fun put(key: String, bmp: Bitmap) {
+            map[key] = bmp
+            while (map.size > 256) {
+                val it = map.entries.iterator()
+                if (it.hasNext()) {
+                    it.next()
+                    it.remove()
+                } else break
+            }
+        }
+    }
 
     /** Non-null replaces the whole list area with the S3b preview. */
     /** The open preview - and its load generation. Every write of
@@ -514,6 +543,7 @@ class MainActivity : FragmentActivity() {
             override fun handleOnBackPressed() = goBack()
         })
         showHidden = prefs.getBoolean("showhidden", false)
+        gridMode = prefs.getBoolean("viewmode", false)
         try {
             setContentView(R.layout.activity_main)
             // The header mirrors the web's topbar: the trash as a
@@ -4461,6 +4491,93 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** One tile of the grid view: a cached thumbnail for plaintext
+     *  images, an icon otherwise (the server is key-blind for
+     *  encrypted rows - their tiles show a lock and still open on
+     *  click through the lightbox's client-side decrypt), and the
+     *  list's own click dispatch. */
+    @Composable
+    private fun GridTile(row: Row) {
+        val isImage = !row.isDir && row.encVersion == 0 &&
+            previewKind(row.name, row.mime) == Kind.IMAGE
+        var bmp by remember(row.id, row.size) { mutableStateOf<Bitmap?>(null) }
+        LaunchedEffect(row.id, row.size) {
+            if (isImage && bmp == null) {
+                val key = "${row.id}:${row.size}"
+                val hit = thumbCache.get(key)
+                if (hit != null) {
+                    bmp = hit
+                } else {
+                    val c = api
+                    if (c != null) {
+                        Thread {
+                            val bytes = try {
+                                c.thumb(row.id, 320, row.size)
+                            } catch (e: Throwable) {
+                                null
+                            }
+                            val decoded = bytes?.let {
+                                BitmapFactory.decodeByteArray(it, 0, it.size)
+                            }
+                            if (decoded != null) {
+                                thumbCache.put(key, decoded)
+                                runOnUiThread { bmp = decoded }
+                            }
+                        }.start()
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier
+                .padding(4.dp)
+                .clickable {
+                    if (selection.isNotEmpty()) {
+                        toggleSelect(row.id)
+                    } else if (transfer != null) {
+                        if (row.isDir) openFolder(row.id)
+                    } else if (row.isDir) {
+                        openFolder(row.id)
+                    } else {
+                        loadPreview(row)
+                    }
+                }
+        ) {
+            val b = bmp
+            if (isImage && b != null) {
+                Image(
+                    bitmap = b.asImageBitmap(),
+                    contentDescription = row.name,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .background(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            RoundedCornerShape(8.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (row.isDir) "📁"
+                        else if (row.encVersion > 0) "🔒" else "📄",
+                        fontSize = 34.sp
+                    )
+                }
+            }
+            Text(
+                row.name,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
     /** The folder's README as a banner above the rows (Nextcloud
      *  style): the content is the banner - no repeated heading -
      *  clamped to six lines with the toggle underneath, rendered
@@ -4645,6 +4762,15 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 }
+                TextButton({
+                    gridMode = !gridMode
+                    prefs.edit().putBoolean("viewmode", gridMode).apply()
+                }, enabled = !busy) {
+                    Text(
+                        if (gridMode) getString(R.string.view_list)
+                        else getString(R.string.view_grid)
+                    )
+                }
                 when {
                     syncPickingTarget -> {
                         TextButton({ cancelSyncTargetPick() }) { Text(getString(R.string.cancel_6)) }
@@ -4678,13 +4804,25 @@ class MainActivity : FragmentActivity() {
             readmeBanner?.let { html ->
                 ReadmeBanner(html)
             }
-            LazyColumn(Modifier.weight(1f)) {
+            // The grid view (Kachelansicht): thumbnails from
+            // /api/files/thumb in the same order and with the same
+            // click dispatch as the list. With nothing to show the
+            // table keeps its empty-state message (the web's trick).
+            val visible =
+                if (showHidden) rows
+                else rows.filter { !it.name.startsWith(".") }
+            if (gridMode && visible.isNotEmpty()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 104.dp),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(4.dp)
+                ) {
+                    items(visible, key = { it.id }) { row -> GridTile(row) }
+                }
+            } else LazyColumn(Modifier.weight(1f)) {
                 // The web's renderRows rule: dot-entries only with the
                 // toggle on - and a folder whose entries are all hidden
                 // says so instead of claiming it is empty.
-                val visible =
-                    if (showHidden) rows
-                    else rows.filter { !it.name.startsWith(".") }
                 if (visible.isEmpty() && !busy) {
                     item {
                         Text(

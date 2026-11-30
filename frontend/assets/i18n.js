@@ -64,6 +64,8 @@
     "files.selectAll": "Alle Eintr\u00e4ge in diesem Ordner ausw\u00e4hlen",
     "files.loading": "L\u00e4dt\u2026",
     "crumb.home": "Start",
+    "view.grid": "Raster",
+    "view.list": "Liste",
 
     // dropzone (three pieces around the <strong>)
     "drop.a": "Dateien",
@@ -675,6 +677,8 @@
     "files.selectAll": "Select all items in this folder",
     "files.loading": "Loading\u2026",
     "crumb.home": "Home",
+    "view.grid": "Grid",
+    "view.list": "List",
 
     // dropzone (three pieces around the <strong>)
     "drop.a": "Drop files",
@@ -1289,6 +1293,8 @@
     "files.selectAll": "S\u00e9lectionner tous les \u00e9l\u00e9ments de ce dossier",
     "files.loading": "Chargement\u2026",
     "crumb.home": "Accueil",
+    "view.grid": "Grille",
+    "view.list": "Liste",
 
     // dropzone (three pieces around the <strong>)
     "drop.a": "D\u00e9posez des fichiers",
@@ -1909,6 +1915,8 @@
     "files.selectAll": "Seleziona tutti gli elementi di questa cartella",
     "files.loading": "Caricamento\u2026",
     "crumb.home": "Home",
+    "view.grid": "Griglia",
+    "view.list": "Elenco",
 
     // dropzone (three pieces around the <strong>)
     "drop.a": "Trascina qui i file",
@@ -2532,6 +2540,8 @@
     "files.selectAll": "Seleccionar todos los elementos de esta carpeta",
     "files.loading": "Cargando\u2026",
     "crumb.home": "Inicio",
+    "view.grid": "Cuadr\u00edcula",
+    "view.list": "Lista",
 
     // dropzone (three pieces around the <strong>)
     "drop.a": "Arrastra aqu\u00ed archivos",
@@ -3164,6 +3174,8 @@
     "files.selectAll": "bIQroqvam Hoch yIwIv",
     "files.loading": "laDtaH\u2026",
     "crumb.home": "juH",
+    "view.grid": "Grid",
+    "view.list": "List",
 
     // dropzone (three pieces around the <strong>)
     "drop.a": "yIQong",

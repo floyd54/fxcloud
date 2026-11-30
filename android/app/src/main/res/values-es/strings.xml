@@ -220,4 +220,6 @@
     <string name="versions_1">Versiones: %1$s</string>
     <string name="versions_1_2">Versiones: %1$s</string>
     <string name="view">Ver</string>
+    <string name="view_grid">Cuadrícula</string>
+    <string name="view_list">Lista</string>
 </resources>

@@ -1,6 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Multipart, Query, Request, State};
@@ -1821,4 +1822,136 @@ mod tests {
             );
         }
     }
+}
+
+/// The grid view's tile source: GET /api/files/thumb?id=&max=&sz= -
+/// a resized JPEG of an image row, at most `max` on the long edge
+/// (320 by default), generated server-side so a camera folder's
+/// hundred tiles cost kilobytes each instead of megabytes (the
+/// feedback that started this: a sync dump is unreviewable at full
+/// size). Same access path as the preview (open_blob - owner,
+/// shares), the same key-blind refusals: an encrypted row has no
+/// plaintext to shrink, and a non-image has no picture to shrink.
+/// `sz` is the caller's view of the row's size and is only part of
+/// the cache identity - a rewritten row (same id, new bytes) misses
+/// the cache naturally, so the response may be cached forever.
+#[derive(Deserialize)]
+pub struct ThumbQuery {
+    pub id: i64,
+    #[serde(default)]
+    pub max: Option<u32>,
+    #[serde(default)]
+    pub sz: Option<i64>,
+}
+
+/// The thumbnail cache: key -> JPEG bytes, at most THUMB_CACHE_BYTES
+/// of them, evicted oldest-first. In memory on purpose - thumbs are
+/// cheap to regenerate and never worth a disk lifecycle.
+struct ThumbCache {
+    map: HashMap<String, Vec<u8>>,
+    order: VecDeque<String>,
+    bytes: usize,
+}
+
+const THUMB_CACHE_BYTES: usize = 32 * 1024 * 1024;
+
+static THUMBS: OnceLock<Mutex<ThumbCache>> = OnceLock::new();
+
+fn thumbs() -> &'static Mutex<ThumbCache> {
+    THUMBS.get_or_init(|| {
+        Mutex::new(ThumbCache {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+            bytes: 0,
+        })
+    })
+}
+
+fn thumb_get(key: &str) -> Option<Vec<u8>> {
+    thumbs().lock().unwrap().map.get(key).cloned()
+}
+
+fn thumb_put(key: String, bytes: Vec<u8>) {
+    let mut t = thumbs().lock().unwrap();
+    if let Some(old) = t.map.remove(&key) {
+        t.bytes -= old.len();
+        t.order.retain(|k| k != &key);
+    }
+    t.bytes += bytes.len();
+    t.map.insert(key.clone(), bytes);
+    t.order.push_back(key);
+    while t.bytes > THUMB_CACHE_BYTES {
+        match t.order.pop_front() {
+            Some(old) => {
+                if let Some(b) = t.map.remove(&old) {
+                    t.bytes -= b.len();
+                }
+            }
+            None => break,
+        }
+    }
+}
+
+pub async fn thumb(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Query(q): Query<ThumbQuery>,
+) -> Result<Response, AppError> {
+    let (entry, file, len) = state.files.open_blob(user.id(), q.id).await?;
+    if entry.enc_version > 0 {
+        return Err(AppError::BadRequest(
+            "this file is encrypted - a thumbnail needs the plaintext".into(),
+        ));
+    }
+    let renderable = preview_content_type(&entry)
+        .map(|t| t.starts_with("image/") && t != "image/svg+xml")
+        .unwrap_or(false);
+    if !renderable {
+        return Err(AppError::NotFound);
+    }
+    if len > 50_000_000 {
+        return Err(AppError::BadRequest("image too large to thumbnail".into()));
+    }
+    let max = q.max.unwrap_or(320).clamp(64, 1024);
+    let key = format!("{}:{}:{}", q.id, q.sz.unwrap_or(len as i64), max);
+    let jpeg = match thumb_get(&key) {
+        Some(hit) => hit,
+        None => {
+            let mut file = file;
+            let mut buf = Vec::with_capacity(len as usize);
+            file.read_to_end(&mut buf)
+                .await
+                .map_err(|_| AppError::BadRequest("cannot read this image".into()))?;
+            let mut reader = image::ImageReader::new(std::io::Cursor::new(&buf))
+                .with_guessed_format()
+                .map_err(|_| AppError::BadRequest("this image cannot be decoded".into()))?;
+            // A decompression bomb stays bounded: the decode budget is
+            // the same as the file budget, in pixels this time.
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(20_000);
+            limits.max_image_height = Some(20_000);
+            limits.max_alloc = Some(256 * 1024 * 1024);
+            reader.limits(limits);
+            let img = reader
+                .decode()
+                .map_err(|_| AppError::BadRequest("this image cannot be decoded".into()))?;
+            let thumb = img.thumbnail(max, max);
+            let mut out = Vec::new();
+            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80);
+            enc.encode_image(&thumb)
+                .map_err(|_| AppError::BadRequest("thumbnail encoding failed".into()))?;
+            thumb_put(key, out.clone());
+            out
+        }
+    };
+    let mut resp = Response::new(axum::body::Body::from(jpeg));
+    resp.headers_mut()
+        .insert(header::CONTENT_TYPE, "image/jpeg".parse().unwrap());
+    // The identity holds the size: immutable is honest, and the browser
+    // never asks twice for the same tile.
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        "private, max-age=31536000, immutable".parse().unwrap(),
+    );
+    Ok(resp)
 }

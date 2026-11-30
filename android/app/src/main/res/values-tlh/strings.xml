@@ -220,4 +220,6 @@
     <string name="versions_1">QeS: %1$s</string>
     <string name="versions_1_2">QeS: %1$s</string>
     <string name="view">legh</string>
+    <string name="view_grid">Grid</string>
+    <string name="view_list">List</string>
 </resources>
