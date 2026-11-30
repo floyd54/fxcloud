@@ -433,6 +433,9 @@ class MainActivity : FragmentActivity() {
     /** The admin groups overlay (Manage groups - is_admin only). */
     private var groupsOpen by mutableStateOf(false)
     private var groupItems by mutableStateOf<List<ApiClient.GroupInfo>>(emptyList())
+    /** The member picker's accounts (admin list, self included - a
+     *  manager may add themselves as a member too). */
+    private var groupUsers by mutableStateOf(emptyList<ApiClient.UserRow>())
     private var deleteGroupConfirm by mutableStateOf<ApiClient.GroupInfo?>(null)
 
     // ------------------------------------------------- folder sync (spec)
@@ -450,6 +453,9 @@ class MainActivity : FragmentActivity() {
     private var syncPickingTarget by mutableStateOf(false)
     /** One silent catch-up per session (the spec's "on app open"). */
     private var syncCatchUpDone = false
+    /** Non-null opens the details dialog: the last run's failed files
+     *  with their reasons (only set when there were any). */
+    private var syncDetails by mutableStateOf<String?>(null)
     /** The About dialog and the server's version line (the app's own
      *  version comes from PackageManager). */
     private var aboutOpen by mutableStateOf(false)
@@ -2926,6 +2932,7 @@ class MainActivity : FragmentActivity() {
 
     private fun closeSync() {
         syncOpen = false
+        syncDetails = null
         notice = null
     }
 
@@ -2986,6 +2993,8 @@ class MainActivity : FragmentActivity() {
                     rule.lastRunAt = System.currentTimeMillis()
                     rule.lastResult = report.summary()
                     rule.lastError = report.error
+                    rule.lastDetails =
+                        if (report.failures.isNotEmpty()) report.details() else null
                 } catch (e: Throwable) {
                     rule.lastError = e.message ?: "Sync failed"
                 }
@@ -3602,8 +3611,12 @@ class MainActivity : FragmentActivity() {
         Thread {
             try {
                 val items = c.groupList()
+                // The member picker's accounts; a failed user list
+                // must not take the group cards down with it.
+                val users = try { c.userList() } catch (e: Throwable) { null }
                 runOnUiThread {
                     groupItems = items
+                    if (users != null) groupUsers = users
                     busy = false
                 }
             } catch (e: Throwable) {
@@ -3810,27 +3823,55 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
-            // Add a member by name - the web's card input, same
-            // server contract ({username, role:0}).
-            var newName by remember(g.id) { mutableStateOf("") }
+            // Add a member from the picker - the admin user list (self
+            // included), active accounts only and the current members
+            // filtered out; same server contract ({username, role:0}).
+            var picked by remember(g.id) { mutableStateOf<String?>(null) }
+            val candidates = groupUsers.filter { u ->
+                u.active && g.members.none { it.username == u.username }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    newName, { newName = it },
-                    label = { Text("Add member") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
+                var open by remember(g.id) { mutableStateOf(false) }
+                Box(Modifier.weight(1f)) {
+                    TextButton(
+                        { open = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(picked ?: "Pick a user") }
+                    DropdownMenu(open, { open = false }) {
+                        if (candidates.isEmpty()) {
+                            DropdownMenuItem(
+                                { Text("No one left to add") },
+                                onClick = { open = false }
+                            )
+                        }
+                        candidates.forEach { u ->
+                            DropdownMenuItem(
+                                {
+                                    Text(
+                                        if (u.displayName.isNotBlank() &&
+                                            u.displayName != u.username
+                                        ) "${u.username} (${u.displayName})"
+                                        else u.username
+                                    )
+                                },
+                                onClick = {
+                                    picked = u.username
+                                    open = false
+                                }
+                            )
+                        }
+                    }
+                }
                 TextButton(
                     {
-                        val n = newName.trim()
-                        if (n.isNotBlank()) {
-                            newName = ""
+                        picked?.let { n ->
+                            picked = null
                             runGroupAction("Member added") {
                                 it.groupAddMember(g.id, n, 0)
                             }
                         }
                     },
-                    enabled = !busy
+                    enabled = !busy && picked != null
                 ) { Text("Add") }
             }
             // The quota the web's way: MiB in, bytes out.
@@ -4725,12 +4766,16 @@ class MainActivity : FragmentActivity() {
                                 checked = rule.enabled,
                                 enabled = syncRunningId == null,
                                 onCheckedChange = { on ->
-                                    rule.enabled = on
-                                    val all = SyncStore.load(filesDir)
-                                    SyncStore.save(filesDir, all.map { o ->
-                                        if (o.id == rule.id) rule else o
-                                    })
-                                    syncRules = SyncStore.load(filesDir)
+                                    // A fresh list with a copied rule: the
+                                    // state's structural equality swallows an
+                                    // in-place mutation plus an equal reload
+                                    // (same values both sides), which left the
+                                    // switch visually stale until re-entry.
+                                    syncRules = syncRules.map { o ->
+                                        if (o.id == rule.id) o.copy(enabled = on)
+                                        else o
+                                    }
+                                    SyncStore.save(filesDir, syncRules)
                                 }
                             )
                         }
@@ -4752,12 +4797,15 @@ class MainActivity : FragmentActivity() {
                                 checked = rule.includeExisting,
                                 enabled = syncRunningId == null,
                                 onCheckedChange = { on ->
-                                    rule.includeExisting = on
-                                    val all = SyncStore.load(filesDir)
-                                    SyncStore.save(filesDir, all.map { o ->
-                                        if (o.id == rule.id) rule else o
-                                    })
-                                    syncRules = SyncStore.load(filesDir)
+                                    // Same rule as the switch above: a copied
+                                    // rule in a fresh list, then persist that
+                                    // list - no equal-reload to be swallowed.
+                                    syncRules = syncRules.map { o ->
+                                        if (o.id == rule.id) {
+                                            o.copy(includeExisting = on)
+                                        } else o
+                                    }
+                                    SyncStore.save(filesDir, syncRules)
                                 }
                             )
                         }
@@ -4794,6 +4842,12 @@ class MainActivity : FragmentActivity() {
                                 { runSyncRules(listOf(rule)) },
                                 enabled = !running && syncRunningId == null
                             ) { Text("Sync now") }
+                            if (rule.lastDetails != null) {
+                                TextButton(
+                                    { syncDetails = rule.lastDetails },
+                                    enabled = syncRunningId == null
+                                ) { Text("Details") }
+                            }
                             Spacer(Modifier.weight(1f))
                             TextButton(
                                 {
@@ -4820,6 +4874,25 @@ class MainActivity : FragmentActivity() {
                         "background while the app is running.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+            // The last run's failed files with their reasons: the
+            // "why did nothing happen" answer, on demand.
+            syncDetails?.let { d ->
+                AlertDialog(
+                    onDismissRequest = { syncDetails = null },
+                    title = { Text("Last run - details") },
+                    text = {
+                        Text(
+                            d,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.verticalScroll(rememberScrollState())
+                        )
+                    },
+                    confirmButton = {
+                        TextButton({ syncDetails = null }) { Text("Close") }
+                    }
                 )
             }
         }
