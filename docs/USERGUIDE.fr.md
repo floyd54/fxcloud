@@ -8,11 +8,11 @@ reverse proxy avec `FXCLOUD_ORIGIN`).
 
 Documents destinés aux développeurs :
 
-- [README.md](README.md) - la liste des fonctionnalités et la carte de cette documentation
-- [INSTALL.md](INSTALL.md) - installation, tableau de configuration, unité systemd
-- [API.md](API.md) - points d'accès HTTP et détails du protocole
-- [ENCRYPTION.md](ENCRYPTION.md) - la conception cryptographique complète
-- [ARCHITECTURE.md](ARCHITECTURE.md) - structure du code, stockage, quotas
+- [README.md](../README.md) - la liste des fonctionnalités et la carte de cette documentation
+- [INSTALL.md](../INSTALL.md) - installation, tableau de configuration, unité systemd
+- [API.md](../concepts/API.md) - points d'accès HTTP et détails du protocole
+- [ENCRYPTION.md](../concepts/ENCRYPTION.md) - la conception cryptographique complète
+- [ARCHITECTURE.md](../concepts/ARCHITECTURE.md) - structure du code, stockage, quotas
 
 ## Sommaire
 
@@ -62,10 +62,10 @@ cargo build --release
 
 Ouvrez <http://127.0.0.1:8080>. Pour l'exécuter comme service sous Linux,
 utilisez l'unité durcie de [`deploy/fxcloud.service`](deploy/fxcloud.service) -
-le [INSTALL.md](INSTALL.md#deployment) donne la procédure pas à pas. Tous les
+le [INSTALL.md](../INSTALL.md#deployment) donne la procédure pas à pas. Tous les
 paramètres sont des variables d'environnement (adresse de liaison, port,
 répertoire de données, limites liées au quota, ...) ; le tableau complet se
-trouve dans [INSTALL.md](INSTALL.md#configuration).
+trouve dans [INSTALL.md](../INSTALL.md#configuration).
 
 ## 2. Premier compte
 
@@ -104,7 +104,7 @@ Deux notes honnêtes : l'installation n'est qu'un lanceur (il n'y a pas de mode
 hors ligne - fxcloud est un client de votre serveur), et le service worker qui
 rend l'installation possible **ne met rien en cache** par conception, si bien
 qu'une application installée affiche toujours exactement ce que le serveur
-sert ([ENCRYPTION.md](ENCRYPTION.md), section 11).
+sert ([ENCRYPTION.md](../concepts/ENCRYPTION.md), section 11).
 
 Juste après l'installation, vérifiez que JavaScript est activé pour
 l'application : sur certains appareils les applications web fraîchement
@@ -172,7 +172,7 @@ nombre s'applique à chaque enregistrement de version.
 ### Documents Office
 
 Si votre instance fait tourner un moteur Office (voir
-[INSTALL.md](INSTALL.md#office-integration-optional)), les fichiers Office -
+[INSTALL.md](../INSTALL.md#office-integration-optional)), les fichiers Office -
 docx, xlsx, pptx, odt, ods, odp - s'ouvrent dans un éditeur de navigateur au
 lieu de rester inertes : cliquez sur le fichier (ou **Open in office editor**
 dans le menu de ligne), modifiez, fermez. L'enregistrement repasse par les mêmes
@@ -374,7 +374,7 @@ quittent votre appareil : le serveur stocke du texte chiffré et une clé
 enveloppée, et peut quand même voir les noms de fichiers, les tailles et les
 partages - c'est ce dont un service de stockage a besoin. La conception
 complète (modèle de menace, hiérarchie des clés, les DÉCISIONS) se trouve dans
-[ENCRYPTION.md](ENCRYPTION.md) ; voici la vue de l'utilisateur :
+[ENCRYPTION.md](../concepts/ENCRYPTION.md) ; voici la vue de l'utilisateur :
 
 - Le badge dans la barre supérieure montre l'état : **Encrypt uploads** (pas
   encore configuré), **Unencrypted**, ou **Encrypted**.

@@ -57,11 +57,11 @@ cannot write it back (ENCRYPTION.md).
 
 - Code: `src/web/routes/files.rs` (preview, content, sniffing),
   `frontend/assets/app.js` (lightbox, editor, gallery arrows).
-- Safety model: [ARCHITECTURE.md](../ARCHITECTURE.md) - frontend &
+- Safety model: [ARCHITECTURE.md](ARCHITECTURE.md) - frontend &
   preview safety.
 - Memory and ranges: [streaming.md](streaming.md).
-- API: [API.md](../API.md) - `/api/files/preview`, `/api/files/content`.
-- User side: [USERGUIDE.md](../USERGUIDE.md) section 4.
+- API: [API.md](API.md) - `/api/files/preview`, `/api/files/content`.
+- User side: [USERGUIDE.md](../docs/USERGUIDE.md) section 4.
 - Tests: `tests/suite.sh` sections "inline preview (lightbox)",
   "content sniffing: the bytes decide the stored type", "text editor",
   "editor: unsaved-changes dialog", "create new text files",
@@ -98,5 +98,5 @@ unchanged, folders first) as tiles.
 - The tile request itself is never gated on plaintext - only the
   *request* skips encrypted rows; the tile never refuses a click.
 
-API: `GET /api/files/thumb` (see [API.md](../API.md)). Tests:
+API: `GET /api/files/thumb` (see [API.md](API.md)). Tests:
 `tests/suite.sh` "the grid view's tiles come from /api/files/thumb".

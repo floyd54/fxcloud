@@ -45,8 +45,8 @@ user gesture - is what finally frees the bytes.
 
 - Code: `src/db/file.rs` (`trash_entry`, `under_trash`,
   `hard_delete_entry`), the sweep task in `src/main.rs`.
-- Model: [ARCHITECTURE.md](../ARCHITECTURE.md) - trash bin.
-- API: [API.md](../API.md) - Trash section (`/api/files/trash*`).
-- User side: [USERGUIDE.md](../USERGUIDE.md) section 7.
+- Model: [ARCHITECTURE.md](ARCHITECTURE.md) - trash bin.
+- API: [API.md](API.md) - Trash section (`/api/files/trash*`).
+- User side: [USERGUIDE.md](../docs/USERGUIDE.md) section 7.
 - Tests: `tests/suite.sh` section "trash: delete -> restore ->
   retention purge".

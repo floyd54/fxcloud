@@ -25,10 +25,10 @@ const REPO = path.join(__dirname, "..", "..");
 const OUT_DIR = path.join(REPO, "frontend", "assets");
 
 const LANGS = [
-  { code: "en", source: "USERGUIDE.md", out: "help-en.html", label: "English" },
-  { code: "de", source: "USERGUIDE.de.md", out: "help-de.html", label: "Deutsch" },
-  { code: "fr", source: "USERGUIDE.fr.md", out: "help-fr.html", label: "Français" },
-  { code: "tlh", source: "USERGUIDE.tlh.md", out: "help-tlh.html", label: "tlhIngan Hol" },
+  { code: "en", source: "docs/USERGUIDE.md", out: "help-en.html", label: "English" },
+  { code: "de", source: "docs/USERGUIDE.de.md", out: "help-de.html", label: "Deutsch" },
+  { code: "fr", source: "docs/USERGUIDE.fr.md", out: "help-fr.html", label: "Français" },
+  { code: "tlh", source: "docs/USERGUIDE.tlh.md", out: "help-tlh.html", label: "tlhIngan Hol" },
 ];
 
 // Chrome around the guide: the language switcher is plain links (no JS,
@@ -102,12 +102,17 @@ function inline(src) {
   return out;
 }
 
-/** Repo-relative links become GitHub blob links; anchors and http(s) stay. */
+/** Repo-relative links become GitHub blob links; anchors and http(s) stay.
+ *  The guides live in docs/ and reach their neighbours with ../ - the
+ *  blob URL is always repo-root-relative, so the climb is stripped. */
 function link(href) {
   if (href.startsWith("#") || href.startsWith("http://") || href.startsWith("https://")) {
     return href;
   }
-  return "https://github.com/floyd54/fxcloud/blob/main/" + href;
+  return (
+    "https://github.com/floyd54/fxcloud/blob/main/" +
+    href.replace(/^(\.\.\/)+/, "")
+  );
 }
 
 /** Markdown -> body HTML for the guide's subset. */

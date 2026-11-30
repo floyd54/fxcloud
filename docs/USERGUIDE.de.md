@@ -8,11 +8,11 @@ brauchen (HTTPS hinter einem Reverse Proxy mit `FXCLOUD_ORIGIN`).
 
 Dokumente für Entwickler:
 
-- [README.md](README.md) - die Funktionsliste und die Karte dieser Dokumentation
-- [INSTALL.md](INSTALL.md) - Installation, Konfigurationstabelle, systemd-Unit
-- [API.md](API.md) - HTTP-Endpunkte und Protokelldetails
-- [ENCRYPTION.md](ENCRYPTION.md) - das kryptografische Design im Volltext
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Code-Struktur, Speicherung, Kontingente
+- [README.md](../README.md) - die Funktionsliste und die Karte dieser Dokumentation
+- [INSTALL.md](../INSTALL.md) - Installation, Konfigurationstabelle, systemd-Unit
+- [API.md](../concepts/API.md) - HTTP-Endpunkte und Protokelldetails
+- [ENCRYPTION.md](../concepts/ENCRYPTION.md) - das kryptografische Design im Volltext
+- [ARCHITECTURE.md](../concepts/ARCHITECTURE.md) - Code-Struktur, Speicherung, Kontingente
 
 ## Inhalte
 
@@ -62,10 +62,10 @@ cargo build --release
 
 Öffne <http://127.0.0.1:8080>. Um es als Dienst unter Linux zu betreiben,
 nutze die gehärtete Unit aus [`deploy/fxcloud.service`](deploy/fxcloud.service) -
-die [INSTALL.md](INSTALL.md#deployment) hat die Schritt-für-Schritt-Anleitung.
+die [INSTALL.md](../INSTALL.md#deployment) hat die Schritt-für-Schritt-Anleitung.
 Alle Einstellungen sind Umgebungsvariablen (Bind-Adresse, Port,
 Datenverzeichnis, kontingentbezogene Grenzen, ...); die vollständige
-Tabelle steht in [INSTALL.md](INSTALL.md#configuration).
+Tabelle steht in [INSTALL.md](../INSTALL.md#configuration).
 
 ## 2. Das erste Konto
 
@@ -104,7 +104,7 @@ Zwei ehrliche Hinweise: die Installation ist nur ein Startschalter (es
 gibt keinen Offline-Modus - fxcloud ist ein Client deines Servers), und
 der Service Worker, der die Installation ermöglicht, **cacht aus Prinzip
 nichts**, eine installierte App zeigt also immer exakt das, was der
-Server ausliefert ([ENCRYPTION.md](ENCRYPTION.md), Abschnitt11).
+Server ausliefert ([ENCRYPTION.md](../concepts/ENCRYPTION.md), Abschnitt11).
 
 Direkt nach der Installation prüfen, dass JavaScript für die App aktiv
 ist: auf manchen Geräten starten frisch installierte Web-Apps damit
@@ -172,7 +172,7 @@ gespeicherten Version angewendet.
 ### Office-Dokumente
 
 Wenn deine Instanz eine Office-Engine betreibt (siehe
-[INSTALL.md](INSTALL.md#office-integration-optional)), öffnen
+[INSTALL.md](../INSTALL.md#office-integration-optional)), öffnen
 Office-Dateien - docx, xlsx, pptx, odt, ods, odp - in einem Browser-Editor
 statt träge zu bleiben: Datei klicken (oder **Im Office-Editor öffnen** im
 Zeilenmenü), bearbeiten, schließen. Das Speichern läuft durch dieselben
@@ -382,7 +382,7 @@ Gerät verlassen: der Server speichert ciphertext und einen gewrappten
 Schlüssel und sieht weiterhin Dateinamen, Größen und Freigaben - das ist
 alles, was der Speicherdienst braucht. Das vollständige Design
 (Bedrohungsmodell, Schlüsselhierarchie, die DECISIONs) steht in
-[ENCRYPTION.md](ENCRYPTION.md); hier die Nutzersicht:
+[ENCRYPTION.md](../concepts/ENCRYPTION.md); hier die Nutzersicht:
 
 - Das Abzeichen in der oberen Leiste zeigt den Status: **Uploads
   verschlüsseln** (noch nicht eingerichtet), **Unverschlüsselt** oder

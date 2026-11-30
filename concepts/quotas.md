@@ -39,9 +39,9 @@ behind.
 
 - Code: `src/db/file.rs` (`ensure_quota`, the `TreeOwner` split
   between user and group), `src/db/user.rs` (`set_user_quota`).
-- Model: [ARCHITECTURE.md](../ARCHITECTURE.md) - quotas (and folder
+- Model: [ARCHITECTURE.md](ARCHITECTURE.md) - quotas (and folder
   sizes for the read-only `subtree_bytes` display).
 - Admin surface: `PUT /api/admin/users/:id`, `PUT /api/admin/groups/:id`
   (API.md).
-- User side: [USERGUIDE.md](../USERGUIDE.md) sections 8 and 9.
+- User side: [USERGUIDE.md](../docs/USERGUIDE.md) sections 8 and 9.
 - Tests: `tests/suite.sh` section "storage quota".

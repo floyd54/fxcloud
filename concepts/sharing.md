@@ -68,10 +68,10 @@ the API permission. Design: ENCRYPTION.md 5.5.
 - Code: `src/sharing.rs` (the bitmask and its helpers),
   `src/db/share.rs` (rows, covering shares, mount names),
   `src/web/routes/shares.rs`.
-- API: [API.md](../API.md) - Permissions section (mask table, mount
+- API: [API.md](API.md) - Permissions section (mask table, mount
   naming, move/copy rules).
-- Encryption: [ENCRYPTION.md](../ENCRYPTION.md) 5.5 (sharing as key
+- Encryption: [ENCRYPTION.md](ENCRYPTION.md) 5.5 (sharing as key
   exchange).
-- User side: [USERGUIDE.md](../USERGUIDE.md) section 5.
+- User side: [USERGUIDE.md](../docs/USERGUIDE.md) section 5.
 - Tests: `tests/suite.sh` sections "share batch", "share dialog: user
   dropdown", plus the permission pins in the accounts section.

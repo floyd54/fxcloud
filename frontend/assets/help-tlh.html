@@ -36,7 +36,7 @@
 <h1 id="fxcloud-paq---lutmeywij">fxcloud paq - lutmeywIj</h1>
 <p>paqDaj moHwIjvam lutmey lo'wI'wIj: nom, che' lutmey, boq, chuSQang, je passkey. nItlhvam paqqu'wI' wa'DIch lutmeywIj chut yIpoS - ngagh pujlaHbogh chut, cloud.example.com.</p>
 <p>Developer-facing documents:</p>
-<ul><li><a href="https://github.com/floyd54/fxcloud/blob/main/README.md">README.md</a> - the feature list and the map of this documentation</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/INSTALL.md">INSTALL.md</a> - install, configuration table, systemd unit</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/API.md">API.md</a> - HTTP endpoints and protocol details</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/ENCRYPTION.md">ENCRYPTION.md</a> - the cryptographic design in full</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/ARCHITECTURE.md">ARCHITECTURE.md</a> - code layout, storage, quotas</li></ul>
+<ul><li><a href="https://github.com/floyd54/fxcloud/blob/main/README.md">README.md</a> - the feature list and the map of this documentation</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/INSTALL.md">INSTALL.md</a> - install, configuration table, systemd unit</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/concepts/API.md">API.md</a> - HTTP endpoints and protocol details</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ENCRYPTION.md">ENCRYPTION.md</a> - the cryptographic design in full</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ARCHITECTURE.md">ARCHITECTURE.md</a> - code layout, storage, quotas</li></ul>
 <h2 id="niteb">nIteb</h2>
 <ol><li><a href="#1-installation">Installation</a></li><li><a href="#2-yuq-chu">yuQ chu'</a></li><li><a href="#3-nom">nom</a></li><li><a href="#4-che-lutmey">che' lutmey</a></li><li><a href="#5-boq">boq</a></li><li><a href="#6-ghom-biqroq">ghom bIQroq</a></li><li><a href="#7-biqtiq">bIQtIq</a></li><li><a href="#8-quota">quota</a></li><li><a href="#9-lowi-poh">lo'wI' poH</a></li><li><a href="#10-choh">choH</a></li><li><a href="#11-chusqang">chuSQang</a></li><li><a href="#12-passkeys">Passkeys</a></li><li><a href="#13-https-pasop-worked-example">HTTPS paS'op</a></li><li><a href="#14-webdav">WebDAV</a></li><li><a href="#15-troubleshooting">Troubleshooting</a></li></ol>
 <h2 id="1-installation">1. Installation</h2>
@@ -64,7 +64,7 @@ FXCLOUD_DATA=/srv/fxcloud ./fxcloud-&lt;tag&gt;-x86_64-unknown-linux-musl
 <p>Session juH7 (default) (<code>FXCLOUD_SESSION_TTL</code>, useDaq sliding).</p>
 <h3 id="app-chut">App chut</h3>
 <p>fxcloud web app chut: Chrome/Edge address bar <strong>App install</strong> iPhone/iPad Safari <strong>Share &gt; Add to Home Screen</strong>, Android Chrome <strong>menu &gt; Add to home screen</strong>. app iconvo' poS, browser chrome neH - yuQ chut, session chut, configure chut.</p>
-<p>paQ'a' yIjatlh: launcher neH (offline chut neH - fxcloud server client), service worker app chutDaq <strong>cache chut</strong> - installed app server botlu'ghach neH legh (<a href="https://github.com/floyd54/fxcloud/blob/main/ENCRYPTION.md">ENCRYPTION.md</a>, section11).</p>
+<p>paQ'a' yIjatlh: launcher neH (offline chut neH - fxcloud server client), service worker app chutDaq <strong>cache chut</strong> - installed app server botlu'ghach neH legh (<a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ENCRYPTION.md">ENCRYPTION.md</a>, section11).</p>
 <p>app chutDat JavaScript check: app yIpoS fresh app yIpoS default off je install dialog switch chut (Google PixelDaq report). symptom: nom page dead - see <a href="#15-troubleshooting">Troubleshooting</a>; icon long-press &gt; Settings &gt; JavaScript chut.</p>
 <h2 id="4-che-lutmey">4. che' lutmey</h2>
 <p>file explorer desktop file manager, browserDaq:</p>
@@ -155,7 +155,7 @@ sqlite3 &quot;$DB&quot; &quot;UPDATE users SET quota_bytes = 2147483648 WHERE us
 <p>top bar name menuDat <strong>choH</strong> poS:</p>
 <ul><li><strong>Konto</strong> - username, member since, storage quotaDaq.</li><li><strong>Display name</strong> - your self change, other userDat show.</li><li><strong>Theme</strong> - light je dark.</li><li><strong>Password</strong> - change; current password first yIchel.</li><li><strong>Passkeys</strong> - your nom device manage (below).</li></ul>
 <h2 id="11-chusqang">11. chuSQang</h2>
-<p>fxcloud file <strong>your browser</strong>Dat encrypt, your device leave chenN: server ciphertext je wrapped key store, file name, size je share je legh - storage service needed. full design (threat model, key hierarchy, DECISIONs) <a href="https://github.com/floyd54/fxcloud/blob/main/ENCRYPTION.md">ENCRYPTION.md</a>; user view:</p>
+<p>fxcloud file <strong>your browser</strong>Dat encrypt, your device leave chenN: server ciphertext je wrapped key store, file name, size je share je legh - storage service needed. full design (threat model, key hierarchy, DECISIONs) <a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ENCRYPTION.md">ENCRYPTION.md</a>; user view:</p>
 <ul><li>top bar badge state show: <strong>chuSQang laD</strong> (setup chut neH),</li></ul>
 <p><strong>Unencrypted</strong>, je <strong>Encrypted</strong>.</p>
 <ul><li>enablechugh, <strong>fxcloud nom password use</strong> (default) je **separate</li></ul>

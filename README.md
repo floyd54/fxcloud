@@ -5,7 +5,7 @@ A Nextcloud-inspired personal cloud, written in Rust, that compiles to a
 external database and no runtime dependency. Start it, open
 <http://127.0.0.1:8080>, register - and you get a familiar file explorer
 with sharing, quotas and version history. New to fxcloud? The
-[User Guide](USERGUIDE.md) walks through the interface end to end.
+[User Guide](docs/USERGUIDE.md) walks through the interface end to end.
 
 ## Features
 
@@ -42,9 +42,12 @@ with sharing, quotas and version history. New to fxcloud? The
   works directly ([concepts/groups.md](concepts/groups.md)).
 - **Encryption** - files are encrypted in the browser before they leave
   it; the server stores ciphertext and a wrapped key
-  ([ENCRYPTION.md](ENCRYPTION.md)). Names at rest wraps file names per
+  ([ENCRYPTION.md](concepts/ENCRYPTION.md)). Names at rest wraps file names per
   folder, so the server stores blobs where it used to read words
   ([concepts/names.md](concepts/names.md)).
+- **Security posture** - threat model, findings F1–F17 and the
+  review rounds that keep the new surfaces honest
+  ([concepts/Audit.md](concepts/Audit.md)).
 - **Quotas** - 1 GiB per account by default, enforced with
   `507 Insufficient Storage`, usage shown in the topbar
   ([concepts/quotas.md](concepts/quotas.md)).
@@ -59,7 +62,7 @@ with sharing, quotas and version history. New to fxcloud? The
 - **Install as an app (PWA)** - manifest, icons and a service worker that
   deliberately caches nothing: "Install app" / "Add to Home Screen" on
   phone or desktop, launch from its own icon
-  ([USERGUIDE.md](USERGUIDE.md#3-signing-in)).
+  ([USERGUIDE.md](docs/USERGUIDE.md#3-signing-in)).
 
 ## Install
 
@@ -74,17 +77,17 @@ systemd, Docker and the reverse-proxy setup - lives in
 
 ## More documentation
 
-- [USERGUIDE.md](USERGUIDE.md) - the user's guide: files, sharing,
+- [USERGUIDE.md](docs/USERGUIDE.md) - the user's guide: files, sharing,
   trash, quotas, encryption, passkeys, HTTPS/reverse proxy with
   `FXCLOUD_ORIGIN`, WebDAV, troubleshooting
 - [INSTALL.md](INSTALL.md) - install and update, configuration,
   systemd, Docker, reverse proxy
-- [ENCRYPTION.md](ENCRYPTION.md) - client-side per-file encryption:
+- [ENCRYPTION.md](concepts/ENCRYPTION.md) - client-side per-file encryption:
   threat model, cryptographic design, the DECISIONs behind it, and the
   phases
-- [ARCHITECTURE.md](ARCHITECTURE.md) - code layout, storage format,
+- [ARCHITECTURE.md](concepts/ARCHITECTURE.md) - code layout, storage format,
   permission and quota model, tests
-- [API.md](API.md) - HTTP endpoints, batch/ZIP semantics, WebDAV details
+- [API.md](concepts/API.md) - HTTP endpoints, batch/ZIP semantics, WebDAV details
 - [concepts/](concepts/) - one design note per feature: accounts,
   passkeys, files, preview, versioning, sharing, public links, groups,
   quotas, trash, [office documents](concepts/office.md) (WOPI with an
@@ -92,7 +95,7 @@ systemd, Docker and the reverse-proxy setup - lives in
   memory profile every content path shares, plus
   [the Android app](concepts/android.md) (phase 7: one Rust core over
   JNI, Android first).
-- [TRANSLATING.md](TRANSLATING.md) - adding a language to the UI
+- [TRANSLATING.md](docs/TRANSLATING.md) - adding a language to the UI
 
 ## License
 

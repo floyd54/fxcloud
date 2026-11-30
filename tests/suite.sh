@@ -4530,7 +4530,7 @@ grep -q 'fxcloud-$TAG-x86_64-unknown-linux-musl' "$INSTALL" \
   && ok "the installer's asset name matches what the release CI attaches, next to the checksums" \
   || bad "install.sh and release.yml disagree on the asset name or the checksums"
 grep -q 'curl -fsSL https://raw.githubusercontent.com/.*/install.sh | sh' "$README" \
-  && grep -q 'raw.githubusercontent.com/.*/install.sh | sh' "$REPO/USERGUIDE.md" \
+  && grep -q 'raw.githubusercontent.com/.*/install.sh | sh' "$REPO/docs/USERGUIDE.md" \
   && grep -q 'raw.githubusercontent.com/.*/install.sh | sh' "$REPO/INSTALL.md" \
   && ok "README, USERGUIDE and INSTALL.md carry the install one-liner" \
   || bad "the one-liner is missing from README, USERGUIDE or INSTALL.md"

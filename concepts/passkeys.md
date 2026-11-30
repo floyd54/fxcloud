@@ -81,8 +81,8 @@ label.
 
 - Code: `src/webauthn.rs`, `src/db/passkey.rs`,
   `src/web/routes/passkeys.rs`.
-- API: [API.md](../API.md) - Passkeys section (ceremony endpoints,
+- API: [API.md](API.md) - Passkeys section (ceremony endpoints,
   error matrix).
-- User side: [USERGUIDE.md](../USERGUIDE.md) section 12.
+- User side: [USERGUIDE.md](../docs/USERGUIDE.md) section 12.
 - Tests: `tests/suite.sh` section "passkeys (WebAuthn)" plus the
   challenge-door pins in the hardening batch.

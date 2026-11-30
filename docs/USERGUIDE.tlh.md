@@ -6,11 +6,11 @@ pujlaHbogh chut, cloud.example.com.
 
 Developer-facing documents:
 
-- [README.md](README.md) - the feature list and the map of this documentation
-- [INSTALL.md](INSTALL.md) - install, configuration table, systemd unit
-- [API.md](API.md) - HTTP endpoints and protocol details
-- [ENCRYPTION.md](ENCRYPTION.md) - the cryptographic design in full
-- [ARCHITECTURE.md](ARCHITECTURE.md) - code layout, storage, quotas
+- [README.md](../README.md) - the feature list and the map of this documentation
+- [INSTALL.md](../INSTALL.md) - install, configuration table, systemd unit
+- [API.md](../concepts/API.md) - HTTP endpoints and protocol details
+- [ENCRYPTION.md](../concepts/ENCRYPTION.md) - the cryptographic design in full
+- [ARCHITECTURE.md](../concepts/ARCHITECTURE.md) - code layout, storage, quotas
 
 ## nIteb
 
@@ -59,9 +59,9 @@ cargo build --release
 
 <http://127.0.0.1:8080> poS. systemdDaq chutmey, hardened unit
 lo': [`deploy/fxcloud.service`](deploy/fxcloud.service) -
-[INSTALL.md](INSTALL.md#deployment) chut steps bot. chut chutDat neH
+[INSTALL.md](../INSTALL.md#deployment) chut steps bot. chut chutDat neH
 environment variables (bind address, port, data directory, quota-related
-limits, ...); table complete in [INSTALL.md](INSTALL.md#configuration).
+limits, ...); table complete in [INSTALL.md](../INSTALL.md#configuration).
 
 ## 2. yuQ chu'
 
@@ -93,7 +93,7 @@ chut, configure chut.
 
 paQ'a' yIjatlh: launcher neH (offline chut neH - fxcloud server client),
 service worker app chutDaq **cache chut** - installed app server botlu'ghach
-neH legh ([ENCRYPTION.md](ENCRYPTION.md), section11).
+neH legh ([ENCRYPTION.md](../concepts/ENCRYPTION.md), section11).
 
 app chutDat JavaScript check: app yIpoS fresh app yIpoS default off je
 install dialog switch chut (Google PixelDaq report). symptom: nom page
@@ -144,7 +144,7 @@ apply.
 ### Office lutmey
 
 instance office engine chut (see
-[INSTALL.md](INSTALL.md#office-integration-optional)), office file -
+[INSTALL.md](../INSTALL.md#office-integration-optional)), office file -
 docx, xlsx, pptx, odt, ods, odp - browser editorDat poS (inert neH):
 file click (row menu **poS**), chooseH, close. save write same door: quota
 count, QeSDat show, encrypted fileDat refuse (built-in editor handle). engine
@@ -300,7 +300,7 @@ top bar name menuDat **choH** poS:
 fxcloud file **your browser**Dat encrypt, your device leave chenN: server
 ciphertext je wrapped key store, file name, size je share je legh - storage
 service needed. full design (threat model, key hierarchy, DECISIONs)
-[ENCRYPTION.md](ENCRYPTION.md); user view:
+[ENCRYPTION.md](../concepts/ENCRYPTION.md); user view:
 
 - top bar badge state show: **chuSQang laD** (setup chut neH),
   **Unencrypted**, je **Encrypted**.

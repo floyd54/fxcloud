@@ -7,11 +7,11 @@ care about (HTTPS behind a reverse proxy with `FXCLOUD_ORIGIN`).
 
 Developer-facing documents:
 
-- [README.md](README.md) - the feature list and the map of this documentation
-- [INSTALL.md](INSTALL.md) - install, configuration table, systemd unit
-- [API.md](API.md) - HTTP endpoints and protocol details
-- [ENCRYPTION.md](ENCRYPTION.md) - the cryptographic design in full
-- [ARCHITECTURE.md](ARCHITECTURE.md) - code layout, storage, quotas
+- [README.md](../README.md) - the feature list and the map of this documentation
+- [INSTALL.md](../INSTALL.md) - install, configuration table, systemd unit
+- [API.md](../concepts/API.md) - HTTP endpoints and protocol details
+- [ENCRYPTION.md](../concepts/ENCRYPTION.md) - the cryptographic design in full
+- [ARCHITECTURE.md](../concepts/ARCHITECTURE.md) - code layout, storage, quotas
 
 ## Contents
 
@@ -61,10 +61,10 @@ cargo build --release
 
 Open <http://127.0.0.1:8080>. To run it as a service on Linux, use the
 hardened unit from [`deploy/fxcloud.service`](deploy/fxcloud.service) -
-the [INSTALL.md](INSTALL.md#deployment) has the step-by-step. All settings are
+the [INSTALL.md](../INSTALL.md#deployment) has the step-by-step. All settings are
 environment variables (bind address, port, data directory, quota-related
 limits, ...); the full table is in
-[INSTALL.md](INSTALL.md#configuration).
+[INSTALL.md](../INSTALL.md#configuration).
 
 ## 2. The first account
 
@@ -102,7 +102,7 @@ Two honest notes: the install is just a launcher (there is no offline
 mode - fxcloud is a client of your server), and the service worker that
 enables the install **never caches anything** by design, so an installed
 app always shows exactly what the server serves
-([ENCRYPTION.md](ENCRYPTION.md), section 11).
+([ENCRYPTION.md](../concepts/ENCRYPTION.md), section 11).
 
 Right after installing, check that JavaScript is enabled for the app:
 on some devices freshly installed web apps start with it **off** and
@@ -164,7 +164,7 @@ purge; the count bound is applied whenever a version is saved.
 ### Office documents
 
 If your instance runs an office engine (see
-[INSTALL.md](INSTALL.md#office-integration-optional)), office files -
+[INSTALL.md](../INSTALL.md#office-integration-optional)), office files -
 docx, xlsx, pptx, odt, ods, odp - open in a browser editor instead of
 staying inert: click the file (or **Open in office editor** in the row
 menu), edit, close. The save comes back through the same doors as any
@@ -359,7 +359,7 @@ fxcloud can encrypt files **in your browser** before they leave your
 device: the server stores ciphertext and a wrapped key, and can still see
 file names, sizes and sharing - those are what the storage service needs.
 The full design (threat model, key hierarchy, the DECISIONs) lives in
-[ENCRYPTION.md](ENCRYPTION.md); this is the user's view:
+[ENCRYPTION.md](../concepts/ENCRYPTION.md); this is the user's view:
 
 - The badge in the top bar shows the state: **Encrypt uploads** (not set
   up yet), **Unencrypted**, or **Encrypted**.

@@ -84,9 +84,9 @@ account starts inactive.
 - Code: `src/auth/`, `src/db/user.rs`, `src/db/session.rs`,
   `src/web/routes/auth.rs`, `src/web/routes/admin.rs`,
   `src/web/state.rs` (budgets and backoff).
-- API: [API.md](../API.md) - endpoint table, account activation.
-- Model: [ARCHITECTURE.md](../ARCHITECTURE.md) - sessions & activation.
-- User side: [USERGUIDE.md](../USERGUIDE.md) sections 2, 3, 9, 10.
+- API: [API.md](API.md) - endpoint table, account activation.
+- Model: [ARCHITECTURE.md](ARCHITECTURE.md) - sessions & activation.
+- User side: [USERGUIDE.md](../docs/USERGUIDE.md) sections 2, 3, 9, 10.
 - Tests: `tests/suite.sh` sections "accounts", "user settings",
   "user administration", "session management" and "authentication rate
   limiting"; unit tests in `src/web/state.rs`.

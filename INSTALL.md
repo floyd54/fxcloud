@@ -3,7 +3,7 @@
 Everything about *running* fxcloud: the one-liner, prebuilt binaries,
 building from source, the configuration knobs, systemd, Docker and the
 reverse-proxy setup. For using it afterwards, see the
-[User Guide](USERGUIDE.md); for the feature documents, start at the
+[User Guide](docs/USERGUIDE.md); for the feature documents, start at the
 [README](README.md).
 
 ## One-line install & update
@@ -245,7 +245,7 @@ and everything else on this page keeps working exactly as before.
 |---|---|
 | **32 GB instance** | Runs it without noticing - the engine is a rounding error next to fxcloud. |
 | **Any box with RAM to spare** | **+4 GB RAM** for the engine container covers all three engines: Collabora CODE idles around 1.3 GB (+~100 MB per concurrent user); the OnlyOffice-class engines are sized **4 GB RAM / 40 GB disk** by their vendor guidance. Plus ~2 GB of image and engine cache. |
-| **1-2 GB VPS** | Runs **without Office - that is a supported configuration, not a missing feature.** The documented answer is the WebDAV mount ([USERGUIDE](USERGUIDE.md#14-webdav)): `rclone`, a Windows network drive or the Finder open the same tree in LibreOffice/Word with full fidelity. Office editing is for instances with RAM to spare, never a requirement. |
+| **1-2 GB VPS** | Runs **without Office - that is a supported configuration, not a missing feature.** The documented answer is the WebDAV mount ([USERGUIDE](docs/USERGUIDE.md#14-webdav)): `rclone`, a Windows network drive or the Finder open the same tree in LibreOffice/Word with full fidelity. Office editing is for instances with RAM to spare, never a requirement. |
 
 ### Office via install.sh
 

@@ -73,12 +73,12 @@ listed in `fxcloud-skipped.txt` inside the archive.
 - Code: `src/files/` (FileService: DB metadata + on-disk blobs),
   `src/db/file.rs` (recursive ops, sizes, quota gates),
   `src/web/routes/files.rs`.
-- Storage layout: [ARCHITECTURE.md](../ARCHITECTURE.md) - storage
+- Storage layout: [ARCHITECTURE.md](ARCHITECTURE.md) - storage
   design (the `<owner>/<year>/<h1>/<h2>/<id>` blob path).
 - Memory profile and byte ranges: [streaming.md](streaming.md).
-- API: [API.md](../API.md) - endpoint table, batch operations, ZIP
+- API: [API.md](API.md) - endpoint table, batch operations, ZIP
   downloads.
-- User side: [USERGUIDE.md](../USERGUIDE.md) section 4.
+- User side: [USERGUIDE.md](../docs/USERGUIDE.md) section 4.
 - Tests: `tests/suite.sh` sections "blob layout", "batch move",
   "batch copy", "ZIP as alice", "folder sizes in the listing",
   "file list sorting", "hidden files toggle".
