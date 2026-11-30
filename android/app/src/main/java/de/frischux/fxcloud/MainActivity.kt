@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -416,6 +417,9 @@ class MainActivity : FragmentActivity() {
     /** "system", "light" or "dark" - what the server knows, applied
      *  over the system default (the web's theme section). */
     private var themeMode by mutableStateOf("system")
+    /** The in-app language ("" = follow the system). attachBaseContext
+     *  reads the same pref, so a change takes effect with recreate(). */
+    private var langPref by mutableStateOf("")
 
     /** Dot-entries hidden by default - the web's rule (its
      *  `fxcloud.showHidden`), a display preference in prefs. */
@@ -472,8 +476,38 @@ class MainActivity : FragmentActivity() {
      *  walks out of (UI thread only). */
     private val history = ArrayList<Long?>()
 
+    /** The in-app language override: an empty code means "follow the
+     *  system" - the same rule the login banner asks the server with
+     *  (Locale.getDefault() follows this choice after the wrap). The
+     *  change only becomes real through attachBaseContext, hence the
+     *  recreate: every string and the banner's ?lang= follow it. */
+    private fun applyLangPref(code: String) {
+        prefs.edit().putString("lang", code).apply()
+        langPref = code
+        recreate()
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        var base = newBase
+        val code = newBase.getSharedPreferences("fxcloud", MODE_PRIVATE)
+            .getString("lang", "") ?: ""
+        if (code.isNotEmpty()) {
+            val locale = Locale.forLanguageTag(code)
+            Locale.setDefault(locale)
+            val cfg = Configuration(base.resources.configuration)
+            cfg.setLocale(locale)
+            cfg.setLayoutDirection(locale)
+            base = base.createConfigurationContext(cfg)
+        }
+        super.attachBaseContext(base)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The in-app language: applied here (after attachBaseContext
+        // made the resources follow it) so the switcher can show the
+        // current choice.
+        langPref = prefs.getString("lang", "") ?: ""
         // Back walks the tree instead of closing the app: up one level,
         // at the passphrase back to the sign-in, at the root out.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -607,7 +641,7 @@ class MainActivity : FragmentActivity() {
                 if (reply.code == 202) {
                     runOnUiThread {
                         busy = false
-                        notice = "Account created. An administrator has to activate it before you can sign in."
+                        notice = getString(R.string.account_created_an_administrator_has_to_activate_it_before_y)
                     }
                     return@Thread
                 }
@@ -997,7 +1031,7 @@ class MainActivity : FragmentActivity() {
         val kind = previewKind(row.name, row.mime)
         if (kind == Kind.OTHER) {
             val ext = row.name.substringAfterLast('.', "").uppercase()
-            notice = "$ext preview comes later - image, text, PDF and HTML open today"
+            notice = getString(R.string.s_1_preview_comes_later_image_text_pdf_and_html_open_today, ext)
             return
         }
         busy = true
@@ -1059,7 +1093,7 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     previewLoads--
                     if (seq == previewLoadSeq) {
-                        notice = "Preview failed: ${e.message}"
+                        notice = getString(R.string.preview_failed_1, e.message)
                     }
                     if (previewLoads <= 0) busy = false
                 }
@@ -1196,7 +1230,7 @@ class MainActivity : FragmentActivity() {
         val c = api ?: return
         if (busy || newName.isBlank() || newName == row.name) return
         if (row.nameEnc != 0 && rootKey == null) {
-            notice = "Locked - unlock first"
+            notice = getString(R.string.locked_unlock_first)
             return
         }
         busy = true
@@ -1218,12 +1252,12 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     busy = false
                     loadTree()
-                    notice = "Renamed to $newName"
+                    notice = getString(R.string.renamed_to_1, newName)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Rename failed: ${e.message}"
+                    notice = getString(R.string.rename_failed_1, e.message)
                 }
             }
         }.start()
@@ -1257,7 +1291,7 @@ class MainActivity : FragmentActivity() {
                     lastName = name
                     done++
                     if (uris.size > 1) {
-                        runOnUiThread { notice = "Uploading $done of ${uris.size}..." }
+                        runOnUiThread { notice = getString(R.string.uploading_1_of_2, done, uris.size) }
                     }
                 }
                 val message =
@@ -1335,7 +1369,7 @@ class MainActivity : FragmentActivity() {
                                 }
                                 uploadOne(c, dest, name, bytes, namesEnc)
                                 done++
-                                runOnUiThread { notice = "Uploading $done files..." }
+                                runOnUiThread { notice = getString(R.string.uploading_1_files, done) }
                             }
                         }
                     }
@@ -1344,7 +1378,7 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     busy = false
                     loadTree() // clears the notice; set it after
-                    notice = "Uploaded $done files"
+                    notice = getString(R.string.uploaded_1_files, done)
                 }
             } catch (e: Throwable) {
                 val soFar = done
@@ -1402,7 +1436,7 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     busy = false
                     shareFor = null
-                    notice = "Share: ${e.message}"
+                    notice = getString(R.string.share_1, e.message)
                 }
             }
         }.start()
@@ -1435,7 +1469,7 @@ class MainActivity : FragmentActivity() {
         val c = api ?: return
         val rows = shareFor ?: return
         val user = shareTarget ?: run {
-            notice = "Pick an account first"
+            notice = getString(R.string.pick_an_account_first)
             return
         }
         val mask = sharePerms.sum()
@@ -1488,7 +1522,7 @@ class MainActivity : FragmentActivity() {
         // wrap its label under - the server refuses that shape too.
         val bareFlagged = rows.filter { it.nameEnc != 0 && !it.isDir && it.encVersion == 0 }
         if (bareFlagged.isNotEmpty()) {
-            notice = "A flagged name on a plaintext file - there is nothing to seal"
+            notice = getString(R.string.a_flagged_name_on_a_plaintext_file_there_is_nothing_to_seal)
             return
         }
         busy = true
@@ -1541,7 +1575,7 @@ class MainActivity : FragmentActivity() {
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Share failed: ${e.message}"
+                    notice = getString(R.string.share_failed_1, e.message)
                 }
             }
         }.start()
@@ -1573,12 +1607,12 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     shareOutgoing = outgoing
                     busy = false
-                    notice = "Share revoked"
+                    notice = getString(R.string.share_revoked)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Revoke failed: ${e.message}"
+                    notice = getString(R.string.revoke_failed_1, e.message)
                 }
             }
         }.start()
@@ -1620,38 +1654,38 @@ class MainActivity : FragmentActivity() {
             title = { Text(row.name, maxLines = 2) },
             text = {
                 Column {
-                    ActionRow("Share") {
+                    ActionRow(getString(R.string.share_3)) {
                         rowMenu = null
                         openShare(listOf(row))
                     }
                     if (!row.isDir) {
-                        ActionRow("Versions") {
+                        ActionRow(getString(R.string.versions)) {
                             rowMenu = null
                             openVersions(row)
                         }
                     }
-                    ActionRow("Copy") {
+                    ActionRow(getString(R.string.copy_3)) {
                         rowMenu = null
                         startTransfer(listOf(row), copy = true)
                     }
-                    ActionRow("Move") {
+                    ActionRow(getString(R.string.move_2)) {
                         rowMenu = null
                         startTransfer(listOf(row), copy = false)
                     }
-                    ActionRow("Rename") {
+                    ActionRow(getString(R.string.rename_2)) {
                         rowMenu = null
                         createTargetId = row.id
                         createName = row.name
                         createDialog = CreateKind.ROW_RENAME
                     }
-                    ActionRow("Delete", danger = true) {
+                    ActionRow(getString(R.string.delete_5), danger = true) {
                         rowMenu = null
                         deleteConfirm = listOf(row)
                     }
                 }
             },
             confirmButton = {
-                TextButton({ rowMenu = null }) { Text("Close") }
+                TextButton({ rowMenu = null }) { Text(getString(R.string.close_3)) }
             }
         )
     }
@@ -1675,29 +1709,29 @@ class MainActivity : FragmentActivity() {
     private fun SelectionActions() {
         var menuOpen by remember { mutableStateOf(false) }
         Text(
-            "${selection.size} selected",
+            getString(R.string.s_1_selected, selection.size),
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
             modifier = Modifier.padding(end = 4.dp)
         )
         Box {
-            TextButton({ menuOpen = true }) { Text("\u22EE", fontSize = 18.sp) }
+            TextButton({ menuOpen = true }) { Text(getString(R.string.u22ee_2), fontSize = 18.sp) }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 val targets = selectedRows()
                 DropdownMenuItem(
-                    text = { Text("Share") },
+                    text = { Text(getString(R.string.share_2)) },
                     onClick = { menuOpen = false; openShare(targets) }
                 )
                 DropdownMenuItem(
-                    text = { Text("Copy") },
+                    text = { Text(getString(R.string.copy_2)) },
                     onClick = { menuOpen = false; startTransfer(targets, copy = true) }
                 )
                 DropdownMenuItem(
-                    text = { Text("Move") },
+                    text = { Text(getString(R.string.move)) },
                     onClick = { menuOpen = false; startTransfer(targets, copy = false) }
                 )
                 DropdownMenuItem(
-                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    text = { Text(getString(R.string.delete_4), color = MaterialTheme.colorScheme.error) },
                     onClick = { menuOpen = false; deleteConfirm = targets }
                 )
             }
@@ -1736,7 +1770,7 @@ class MainActivity : FragmentActivity() {
                 }
             },
             dismissButton = {
-                TextButton({ deleteConfirm = null }) { Text("Cancel") }
+                TextButton({ deleteConfirm = null }) { Text(getString(R.string.cancel_13)) }
             }
         )
     }
@@ -1765,7 +1799,7 @@ class MainActivity : FragmentActivity() {
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Delete failed: ${e.message}"
+                    notice = getString(R.string.delete_failed_1, e.message)
                 }
             }
         }.start()
@@ -1810,7 +1844,7 @@ class MainActivity : FragmentActivity() {
                     transfer = null
                     parent = t.from
                     loadTree()
-                    notice = "$verb $what$failMsg"
+                    notice = getString(R.string.s_1_2_3, verb, what, failMsg)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -1882,13 +1916,13 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     busy = false
                     loadTree()
-                    notice = "Created $name"
+                    notice = getString(R.string.created_1, name)
                 }
             } catch (e: Throwable) {
                 createdId?.let { c.discard(it) }
                 runOnUiThread {
                     busy = false
-                    notice = "Create failed: ${e.message}"
+                    notice = getString(R.string.create_failed_1, e.message)
                 }
             }
         }.start()
@@ -1908,7 +1942,7 @@ class MainActivity : FragmentActivity() {
             TextButton({ open = true }, enabled = !busy) { Text("+") }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(
-                    text = { Text("New folder") },
+                    text = { Text(getString(R.string.new_folder)) },
                     onClick = {
                         open = false
                         createName = ""
@@ -1916,7 +1950,7 @@ class MainActivity : FragmentActivity() {
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("New file") },
+                    text = { Text(getString(R.string.new_file)) },
                     onClick = {
                         open = false
                         createName = ""
@@ -1927,7 +1961,7 @@ class MainActivity : FragmentActivity() {
                 // group - the web's new-group-btn rule, verbatim.
                 if (parent == null && myGroups.isNotEmpty()) {
                     DropdownMenuItem(
-                        text = { Text("New group folder") },
+                        text = { Text(getString(R.string.new_group_folder)) },
                         onClick = {
                             open = false
                             createName = ""
@@ -1937,14 +1971,14 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Upload") },
+                    text = { Text(getString(R.string.upload)) },
                     onClick = {
                         open = false
                         startUpload()
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Upload folder") },
+                    text = { Text(getString(R.string.upload_folder)) },
                     onClick = {
                         open = false
                         startFolderUpload()
@@ -1994,13 +2028,13 @@ class MainActivity : FragmentActivity() {
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
                             createQuotaMib, { createQuotaMib = it },
-                            label = { Text("Quota (MiB)") },
+                            label = { Text(getString(R.string.quota_mib_2)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Storage budget for the whole group.",
+                            getString(R.string.storage_budget_for_the_whole_group),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -2029,7 +2063,7 @@ class MainActivity : FragmentActivity() {
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Members of the group see this folder in their root.",
+                            getString(R.string.members_of_the_group_see_this_folder_in_their_root),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -2073,7 +2107,7 @@ class MainActivity : FragmentActivity() {
                 }
             },
             dismissButton = {
-                TextButton({ createDialog = null }) { Text("Cancel") }
+                TextButton({ createDialog = null }) { Text(getString(R.string.cancel_12)) }
             }
         )
     }
@@ -2147,7 +2181,7 @@ class MainActivity : FragmentActivity() {
     private fun saveTheme(theme: String) {
         prefs.edit().putString("thememode", theme).apply()
         themeMode = theme
-        notice = "Theme saved"
+        notice = getString(R.string.theme_saved)
     }
 
     /** The hidden-files preference: the path-bar toggle and the
@@ -2183,7 +2217,7 @@ class MainActivity : FragmentActivity() {
         val c = api ?: return
         if (busy) return
         if (new.length <8) {
-            notice = "The new password needs at least8 characters"
+            notice = getString(R.string.the_new_password_needs_at_least8_characters)
             return
         }
         busy = true
@@ -2193,7 +2227,7 @@ class MainActivity : FragmentActivity() {
                 c.changePassword(current, new)
                 runOnUiThread {
                     busy = false
-                    notice = "Password changed"
+                    notice = getString(R.string.password_changed)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -2213,9 +2247,9 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ closeSettings() }) { Text("\u2190 Back") }
+                TextButton({ closeSettings() }) { Text(getString(R.string.u2190_back_8)) }
                 Text(
-                    "Settings",
+                    getString(R.string.settings),
                     modifier = Modifier.weight(1f),
                     fontWeight = FontWeight.Medium
                 )
@@ -2238,7 +2272,7 @@ class MainActivity : FragmentActivity() {
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
-                Text("Account", fontWeight = FontWeight.SemiBold)
+                Text(getString(R.string.account), fontWeight = FontWeight.SemiBold)
                 Text(
                     myUsername,
                     fontSize = 14.sp,
@@ -2246,7 +2280,7 @@ class MainActivity : FragmentActivity() {
                 )
 
                 Spacer(Modifier.height(20.dp))
-                Text("Display name", fontWeight = FontWeight.SemiBold)
+                Text(getString(R.string.display_name), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 OutlinedTextField(
                     settingsName, { settingsName = it },
@@ -2259,10 +2293,10 @@ class MainActivity : FragmentActivity() {
                     enabled = !busy && settingsName.isNotBlank() &&
                         settingsName.trim() != myDisplayName,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Save display name") }
+                ) { Text(getString(R.string.save_display_name)) }
 
                 Spacer(Modifier.height(20.dp))
-                Text("Theme", fontWeight = FontWeight.SemiBold)
+                Text(getString(R.string.theme), fontWeight = FontWeight.SemiBold)
                 Row {
                     listOf(
                         "system" to "System", "light" to "Light", "dark" to "Dark"
@@ -2283,9 +2317,9 @@ class MainActivity : FragmentActivity() {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Hidden files", fontWeight = FontWeight.SemiBold)
+                        Text(getString(R.string.hidden_files), fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Show dot-entries like .env or .gitignore.",
+                            getString(R.string.show_dot_entries_like_env_or_gitignore),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
@@ -2298,13 +2332,36 @@ class MainActivity : FragmentActivity() {
                     )
                 }
 
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    getString(R.string.settings_language),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row {
+                    // Endonyms, static like the web's switcher; an empty
+                    // code is the system default.
+                    listOf(
+                        "" to "System", "en" to "English", "de" to "Deutsch"
+                    ).forEach { (code, label) ->
+                        val active = langPref == code
+                        TextButton({ applyLangPref(code) }, enabled = !busy) {
+                            Text(
+                                label,
+                                color = if (active) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                fontWeight = if (active) FontWeight.SemiBold
+                                else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Unlock automatically", fontWeight = FontWeight.SemiBold)
+                        Text(getString(R.string.unlock_automatically), fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Opens this account with the device key on the next " +
-                                "launch - the web's switch, hardware-backed here.",
+                            getString(R.string.opens_this_account_with_the_device_key_on_the_next_launch_th),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
@@ -2320,10 +2377,9 @@ class MainActivity : FragmentActivity() {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Fingerprint unlock", fontWeight = FontWeight.SemiBold)
+                        Text(getString(R.string.fingerprint_unlock), fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Open this account with the sensor - the passphrase " +
-                                "pane stays the fallback.",
+                            getString(R.string.open_this_account_with_the_sensor_the_passphrase_pane_stays),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
@@ -2339,11 +2395,11 @@ class MainActivity : FragmentActivity() {
                 }
 
                 Spacer(Modifier.height(20.dp))
-                Text("Change password", fontWeight = FontWeight.SemiBold)
+                Text(getString(R.string.change_password_2), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 OutlinedTextField(
                     current, { current = it },
-                    label = { Text("Current password") },
+                    label = { Text(getString(R.string.current_password)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
@@ -2351,7 +2407,7 @@ class MainActivity : FragmentActivity() {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     fresh, { fresh = it },
-                    label = { Text("New password (at least8 characters)") },
+                    label = { Text(getString(R.string.new_password_at_least8_characters)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
@@ -2361,7 +2417,7 @@ class MainActivity : FragmentActivity() {
                     { changePassword(current, fresh) },
                     enabled = !busy && current.isNotBlank() && fresh.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Change password") }
+                ) { Text(getString(R.string.change_password)) }
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -2431,7 +2487,7 @@ class MainActivity : FragmentActivity() {
                     if (editorRow === row) {
                         editorRow = null
                         editorStatus = null
-                        notice = "Edit: ${e.message}"
+                        notice = getString(R.string.edit_1, e.message)
                     }
                 }
             }
@@ -2595,7 +2651,7 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ requestEditorClose() }) { Text("\u2190 Back") }
+                TextButton({ requestEditorClose() }) { Text(getString(R.string.u2190_back_7)) }
                 Text(
                     row.name,
                     modifier = Modifier.weight(1f),
@@ -2617,7 +2673,7 @@ class MainActivity : FragmentActivity() {
                 TextButton(
                     { saveEditor(closeAfter = false) },
                     enabled = !busy && dirty
-                ) { Text("Save") }
+                ) { Text(getString(R.string.save_2)) }
             }
             // Status (unsaved marker or the save error) and the web's
             // lines/chars meta, on one line to save vertical space.
@@ -2640,7 +2696,7 @@ class MainActivity : FragmentActivity() {
                 val body = editorText.text
                 val lines = if (body.isEmpty()) 1 else body.count { it == '\n' } + 1
                 Text(
-                    "$lines lines \u00b7 ${body.length} chars",
+                    getString(R.string.s_1_lines_u00b7_2_chars, lines, body.length),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                 )
@@ -2716,8 +2772,8 @@ class MainActivity : FragmentActivity() {
         val name = editorRow?.name ?: "this file"
         AlertDialog(
             onDismissRequest = { editorCloseConfirm = false },
-            title = { Text("Unsaved changes") },
-            text = { Text("Save the edits to $name before closing?") },
+            title = { Text(getString(R.string.unsaved_changes)) },
+            text = { Text(getString(R.string.save_the_edits_to_1_before_closing, name)) },
             confirmButton = {
                 TextButton(
                     {
@@ -2725,17 +2781,17 @@ class MainActivity : FragmentActivity() {
                         saveEditor(closeAfter = true)
                     },
                     enabled = !busy
-                ) { Text("Save") }
+                ) { Text(getString(R.string.save)) }
             },
             dismissButton = {
                 Row {
-                    TextButton({ editorCloseConfirm = false }) { Text("Cancel") }
+                    TextButton({ editorCloseConfirm = false }) { Text(getString(R.string.cancel_11)) }
                     TextButton(
                         {
                             editorCloseConfirm = false
                             closeEditorInternal()
                         }
-                    ) { Text("Discard", color = MaterialTheme.colorScheme.error) }
+                    ) { Text(getString(R.string.discard), color = MaterialTheme.colorScheme.error) }
                 }
             }
         )
@@ -2782,7 +2838,7 @@ class MainActivity : FragmentActivity() {
                     busy = false
                     // A failed reload after an action keeps the view.
                     if (versionItems.isEmpty()) versionsOpen = false
-                    notice = "Versions: ${e.message}"
+                    notice = getString(R.string.versions_1_2, e.message)
                 }
             }
         }.start()
@@ -2815,12 +2871,12 @@ class MainActivity : FragmentActivity() {
                     busy = false
                     loadVersions(c, row)
                     loadTree()
-                    notice = "Version restored"
+                    notice = getString(R.string.version_restored)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Restore failed: ${e.message}"
+                    notice = getString(R.string.restore_failed_1_2, e.message)
                 }
             }
         }.start()
@@ -2837,12 +2893,12 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     busy = false
                     loadVersions(c, row)
-                    notice = "Version deleted"
+                    notice = getString(R.string.version_deleted)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Delete version failed: ${e.message}"
+                    notice = getString(R.string.delete_version_failed_1, e.message)
                 }
             }
         }.start()
@@ -2855,9 +2911,9 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ closeVersions() }) { Text("\u2190 Back") }
+                TextButton({ closeVersions() }) { Text(getString(R.string.u2190_back_6)) }
                 Text(
-                    "Versions: ${row.name}",
+                    getString(R.string.versions_1, row.name),
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     fontSize = 15.sp,
@@ -2879,7 +2935,7 @@ class MainActivity : FragmentActivity() {
             }
             if (!busy && versionItems.isEmpty()) {
                 Text(
-                    "No versions yet - they appear with every save of this file.",
+                    getString(R.string.no_versions_yet_they_appear_with_every_save_of_this_file),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                 )
@@ -2892,12 +2948,12 @@ class MainActivity : FragmentActivity() {
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "${formatDate(v.createdAt)} \u00b7 ${formatSize(v.size)}",
+                                getString(R.string.s_1_u00b7_2, formatDate(v.createdAt), formatSize(v.size)),
                                 fontSize = 14.sp
                             )
                             if (v.encVersion > 0) {
                                 Text(
-                                    "encrypted",
+                                    getString(R.string.encrypted),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                                 )
@@ -2906,15 +2962,15 @@ class MainActivity : FragmentActivity() {
                         TextButton(
                             { previewVersion(row, v) },
                             enabled = !busy
-                        ) { Text("View") }
+                        ) { Text(getString(R.string.view)) }
                         TextButton(
                             { doRestoreVersion(row, v) },
                             enabled = !busy
-                        ) { Text("Restore") }
+                        ) { Text(getString(R.string.restore_2)) }
                         TextButton(
                             { deleteVersionConfirm = v },
                             enabled = !busy
-                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        ) { Text(getString(R.string.delete_3), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
@@ -2926,21 +2982,20 @@ class MainActivity : FragmentActivity() {
     private fun DeleteVersionUi(row: Row, v: ApiClient.Version) {
         AlertDialog(
             onDismissRequest = { deleteVersionConfirm = null },
-            title = { Text("Delete this version?") },
+            title = { Text(getString(R.string.delete_this_version)) },
             text = {
                 Text(
-                    "The version from ${formatDate(v.createdAt)} disappears for " +
-                        "good. The current file and its other versions stay."
+                    getString(R.string.the_version_from_1_disappears_for_good_the_current_file_and, formatDate(v.createdAt))
                 )
             },
             confirmButton = {
                 TextButton({
                     deleteVersionConfirm = null
                     doDeleteVersion(row, v)
-                }) { Text("Delete version", color = MaterialTheme.colorScheme.error) }
+                }) { Text(getString(R.string.delete_version), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton({ deleteVersionConfirm = null }) { Text("Cancel") }
+                TextButton({ deleteVersionConfirm = null }) { Text(getString(R.string.cancel_10)) }
             }
         )
     }
@@ -2993,7 +3048,7 @@ class MainActivity : FragmentActivity() {
                     // An initial load that fails leaves the view; a
                     // reload after an action keeps what is on screen.
                     if (trashItems.isEmpty()) trashOpen = false
-                    notice = "Trash: ${e.message}"
+                    notice = getString(R.string.trash_1, e.message)
                 }
             }
         }.start()
@@ -3216,9 +3271,9 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ leaveHelp() }) { Text("\u2190 Back") }
+                TextButton({ leaveHelp() }) { Text(getString(R.string.u2190_back_5)) }
                 Text(
-                    "Help",
+                    getString(R.string.help),
                     modifier = Modifier.weight(1f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
@@ -3257,13 +3312,13 @@ class MainActivity : FragmentActivity() {
                 c.restoreTrash(item.row.id)
                 runOnUiThread {
                     busy = false
-                    notice = "Restored ${item.row.name}"
+                    notice = getString(R.string.restored_1, item.row.name)
                     loadTrash(c)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Restore failed: ${e.message}"
+                    notice = getString(R.string.restore_failed_1, e.message)
                 }
             }
         }.start()
@@ -3279,13 +3334,13 @@ class MainActivity : FragmentActivity() {
                 c.purgeTrash(item.row.id)
                 runOnUiThread {
                     busy = false
-                    notice = "Deleted ${item.row.name} for good"
+                    notice = getString(R.string.deleted_1_for_good, item.row.name)
                     loadTrash(c)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Purge failed: ${e.message}"
+                    notice = getString(R.string.purge_failed_1, e.message)
                 }
             }
         }.start()
@@ -3301,13 +3356,13 @@ class MainActivity : FragmentActivity() {
                 c.emptyTrash()
                 runOnUiThread {
                     busy = false
-                    notice = "Trash emptied"
+                    notice = getString(R.string.trash_emptied)
                     loadTrash(c)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Empty failed: ${e.message}"
+                    notice = getString(R.string.empty_failed_1, e.message)
                 }
             }
         }.start()
@@ -3330,16 +3385,16 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ closeTrash() }) { Text("\u2190 Back") }
+                TextButton({ closeTrash() }) { Text(getString(R.string.u2190_back_4)) }
                 Text(
-                    "Trash",
+                    getString(R.string.trash),
                     modifier = Modifier.weight(1f),
                     fontWeight = FontWeight.Medium
                 )
                 TextButton(
                     { emptyConfirm = true },
                     enabled = !busy && trashItems.isNotEmpty()
-                ) { Text("Empty", color = MaterialTheme.colorScheme.error) }
+                ) { Text(getString(R.string.empty_2), color = MaterialTheme.colorScheme.error) }
                 if (busy) {
                     CircularProgressIndicator(
                         Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp
@@ -3397,11 +3452,11 @@ class MainActivity : FragmentActivity() {
                         TextButton(
                             { restoreTrashed(t) },
                             enabled = !busy
-                        ) { Text("Restore") }
+                        ) { Text(getString(R.string.restore)) }
                         TextButton(
                             { purgeConfirm = t },
                             enabled = !busy
-                        ) { Text("Purge", color = MaterialTheme.colorScheme.error) }
+                        ) { Text(getString(R.string.purge), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
@@ -3413,21 +3468,20 @@ class MainActivity : FragmentActivity() {
     private fun PurgeUi(item: ApiClient.Trashed) {
         AlertDialog(
             onDismissRequest = { purgeConfirm = null },
-            title = { Text("Delete for good?") },
+            title = { Text(getString(R.string.delete_for_good)) },
             text = {
                 Text(
-                    "${item.row.name} is gone permanently - the trash is " +
-                        "its last stop and a purge cannot be undone."
+                    getString(R.string.s_1_is_gone_permanently_the_trash_is_its_last_stop_and_a_pur, item.row.name)
                 )
             },
             confirmButton = {
                 TextButton({
                     purgeConfirm = null
                     purgeTrashed(item)
-                }) { Text("Delete forever", color = MaterialTheme.colorScheme.error) }
+                }) { Text(getString(R.string.delete_forever), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton({ purgeConfirm = null }) { Text("Cancel") }
+                TextButton({ purgeConfirm = null }) { Text(getString(R.string.cancel_9)) }
             }
         )
     }
@@ -3437,21 +3491,20 @@ class MainActivity : FragmentActivity() {
     private fun EmptyTrashUi() {
         AlertDialog(
             onDismissRequest = { emptyConfirm = false },
-            title = { Text("Empty the trash?") },
+            title = { Text(getString(R.string.empty_the_trash)) },
             text = {
                 Text(
-                    "All ${trashItems.size} entries are deleted for good - " +
-                        "this cannot be undone."
+                    getString(R.string.all_1_entries_are_deleted_for_good_this_cannot_be_undone, trashItems.size)
                 )
             },
             confirmButton = {
                 TextButton({
                     emptyConfirm = false
                     emptyTrashNow()
-                }) { Text("Empty", color = MaterialTheme.colorScheme.error) }
+                }) { Text(getString(R.string.empty), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton({ emptyConfirm = false }) { Text("Cancel") }
+                TextButton({ emptyConfirm = false }) { Text(getString(R.string.cancel_8)) }
             }
         )
     }
@@ -3511,7 +3564,7 @@ class MainActivity : FragmentActivity() {
         if (manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) !=
             BiometricManager.BIOMETRIC_SUCCESS
         ) {
-            notice = "No fingerprint enrolled on this device"
+            notice = getString(R.string.no_fingerprint_enrolled_on_this_device)
             return
         }
         val prompt = BiometricPrompt(
@@ -3604,8 +3657,7 @@ class MainActivity : FragmentActivity() {
                     prefs.edit().remove("biodevice.$myId").apply()
                     bioUnlock = false
                     busy = false
-                    notice = "Fingerprint unlock unavailable - unlock with your " +
-                        "passphrase once and set it up again"
+                    notice = getString(R.string.fingerprint_unlock_unavailable_unlock_with_your_passphrase_o)
                 } else {
                     packedSession = packed
                     rootKey = unpackSession(packed).root
@@ -3623,7 +3675,7 @@ class MainActivity : FragmentActivity() {
     private fun startBioEnroll() {
         val packed = packedSession
         if (packed == null || packed.size <= 40) {
-            notice = "Unlock once with your passphrase first"
+            notice = getString(R.string.unlock_once_with_your_passphrase_first)
             return
         }
         askBiometric("Enable fingerprint unlock") {
@@ -3633,9 +3685,9 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     if (ok) {
                         bioUnlock = true
-                        notice = "Fingerprint unlock on"
+                        notice = getString(R.string.fingerprint_unlock_on)
                     } else {
-                        notice = "Could not store the fingerprint secret"
+                        notice = getString(R.string.could_not_store_the_fingerprint_secret)
                     }
                 }
             }.start()
@@ -3645,7 +3697,7 @@ class MainActivity : FragmentActivity() {
     private fun disableBioUnlock() {
         prefs.edit().remove("biodevice.$myId").apply()
         bioUnlock = false
-        notice = "Fingerprint unlock off"
+        notice = getString(R.string.fingerprint_unlock_off)
     }
 
     /** The pane's gate: a stored blob and a sensor that
@@ -3712,7 +3764,7 @@ class MainActivity : FragmentActivity() {
                     // is a valid state - the admin came here to create
                     // the first group.
                     if (groupItems.isEmpty()) groupsOpen = false
-                    notice = "Groups: ${e.message}"
+                    notice = getString(R.string.groups_1, e.message)
                 }
             }
         }.start()
@@ -3768,9 +3820,9 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ closeGroups() }) { Text("\u2190 Back") }
+                TextButton({ closeGroups() }) { Text(getString(R.string.u2190_back_3)) }
                 Text(
-                    "Groups",
+                    getString(R.string.groups),
                     modifier = Modifier.weight(1f),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
@@ -3782,7 +3834,7 @@ class MainActivity : FragmentActivity() {
                         createDialog = CreateKind.GROUP
                     },
                     enabled = !busy
-                ) { Text("+ New") }
+                ) { Text(getString(R.string.new_k)) }
                 if (busy) {
                     CircularProgressIndicator(
                         Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp
@@ -3799,7 +3851,7 @@ class MainActivity : FragmentActivity() {
             }
             if (!busy && groupItems.isEmpty()) {
                 Text(
-                    "No groups yet - create one with + New.",
+                    getString(R.string.no_groups_yet_create_one_with_new),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
                 )
@@ -3834,14 +3886,14 @@ class MainActivity : FragmentActivity() {
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    "${formatSize(g.usedBytes)} / ${formatSize(g.quotaBytes)}",
+                    getString(R.string.s_1_2, formatSize(g.usedBytes), formatSize(g.quotaBytes)),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                 )
             }
             if (g.createdByName != null) {
                 Text(
-                    "by ${g.createdByName}",
+                    getString(R.string.by_1, g.createdByName),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                 )
@@ -3849,7 +3901,7 @@ class MainActivity : FragmentActivity() {
             Spacer(Modifier.height(6.dp))
             if (g.members.isEmpty()) {
                 Text(
-                    "No members yet.",
+                    getString(R.string.no_members_yet),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                 )
@@ -3902,7 +3954,7 @@ class MainActivity : FragmentActivity() {
                         enabled = !busy
                     ) {
                         Text(
-                            "\u2715",
+                            getString(R.string.u2715_2),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -3926,7 +3978,7 @@ class MainActivity : FragmentActivity() {
                     DropdownMenu(open, { open = false }) {
                         if (candidates.isEmpty()) {
                             DropdownMenuItem(
-                                { Text("No one left to add") },
+                                { Text(getString(R.string.no_one_left_to_add)) },
                                 onClick = { open = false }
                             )
                         }
@@ -3958,7 +4010,7 @@ class MainActivity : FragmentActivity() {
                         }
                     },
                     enabled = !busy && picked != null
-                ) { Text("Add") }
+                ) { Text(getString(R.string.add)) }
             }
             // The quota the web's way: MiB in, bytes out.
             var newQuota by remember(g.quotaBytes) {
@@ -3967,7 +4019,7 @@ class MainActivity : FragmentActivity() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     newQuota, { newQuota = it },
-                    label = { Text("Quota (MiB)") },
+                    label = { Text(getString(R.string.quota_mib)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -3979,11 +4031,11 @@ class MainActivity : FragmentActivity() {
                                 it.groupSetQuota(g.id, mib * 1_048_576L)
                             }
                         } else {
-                            notice = "Quota must be a non-negative number of MiB"
+                            notice = getString(R.string.quota_must_be_a_non_negative_number_of_mib)
                         }
                     },
                     enabled = !busy
-                ) { Text("Set") }
+                ) { Text(getString(R.string.set_k)) }
             }
             Spacer(Modifier.height(4.dp))
             Row {
@@ -3994,9 +4046,9 @@ class MainActivity : FragmentActivity() {
                         createDialog = CreateKind.GROUP_RENAME
                     },
                     enabled = !busy
-                ) { Text("Rename") }
+                ) { Text(getString(R.string.rename)) }
                 TextButton({ deleteGroupConfirm = g }, enabled = !busy) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(getString(R.string.delete_2), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -4008,22 +4060,20 @@ class MainActivity : FragmentActivity() {
     private fun DeleteGroupUi(g: ApiClient.GroupInfo) {
         AlertDialog(
             onDismissRequest = { deleteGroupConfirm = null },
-            title = { Text("Delete group?") },
+            title = { Text(getString(R.string.delete_group)) },
             text = {
                 Text(
-                    "\"${g.name}\" is deleted only when it is empty: " +
-                        "the server refuses while members or files still " +
-                        "point at it. Members lose access immediately."
+                    getString(R.string.s_1_is_deleted_only_when_it_is_empty_the_server_refuses_whil, g.name)
                 )
             },
             confirmButton = {
                 TextButton({
                     deleteGroupConfirm = null
                     runGroupAction("Group deleted") { it.groupDelete(g.id) }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(getString(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton({ deleteGroupConfirm = null }) { Text("Cancel") }
+                TextButton({ deleteGroupConfirm = null }) { Text(getString(R.string.cancel_7)) }
             }
         )
     }
@@ -4041,7 +4091,7 @@ class MainActivity : FragmentActivity() {
         val rk = rootKey ?: return
         if (busy) return
         if (row.encVersion <= 0 || row.isDir || row.encKey == null) {
-            notice = "Nothing to rotate here"
+            notice = getString(R.string.nothing_to_rotate_here)
             return
         }
         busy = true
@@ -4101,7 +4151,7 @@ class MainActivity : FragmentActivity() {
             } catch (e: Throwable) {
                 runOnUiThread {
                     busy = false
-                    notice = "Rotate failed: ${e.message}"
+                    notice = getString(R.string.rotate_failed_1, e.message)
                 }
             }
         }.start()
@@ -4259,14 +4309,14 @@ class MainActivity : FragmentActivity() {
             Spacer(Modifier.height(20.dp))
             OutlinedTextField(
                 server, { server = it },
-                label = { Text("Server (https://...)") },
+                label = { Text(getString(R.string.server_https)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 user, { user = it },
-                label = { Text("Username") },
+                label = { Text(getString(R.string.username)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -4284,13 +4334,13 @@ class MainActivity : FragmentActivity() {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     displayName, { displayName = it },
-                    label = { Text("Display name (optional)") },
+                    label = { Text(getString(R.string.display_name_optional)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "A username needs3+ characters, a password8+.",
+                    getString(R.string.a_username_needs3_characters_a_password8),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                 )
@@ -4390,7 +4440,7 @@ class MainActivity : FragmentActivity() {
                     { askBiometric("Unlock fxcloud") { bioUnlockSession() } },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Unlock with fingerprint") }
+                ) { Text(getString(R.string.unlock_with_fingerprint)) }
             }
             TextButton({
                 recovery = !recovery
@@ -4497,7 +4547,7 @@ class MainActivity : FragmentActivity() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (selection.isNotEmpty()) {
-                    TextButton({ selection = emptySet() }) { Text("\u2715") }
+                    TextButton({ selection = emptySet() }) { Text(getString(R.string.u2715)) }
                 }
                 // The path bar, the web's renderBreadcrumb in kind: earlier
                 // segments are links (underlined, accent-colored like the
@@ -4548,7 +4598,7 @@ class MainActivity : FragmentActivity() {
                 // (and the gallery swipe) without a refetch.
                 TextButton({ saveShowHidden(!showHidden) }, enabled = !busy) {
                     Text(
-                        "Hidden",
+                        getString(R.string.hidden),
                         fontSize = 13.sp,
                         color = if (showHidden) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
@@ -4558,7 +4608,7 @@ class MainActivity : FragmentActivity() {
                 }
                 var sortOpen by remember { mutableStateOf(false) }
                 Box {
-                    TextButton({ sortOpen = true }, enabled = !busy) { Text("Sort") }
+                    TextButton({ sortOpen = true }, enabled = !busy) { Text(getString(R.string.sort)) }
                     DropdownMenu(sortOpen, { sortOpen = false }) {
                         fun pick(k: SortKey, asc: Boolean) {
                             sortKey = k
@@ -4567,40 +4617,40 @@ class MainActivity : FragmentActivity() {
                             resort()
                         }
                         DropdownMenuItem(
-                            { Text("Name (A to Z)") },
+                            { Text(getString(R.string.name_a_to_z)) },
                             onClick = { pick(SortKey.NAME, true) }
                         )
                         DropdownMenuItem(
-                            { Text("Name (Z to A)") },
+                            { Text(getString(R.string.name_z_to_a)) },
                             onClick = { pick(SortKey.NAME, false) }
                         )
                         DropdownMenuItem(
-                            { Text("Size (largest first)") },
+                            { Text(getString(R.string.size_largest_first)) },
                             onClick = { pick(SortKey.SIZE, false) }
                         )
                         DropdownMenuItem(
-                            { Text("Size (smallest first)") },
+                            { Text(getString(R.string.size_smallest_first)) },
                             onClick = { pick(SortKey.SIZE, true) }
                         )
                         DropdownMenuItem(
-                            { Text("Date (newest first)") },
+                            { Text(getString(R.string.date_newest_first)) },
                             onClick = { pick(SortKey.MODIFIED, false) }
                         )
                         DropdownMenuItem(
-                            { Text("Date (oldest first)") },
+                            { Text(getString(R.string.date_oldest_first)) },
                             onClick = { pick(SortKey.MODIFIED, true) }
                         )
                     }
                 }
                 when {
                     syncPickingTarget -> {
-                        TextButton({ cancelSyncTargetPick() }) { Text("Cancel") }
+                        TextButton({ cancelSyncTargetPick() }) { Text(getString(R.string.cancel_6)) }
                         TextButton({ confirmSyncTargetPick() }, enabled = !busy) {
-                            Text("Use this folder")
+                            Text(getString(R.string.use_this_folder))
                         }
                     }
                     transfer != null -> {
-                        TextButton({ cancelTransfer() }) { Text("Cancel") }
+                        TextButton({ cancelTransfer() }) { Text(getString(R.string.cancel_5)) }
                         TextButton({ executeTransfer() }, enabled = !busy) {
                             Text(if (transfer!!.copy) "Copy here" else "Move here")
                         }
@@ -4718,7 +4768,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                         if (selection.isEmpty() && transfer == null) {
-                            TextButton({ rowMenu = row }) { Text("\u22EE", fontSize = 18.sp) }
+                            TextButton({ rowMenu = row }) { Text(getString(R.string.u22ee), fontSize = 18.sp) }
                         }
                     }
                 }
@@ -4787,7 +4837,7 @@ class MainActivity : FragmentActivity() {
                 runOnUiThread {
                     publicLinks = links
                     busy = false
-                    notice = "Link revoked"
+                    notice = getString(R.string.link_revoked)
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -4831,9 +4881,9 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ closeSync() }) { Text("← Back") }
+                TextButton({ closeSync() }) { Text(getString(R.string.back)) }
                 Text(
-                    "Folder sync",
+                    getString(R.string.folder_sync),
                     modifier = Modifier.weight(1f),
                     fontWeight = FontWeight.Medium
                 )
@@ -4849,16 +4899,14 @@ class MainActivity : FragmentActivity() {
                     .padding(horizontal = 16.dp)
             ) {
                 Text(
-                    "New and changed files in a phone folder upload to a " +
-                        "server folder automatically. Nothing downloads and " +
-                        "nothing is deleted - one way, by design.",
+                    getString(R.string.new_and_changed_files_in_a_phone_folder_upload_to_a_server_f),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                 )
                 Spacer(Modifier.height(12.dp))
                 if (syncRules.isEmpty() && syncRunningId == null) {
                     Text(
-                        "No rules yet - add a folder pair.",
+                        getString(R.string.no_rules_yet_add_a_folder_pair),
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                     Spacer(Modifier.height(8.dp))
@@ -4879,7 +4927,7 @@ class MainActivity : FragmentActivity() {
                             Column(Modifier.weight(1f)) {
                                 Text(rule.sourceLabel, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "→ ${rule.targetLabel}",
+                                    getString(R.string.s_1, rule.targetLabel),
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                                 )
@@ -4910,7 +4958,7 @@ class MainActivity : FragmentActivity() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Upload existing files",
+                                getString(R.string.upload_existing_files),
                                 fontSize = 13.sp,
                                 modifier = Modifier.weight(1f),
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
@@ -4940,7 +4988,7 @@ class MainActivity : FragmentActivity() {
                         }
                         rule.lastRunAt?.let { at ->
                             Text(
-                                "Last run: ${formatMillis(at)}",
+                                getString(R.string.last_run_1, formatMillis(at)),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                             )
@@ -4963,12 +5011,12 @@ class MainActivity : FragmentActivity() {
                             TextButton(
                                 { runSyncRules(listOf(rule)) },
                                 enabled = !running && syncRunningId == null
-                            ) { Text("Sync now") }
+                            ) { Text(getString(R.string.sync_now)) }
                             if (rule.lastDetails != null) {
                                 TextButton(
                                     { syncDetails = rule.lastDetails },
                                     enabled = syncRunningId == null
-                                ) { Text("Details") }
+                                ) { Text(getString(R.string.details)) }
                             }
                             Spacer(Modifier.weight(1f))
                             TextButton(
@@ -4981,7 +5029,7 @@ class MainActivity : FragmentActivity() {
                                 },
                                 enabled = syncRunningId == null
                             ) {
-                                Text("Remove", color = MaterialTheme.colorScheme.error)
+                                Text(getString(R.string.remove), color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -4989,11 +5037,10 @@ class MainActivity : FragmentActivity() {
                 Button(
                     { pickSyncSource.launch(null) },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Add folder pair") }
+                ) { Text(getString(R.string.add_folder_pair)) }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Runs when the app opens and every 15 minutes in the " +
-                        "background while the app is running.",
+                    getString(R.string.runs_when_the_app_opens_and_every_15_minutes_in_the_backgrou),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                 )
@@ -5003,7 +5050,7 @@ class MainActivity : FragmentActivity() {
             syncDetails?.let { d ->
                 AlertDialog(
                     onDismissRequest = { syncDetails = null },
-                    title = { Text("Last run - details") },
+                    title = { Text(getString(R.string.last_run_details)) },
                     text = {
                         Text(
                             d,
@@ -5013,7 +5060,7 @@ class MainActivity : FragmentActivity() {
                         )
                     },
                     confirmButton = {
-                        TextButton({ syncDetails = null }) { Text("Close") }
+                        TextButton({ syncDetails = null }) { Text(getString(R.string.close_2)) }
                     }
                 )
             }
@@ -5028,10 +5075,10 @@ class MainActivity : FragmentActivity() {
         val ctx = LocalContext.current
         AlertDialog(
             onDismissRequest = { aboutOpen = false },
-            title = { Text("About fxcloud") },
+            title = { Text(getString(R.string.about_fxcloud)) },
             text = {
                 Column {
-                    Text("A personal cloud in one binary.", fontSize = 14.sp)
+                    Text(getString(R.string.a_personal_cloud_in_one_binary), fontSize = 14.sp)
                     Spacer(Modifier.height(12.dp))
                     val appVer = remember {
                         try {
@@ -5042,7 +5089,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                     Text(
-                        "App $appVer",
+                        getString(R.string.app_1, appVer),
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                     )
@@ -5053,7 +5100,7 @@ class MainActivity : FragmentActivity() {
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "©2026 Patrick Frisch",
+                        getString(R.string.s_2026_patrick_frisch),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                     )
@@ -5072,12 +5119,12 @@ class MainActivity : FragmentActivity() {
                         } catch (e: Throwable) {
                             // no browser to hand it to
                         }
-                    }) { Text("GitHub") }
+                    }) { Text(getString(R.string.github)) }
                     TextButton({
                         aboutOpen = false
                         openHelp()
-                    }) { Text("User guide") }
-                    TextButton({ aboutOpen = false }) { Text("Close") }
+                    }) { Text(getString(R.string.user_guide)) }
+                    TextButton({ aboutOpen = false }) { Text(getString(R.string.close)) }
                 }
             }
         )
@@ -5111,7 +5158,7 @@ class MainActivity : FragmentActivity() {
                     shareFor = null
                     shareDialog = null
                     notice = null
-                }) { Text("\u2190 Back") }
+                }) { Text(getString(R.string.u2190_back_2)) }
                 Text(
                     if (single != null) "Share: ${single.name}"
                     else "Share ${rows.size} items",
@@ -5130,7 +5177,7 @@ class MainActivity : FragmentActivity() {
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
-                Text("Grantee", fontWeight = FontWeight.SemiBold)
+                Text(getString(R.string.grantee), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Box {
                     TextButton({ menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
@@ -5139,7 +5186,7 @@ class MainActivity : FragmentActivity() {
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (shareTargets.isEmpty()) {
                             DropdownMenuItem(
-                                text = { Text("No accounts yet") },
+                                text = { Text(getString(R.string.no_accounts_yet)) },
                                 onClick = { menuOpen = false }
                             )
                         }
@@ -5167,7 +5214,7 @@ class MainActivity : FragmentActivity() {
                 when {
                     target == null -> {}
                     busy && key == null -> Text(
-                        "Looking up keys...",
+                        getString(R.string.looking_up_keys),
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                     key == null -> Text(
@@ -5177,13 +5224,13 @@ class MainActivity : FragmentActivity() {
                         color = MaterialTheme.colorScheme.error
                     )
                     else -> Text(
-                        "Fingerprint for $target:\n${formatFingerprint(key.fingerprint)}",
+                        getString(R.string.fingerprint_for_1_n_2, target, formatFingerprint(key.fingerprint)),
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("Permissions", fontWeight = FontWeight.SemiBold)
+                Text(getString(R.string.permissions), fontWeight = FontWeight.SemiBold)
                 permOptions.forEach { (bit, label) ->
                     Row(
                         Modifier.fillMaxWidth().clickable { togglePerm(bit) },
@@ -5202,14 +5249,14 @@ class MainActivity : FragmentActivity() {
                     enabled = !busy && target != null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Share")
+                    Text(getString(R.string.share))
                 }
                 Spacer(Modifier.height(16.dp))
                 if (single != null) {
-                    Text("Existing shares", fontWeight = FontWeight.SemiBold)
+                    Text(getString(R.string.existing_shares), fontWeight = FontWeight.SemiBold)
                     if (shareOutgoing.isEmpty()) {
                         Text(
-                            "None yet",
+                            getString(R.string.none_yet),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -5228,16 +5275,16 @@ class MainActivity : FragmentActivity() {
                                 )
                             }
                             TextButton({ revokeShare(s.id) }, enabled = !busy) {
-                                Text("Revoke", color = MaterialTheme.colorScheme.error)
+                                Text(getString(R.string.revoke_2), color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
                 }
                 if (single != null) {
                     Spacer(Modifier.height(16.dp))
-                    Text("Public link", fontWeight = FontWeight.SemiBold)
+                    Text(getString(R.string.public_link), fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Anyone with the link can open it - no account needed.",
+                        getString(R.string.anyone_with_the_link_can_open_it_no_account_needed),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
@@ -5246,7 +5293,7 @@ class MainActivity : FragmentActivity() {
                         // The web hides its form the same way; the server
                         // refuses name-encrypted rows with its own reason.
                         Text(
-                            "Encrypted entries cannot back a public link yet.",
+                            getString(R.string.encrypted_entries_cannot_back_a_public_link_yet),
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
@@ -5293,7 +5340,7 @@ class MainActivity : FragmentActivity() {
                         }
                         OutlinedTextField(
                             publicLabel, { publicLabel = it },
-                            label = { Text("Label (optional)") },
+                            label = { Text(getString(R.string.label_optional)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -5302,25 +5349,25 @@ class MainActivity : FragmentActivity() {
                             { mintPublicLink(single) },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Create link") }
+                        ) { Text(getString(R.string.create_link)) }
                         publicUrl?.let { url ->
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Copy it now - this link is shown only once.",
+                                getString(R.string.copy_it_now_this_link_is_shown_only_once),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.error
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(url, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                 TextButton({ copyText(ctx, url) }, enabled = !busy) {
-                                    Text("Copy")
+                                    Text(getString(R.string.copy))
                                 }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         if (publicLinks.isEmpty()) {
                             Text(
-                                "No public links for this item yet.",
+                                getString(R.string.no_public_links_for_this_item_yet),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                             )
@@ -5356,7 +5403,7 @@ class MainActivity : FragmentActivity() {
                                     { revokePublic(single.id, l.id) },
                                     enabled = !busy
                                 ) {
-                                    Text("Revoke", color = MaterialTheme.colorScheme.error)
+                                    Text(getString(R.string.revoke), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -5378,12 +5425,10 @@ class MainActivity : FragmentActivity() {
         when (d) {
             is ShareDialog.FirstUse -> AlertDialog(
                 onDismissRequest = { shareDialog = null },
-                title = { Text("First time with ${d.user}") },
+                title = { Text(getString(R.string.first_time_with_1, d.user)) },
                 text = {
                     Text(
-                        "Compare this fingerprint with ${d.user} out of band " +
-                            "before you trust it - a stranger's key looks exactly " +
-                            "like a friend's.\n\n${formatFingerprint(d.fp)}"
+                        getString(R.string.compare_this_fingerprint_with_1_out_of_band_before_you_trust, d.user, formatFingerprint(d.fp))
                     )
                 },
                 confirmButton = {
@@ -5391,22 +5436,18 @@ class MainActivity : FragmentActivity() {
                         rememberPeer(d.user, d.fp)
                         shareDialog = null
                         doSealShare(rows, d.user, d.pub, d.mask)
-                    }) { Text("Matches - share") }
+                    }) { Text(getString(R.string.matches_share)) }
                 },
                 dismissButton = {
-                    TextButton({ shareDialog = null }) { Text("Cancel") }
+                    TextButton({ shareDialog = null }) { Text(getString(R.string.cancel_4)) }
                 }
             )
             is ShareDialog.Changed -> AlertDialog(
                 onDismissRequest = { shareDialog = null },
-                title = { Text("Fingerprint changed") },
+                title = { Text(getString(R.string.fingerprint_changed)) },
                 text = {
                     Text(
-                        "The key for ${d.user} is DIFFERENT from the one you " +
-                            "trusted before:\n\nwas: ${formatFingerprint(d.old)}\n" +
-                            "is:  ${formatFingerprint(d.fp)}\n\nA change can mean a " +
-                            "new device - or someone in between. Do not continue " +
-                            "unless you can verify it out of band."
+                        getString(R.string.the_key_for_1_is_different_from_the_one_you_trusted_before_n, d.user, formatFingerprint(d.old), formatFingerprint(d.fp))
                     )
                 },
                 confirmButton = {
@@ -5414,31 +5455,28 @@ class MainActivity : FragmentActivity() {
                         rememberPeer(d.user, d.fp)
                         shareDialog = null
                         doSealShare(rows, d.user, d.pub, d.mask)
-                    }) { Text("Verified - share anyway") }
+                    }) { Text(getString(R.string.verified_share_anyway)) }
                 },
                 dismissButton = {
-                    TextButton({ shareDialog = null }) { Text("Cancel") }
+                    TextButton({ shareDialog = null }) { Text(getString(R.string.cancel_3)) }
                 }
             )
             is ShareDialog.NoKey -> AlertDialog(
                 onDismissRequest = { shareDialog = null },
-                title = { Text("${d.user} has no keys") },
+                title = { Text(getString(R.string.s_1_has_no_keys, d.user)) },
                 text = {
                     Text(
-                        "This account cannot read anything encrypted - a " +
-                            "plaintext file or folder still shares fine, but " +
-                            "encrypted content and folders would stay " +
-                            "unreadable for them."
+                        getString(R.string.this_account_cannot_read_anything_encrypted_a_plaintext_file)
                     )
                 },
                 confirmButton = {
                     TextButton({
                         shareDialog = null
                         doSealShare(rows, d.user, null, d.mask)
-                    }) { Text("Share plaintext anyway") }
+                    }) { Text(getString(R.string.share_plaintext_anyway)) }
                 },
                 dismissButton = {
-                    TextButton({ shareDialog = null }) { Text("Cancel") }
+                    TextButton({ shareDialog = null }) { Text(getString(R.string.cancel_2)) }
                 }
             )
         }
@@ -5457,7 +5495,7 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ preview = null }) { Text("\u2190 Back") }
+                TextButton({ preview = null }) { Text(getString(R.string.u2190_back)) }
                 Text(
                     p.row.name,
                     modifier = Modifier.weight(1f),
@@ -5466,12 +5504,12 @@ class MainActivity : FragmentActivity() {
                 )
                 if (p.kind == Kind.TEXT && p.allowRotate) {
                     TextButton({ openEditor(p.row) }, enabled = !busy) {
-                        Text("Edit")
+                        Text(getString(R.string.edit))
                     }
                 }
                 if (p.allowRotate && p.row.encVersion > 0 && !p.row.isDir && p.row.ownerId == myId) {
                     TextButton({ rotateConfirm = true }, enabled = !busy) {
-                        Text("Rotate")
+                        Text(getString(R.string.rotate_2))
                     }
                 }
                 if (busy) {
@@ -5560,7 +5598,7 @@ class MainActivity : FragmentActivity() {
                             TextButton(
                                 { page = (page - 1).coerceAtLeast(0) },
                                 enabled = page > 0
-                            ) { Text("\u2190") }
+                            ) { Text(getString(R.string.u2190)) }
                             val label =
                                 if (p.pdfTotal > pages.size) "${page + 1} / ${p.pdfTotal}+ (first ${pages.size})"
                                 else "${page + 1} / ${pages.size}"
@@ -5572,7 +5610,7 @@ class MainActivity : FragmentActivity() {
                             TextButton(
                                 { page = (page + 1).coerceAtMost(pages.lastIndex) },
                                 enabled = page < pages.lastIndex
-                            ) { Text("\u2192") }
+                            ) { Text(getString(R.string.u2192)) }
                         }
                     }
                 }
@@ -5629,24 +5667,20 @@ class MainActivity : FragmentActivity() {
         if (rotateConfirm) {
             AlertDialog(
                 onDismissRequest = { rotateConfirm = false },
-                title = { Text("Rotate the key?") },
+                title = { Text(getString(R.string.rotate_the_key)) },
                 text = {
                     Text(
-                        "${p.row.name} gets a fresh content key and the " +
-                            "old versions drop with the old one - that " +
-                            "history cannot come back. Outgoing shares " +
-                            "are re-sealed to the new key so nobody's " +
-                            "grant goes stale."
+                        getString(R.string.s_1_gets_a_fresh_content_key_and_the_old_versions_drop_with, p.row.name)
                     )
                 },
                 confirmButton = {
                     TextButton({
                         rotateConfirm = false
                         rotateFile(p.row)
-                    }) { Text("Rotate") }
+                    }) { Text(getString(R.string.rotate)) }
                 },
                 dismissButton = {
-                    TextButton({ rotateConfirm = false }) { Text("Cancel") }
+                    TextButton({ rotateConfirm = false }) { Text(getString(R.string.cancel)) }
                 }
             )
         }
