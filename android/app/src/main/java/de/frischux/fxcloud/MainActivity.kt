@@ -2342,7 +2342,8 @@ class MainActivity : FragmentActivity() {
                     // code is the system default.
                     listOf(
                         "" to "System", "en" to "English",
-                        "de" to "Deutsch", "fr" to "Français"
+                        "de" to "Deutsch", "fr" to "Français",
+                        "es" to "Español"
                     ).forEach { (code, label) ->
                         val active = langPref == code
                         TextButton({ applyLangPref(code) }, enabled = !busy) {
