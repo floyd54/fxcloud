@@ -12,8 +12,15 @@ Current languages, in switcher order:
 |------|------------------|----------------------------------------|
 | de   | German           | first flag in the switcher             |
 | en   | English          | default, source text, fallback          |
-| fr   | French           | after English; banner per language     |
+| es   | Spanish          | after English                          |
+| fr   | French           | after Spanish; banner per language     |
+| it   | Italian          | after French                           |
 | tlh  | Klingon          | last flag; proof the engine is N-ready |
+
+Spanish and Italian ship their UI dictionaries first: their
+`USERGUIDE.es.md` / `USERGUIDE.it.md` follow later, and until then
+`/help?lang=es|it` serves the English guide through the fallback
+below.
 
 English is the default on purpose: without a stored choice the UI starts on
 English and never sniffs the browser language. Whoever wants another
@@ -40,8 +47,8 @@ Five pieces, all in `frontend/assets/i18n.js`:
    order (flag order is `CODES` order, English stays the default):
 
    ```js
-   var LANGS = { de: DE, en: EN, fr: FR, tlh: TLH, xx: XX };
-   var CODES = ["de", "en", "fr", "tlh", "xx"];
+   var LANGS = { de: DE, en: EN, es: ES, fr: FR, it: IT, tlh: TLH, xx: XX };
+   var CODES = ["de", "en", "es", "fr", "it", "tlh", "xx"];
    ```
 
 3. **A flag** in `flag(code)`: a tiny inline SVG, deliberately not an emoji

@@ -96,7 +96,7 @@ pub struct LangQuery {
 /// The languages the server knows for a reader: exactly the list the
 /// dictionaries register in i18n.js (TRANSLATING.md) - a new language
 /// joins both or its cookie is silently ignored here.
-pub const UI_LANGS: &[&str] = &["en", "de", "tlh", "fr"];
+pub const UI_LANGS: &[&str] = &["en", "de", "tlh", "fr", "it", "es"];
 
 /// The language cookie the UI writes on every apply (`i18n.js`), so the
 /// server can serve the guide in the language the reader is already
