@@ -1892,6 +1892,22 @@ fn thumb_put(key: String, bytes: Vec<u8>) {
     }
 }
 
+/// The EXIF orientation of a JPEG (1..=8; 1 - upright - when the file
+/// says nothing or says something unparseable). The thumbnails are
+/// re-encoded without metadata, so this is what keeps a camera's
+/// sideways pixels from arriving sideways as a tile.
+fn jpeg_orientation(bytes: &[u8]) -> u16 {
+    let mut cursor = std::io::Cursor::new(bytes);
+    if let Ok(exif) = exif::Reader::new().read_from_container(&mut cursor) {
+        if let Some(field) = exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY) {
+            if let exif::Value::Short(ref v) = field.value {
+                return v.first().copied().unwrap_or(1);
+            }
+        }
+    }
+    1
+}
+
 pub async fn thumb(
     State(state): State<SharedState>,
     user: AuthUser,
@@ -1935,7 +1951,24 @@ pub async fn thumb(
             let img = reader
                 .decode()
                 .map_err(|_| AppError::BadRequest("this image cannot be decoded".into()))?;
-            let thumb = img.thumbnail(max, max);
+            // The camera stores pixels sideways and says so in EXIF -
+            // the full-size previews look right only because browsers
+            // and ExifInterface rotate for themselves. A thumbnail is
+            // re-encoded without its EXIF, so the pixels themselves
+            // must be turned before the resize (the app's decodeImage
+            // does the same for 3/6/8; the mirrors join it for parity
+            // with the browser's from-image).
+            let oriented = match jpeg_orientation(&buf) {
+                2 => img.fliph(),
+                3 => img.rotate180(),
+                4 => img.flipv(),
+                5 => img.fliph().rotate270(),
+                6 => img.rotate90(),
+                7 => img.fliph().rotate90(),
+                8 => img.rotate270(),
+                _ => img,
+            };
+            let thumb = oriented.thumbnail(max, max);
             let mut out = Vec::new();
             let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80);
             enc.encode_image(&thumb)
@@ -1954,4 +1987,44 @@ pub async fn thumb(
         "private, max-age=31536000, immutable".parse().unwrap(),
     );
     Ok(resp)
+}
+
+#[cfg(test)]
+mod thumb_tests {
+    use super::jpeg_orientation;
+
+    /// The smallest JPEG-shaped container that carries one EXIF
+    /// orientation: SOI, APP1 (Exif + a little-endian TIFF with a
+    /// single SHORT entry), EOI.
+    fn jpeg_with_orientation(orientation: u16) -> Vec<u8> {
+        let mut app = Vec::new();
+        app.extend_from_slice(b"Exif\0\0");
+        // TIFF header: little-endian, magic 42, IFD at offset 8.
+        app.extend_from_slice(&[0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]);
+        // IFD0: one entry - tag 0x0112 (Orientation), SHORT, count 1.
+        app.extend_from_slice(&[0x01, 0x00]);
+        app.extend_from_slice(&[0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00]);
+        app.extend_from_slice(&orientation.to_le_bytes());
+        app.extend_from_slice(&[0x00, 0x00]); // the SHORT value's padding
+        app.extend_from_slice(&[0x00, 0x00, 0x00, 0x00]); // no next IFD
+        let mut jpeg = vec![0xff, 0xd8]; // SOI
+        let len = app.len() as u16 + 2;
+        jpeg.extend_from_slice(&[0xff, 0xe1]);
+        jpeg.extend_from_slice(&len.to_be_bytes());
+        jpeg.extend_from_slice(&app);
+        jpeg.extend_from_slice(&[0xff, 0xd9]); // EOI
+        jpeg
+    }
+
+    #[test]
+    fn orientation_comes_from_exif() {
+        assert_eq!(jpeg_orientation(&jpeg_with_orientation(6)), 6);
+        assert_eq!(jpeg_orientation(&jpeg_with_orientation(3)), 3);
+        assert_eq!(jpeg_orientation(&jpeg_with_orientation(8)), 8);
+    }
+
+    #[test]
+    fn missing_exif_means_upright() {
+        assert_eq!(jpeg_orientation(&[0xff, 0xd8, 0xff, 0xd9]), 1);
+    }
 }

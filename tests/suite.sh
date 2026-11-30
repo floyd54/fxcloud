@@ -3736,6 +3736,13 @@ curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: text/plain' \
 RC=$(curl -s -o /dev/null -w '%{http_code}' -b "$JA" "$BASE/api/files/thumb?id=$NID")
 [ "$RC" = "404" ] && ok "a non-image has no thumbnail (the tile keeps its icon)" \
   || bad "thumb of text: $RC"
+# The thumbnailer honors EXIF orientation (field report: sideways and
+# upside-down tiles - full previews look right only because browsers
+# rotate for themselves).
+grep -q 'Tag::Orientation' "$REPO/src/web/routes/files.rs" \
+  && grep -q 'rotate180' "$REPO/src/web/routes/files.rs" \
+  && ok "thumbnails carry the camera's orientation (EXIF)" \
+  || bad "the thumbnailer ignores EXIF orientation"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot

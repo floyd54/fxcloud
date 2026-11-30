@@ -32,6 +32,7 @@ serde = { version = "1", features = ["derive"] }
 # Thumbnails for the grid view (decode -> resize -> JPEG); pure Rust,
 # so the musl static build keeps working unchanged.
 image = "0.25"
+exif = { package = "kamadak-exif", version = "0.6" }
 serde_json = "1"
 
 # Frontend embedding
