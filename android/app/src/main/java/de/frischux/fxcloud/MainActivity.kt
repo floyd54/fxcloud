@@ -2343,7 +2343,7 @@ class MainActivity : FragmentActivity() {
                     listOf(
                         "" to "System", "en" to "English",
                         "de" to "Deutsch", "fr" to "Français",
-                        "es" to "Español"
+                        "es" to "Español", "it" to "Italiano"
                     ).forEach { (code, label) ->
                         val active = langPref == code
                         TextButton({ applyLangPref(code) }, enabled = !busy) {
