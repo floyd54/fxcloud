@@ -4119,9 +4119,18 @@
   // from via data-attributes, reloaded after every round trip. The status
   // line is the shared one - one dialog, one voice for errors.
 
+  // The member picker's accounts: the admin list (self included - a
+  // manager may add themselves as a member too), loaded with the
+  // groups so a card never asks for a typed username.
+  let groupUsers = [];
   async function loadAdminGroups() {
     try {
-      renderGroupRows(await api("/api/admin/groups").then((r) => r.json()));
+      const [groups, users] = await Promise.all([
+        api("/api/admin/groups").then((r) => r.json()),
+        api("/api/admin/users").then((r) => r.json()),
+      ]);
+      groupUsers = users;
+      renderGroupRows(groups);
     } catch (e) {
       setAdminStatus(e.message, true);
     }
@@ -4230,10 +4239,25 @@
 
       const add = document.createElement("div");
       add.className = "group-add";
-      const uname = document.createElement("input");
-      uname.type = "text";
-      uname.placeholder = t("group.addUsername");
+      const uname = document.createElement("select");
       uname.dataset.action = "member-username";
+      const pick = document.createElement("option");
+      pick.value = "";
+      pick.textContent = t("group.pickUser");
+      pick.disabled = true;
+      pick.selected = true;
+      uname.appendChild(pick);
+      const taken = new Set((g.members || []).map((m) => m.username));
+      for (const u of groupUsers) {
+        if (!u.is_active || taken.has(u.username)) continue;
+        const opt = document.createElement("option");
+        opt.value = u.username;
+        opt.textContent =
+          u.display_name && u.display_name !== u.username
+            ? u.username + " (" + u.display_name + ")"
+            : u.username;
+        uname.appendChild(opt);
+      }
       add.appendChild(uname);
       const addBtn = document.createElement("button");
       addBtn.type = "button";
@@ -4283,7 +4307,7 @@
         if (!confirm(t("group.deleteConfirm", { name }))) return;
         await api(`/api/admin/groups/${gid}`, { method: "DELETE" });
       } else if (action === "member-add") {
-        const uname = card.querySelector('input[data-action="member-username"]');
+        const uname = card.querySelector('[data-action="member-username"]');
         const username = uname.value.trim();
         if (!username) return;
         await api(`/api/admin/groups/${gid}/members`, {

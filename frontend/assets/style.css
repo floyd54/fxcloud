@@ -1444,7 +1444,8 @@ textarea#enc-rcv-key:focus {
 .group-member .gwho { flex: 1; }
 .group-member .btn { padding: 3px 8px; font-size: 12px; }
 .group-add { display: flex; gap: 6px; margin-top: 8px; }
-.group-add input {
+.group-add input,
+.group-add select {
   flex: 1;
   padding: 5px 8px;
   border: 1px solid var(--border);
@@ -1453,7 +1454,8 @@ textarea#enc-rcv-key:focus {
   background: var(--bg);
   color: var(--text);
 }
-.group-add input:focus { outline: none; border-color: var(--accent); }
+.group-add input:focus,
+.group-add select:focus { outline: none; border-color: var(--accent); }
 .group-new { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
 .group-new input[type="text"] {
   flex: 1;

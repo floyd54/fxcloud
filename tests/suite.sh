@@ -1169,8 +1169,8 @@ grep -q 'return Promise\.resolve(false);' "$UI2" \
   || bad "saveEditor does not report success/failure"
 for DKEY in act.discard editor.unsaved.title editor.unsaved.body; do
   ND=$(grep -c "\"$DKEY\":" "$REPO/frontend/assets/i18n.js")
-  [ "$ND" = "4" ] && ok "$DKEY ships in all four dictionaries" \
-    || bad "$DKEY appears $ND times in i18n.js, expected 4"
+  [ "$ND" = "6" ] && ok "$DKEY ships in all six dictionaries" \
+    || bad "$DKEY appears $ND times in i18n.js, expected 6"
 done
 
 # ---- create new text files ----
@@ -1583,11 +1583,11 @@ for k in $VKEYS; do
 done
 [ "$LEFT" = "0" ] && ok "the purge removes the version blobs" || bad "$LEFT version blobs survived the purge"
 
-note "version history: the i18n keys ship in all four dictionaries"
+note "version history: the i18n keys ship in all six dictionaries"
 NVH=$(grep -c '"versions.history":' "$REPO/frontend/assets/i18n.js")
-[ "$NVH" = "4" ] && ok "versions.history translated en/de/fr/tlh" || bad "versions.history appears $NVH times, expected 4"
+[ "$NVH" = "6" ] && ok "versions.history translated en/de/es/fr/it/tlh" || bad "versions.history appears $NVH times, expected 6"
 NSET=$(grep -c '"settings.versioning":' "$REPO/frontend/assets/i18n.js")
-[ "$NSET" = "4" ] && ok "settings.versioning translated en/de/fr/tlh" || bad "settings.versioning appears $NSET times, expected 4"
+[ "$NSET" = "6" ] && ok "settings.versioning translated en/de/es/fr/it/tlh" || bad "settings.versioning appears $NSET times, expected 6"
 
 # ---- group folders (concepts/groups.md) ------------------------------------
 # A group is a storage principal of its own (section 3): the creator staffs
@@ -1752,11 +1752,19 @@ note "group folders: a group is deleted only once it is empty"
   && [ "$(reqcode DELETE "/api/admin/groups/$GID" "$JA")" = "200" ] \
   && ok "emptied and unmembered, the group deletes cleanly" || bad "empty-group delete failed"
 
-note "group folders: the i18n keys ship in all four dictionaries"
-for GKEY in admin.groups group.newFolder group.distribute; do
+note "group folders: the i18n keys ship in all six dictionaries"
+for GKEY in admin.groups group.newFolder group.distribute group.pickUser; do
   NGK=$(grep -c "\"$GKEY\":" "$REPO/frontend/assets/i18n.js")
-  [ "$NGK" = "4" ] && ok "$GKEY translated en/de/fr/tlh" || bad "$GKEY appears $NGK times, expected 4"
+  [ "$NGK" = "6" ] && ok "$GKEY translated en/de/es/fr/it/tlh" || bad "$GKEY appears $NGK times, expected 6"
 done
+# The member add is a picker now (field report: typing usernames by
+# hand), fed from the admin list in the same load as the cards.
+grep -q 'const uname = document.createElement("select")' "$REPO/frontend/assets/app.js" \
+  && ok "the group member add is a picker, not a text field" \
+  || bad "the group card still asks for a typed username"
+grep -q 'groupUsers = users' "$REPO/frontend/assets/app.js" \
+  && ok "the picker is fed from the admin user list" \
+  || bad "loadAdminGroups does not load the picker's users"
 
 # ---- public links (concepts/public_links.md) ------------------------------
 # A bearer-token share outside every session: mint, visit, download, drop a
@@ -2909,9 +2917,9 @@ grep -q 'class="lang-switch auth-lang" id="lang-switch"' "$LOGIN_HTML" \
 grep -q 'var currentCode = "en"' "$I18N_JS" \
   && ok "English is the default language" \
   || bad "the default language is not English"
-grep -q 'var CODES = \["de", "en", "fr", "tlh"\]' "$I18N_JS" \
-  && ok "the switcher offers German, English, French and Klingon - German first" \
-  || bad "the switcher order is not de, en, fr, tlh"
+grep -q 'var CODES = \["de", "en", "es", "fr", "it", "tlh"\]' "$I18N_JS" \
+  && ok "the switcher offers German, English, Spanish, French, Italian and Klingon - German first" \
+  || bad "the switcher order is not de, en, es, fr, it, tlh"
 grep -q 'code === "tlh"' "$I18N_JS" \
   && ok "Klingon carries its own flag" \
   || bad "no flag is drawn for Klingon"
@@ -3010,14 +3018,14 @@ if "$NODE" -e '
   if (trigger.getAttribute("aria-haspopup") !== "true") fail("trigger lacks aria-haspopup");
   if (trigger.getAttribute("aria-expanded") !== "false") fail("trigger starts announced-open");
   if (!menu.hidden) fail("the menu starts open");
-  if (menu.children.length !== 4) fail("menu lists " + menu.children.length + " languages");
+  if (menu.children.length !== 6) fail("menu lists " + menu.children.length + " languages");
   if (menu.children[0].getAttribute("data-lang") !== "de") fail("menu does not start with German");
   if (menu.children[1].className.indexOf("active") < 0) fail("English is not marked active");
   I.setLang("tlh");
   trigger = box.children[0];
   menu = box.children[1];
   if (trigger.innerHTML.indexOf("rotate(240") < 0) fail("switching to Klingon does not redraw the trigger flag");
-  if (menu.children[3].className.indexOf("active") < 0) fail("Klingon is not marked active after the switch");
+  if (menu.children[5].className.indexOf("active") < 0) fail("Klingon is not marked active after the switch");
   if (trigger.getAttribute("aria-expanded") !== "false") fail("a switch leaves the trigger announced-open");
   I.setLang("en");
   process.exit(ok ? 0 : 1);
@@ -3043,7 +3051,7 @@ if "$NODE" -e '
   globalThis.window = globalThis;
   require(process.argv[1]);
   const I = globalThis.I18N;
-  const codes = ["de", "en", "fr", "tlh"];
+  const codes = ["de", "en", "es", "fr", "it", "tlh"];
   const ref = Object.keys(I.dict("en")).sort();
   let bad = 0;
   for (const c of codes) {
@@ -3354,8 +3362,8 @@ grep -q 'el\.tagName === "INPUT" || el\.tagName === "TEXTAREA" || el\.isContentE
   && ok "arrows never fire while the caret sits in the editor" \
   || bad "the arrow handler does not spare text inputs"
 NAVL=$(grep -c '"preview\.\(prev\|next\)"' "$REPO/frontend/assets/i18n.js")
-[ "$NAVL" = "8" ] && ok "both arrow labels exist in all four dictionaries" \
-  || bad "preview.prev/next appear $NAVL times in i18n.js, expected 8"
+[ "$NAVL" = "12" ] && ok "both arrow labels exist in all six dictionaries" \
+  || bad "preview.prev/next appear $NAVL times in i18n.js, expected 12"
 grep -q 'buildGallery(previewEntry)' "$UI" \
   && ok "a language switch restamps the arrow labels" \
   || bad "the arrow labels stay in the old language"
@@ -4003,8 +4011,8 @@ grep -q 'loadSessions' "$REPO/frontend/assets/app.js" \
   && ok "the settings dialog loads, renders and revokes sessions" \
   || bad "the session UI is not wired in app.js"
 NI18N=$(grep -c '"settings.sessions":' "$REPO/frontend/assets/i18n.js")
-[ "$NI18N" = "4" ] && ok "the sessions strings exist in all four languages" \
-  || bad "settings.sessions appears $NI18N times, want 4"
+[ "$NI18N" = "6" ] && ok "the sessions strings exist in all six languages" \
+  || bad "settings.sessions appears $NI18N times, want 6"
 grep -q '"settings.sessionEndConfirm"' "$REPO/frontend/assets/i18n.js" \
   && grep -q '"settings.sessionRevokeOthersConfirm"' "$REPO/frontend/assets/i18n.js" \
   && ok "both end-session actions ask for confirmation first" \
@@ -4032,8 +4040,8 @@ grep -q 'max-height: min(' "$REPO/frontend/assets/style.css" \
   && ok "the dialog is capped at the viewport and its content scrolls" \
   || bad "the settings dialog has no height cap or scrolling pane"
 NS18N=$(grep -c '"settings.appearance":' "$REPO/frontend/assets/i18n.js")
-[ "$NS18N" = "4" ] && ok "the nav's Appearance label exists in all four languages" \
-  || bad "settings.appearance appears $NS18N times, want 4"
+[ "$NS18N" = "6" ] && ok "the nav's Appearance label exists in all six languages" \
+  || bad "settings.appearance appears $NS18N times, want 6"
 # The pending counter in the user administration: inactive accounts are
 # what an operator opens the dialog to find, and the alphabetical table
 # hides them - the badge counts them and hides itself at zero.

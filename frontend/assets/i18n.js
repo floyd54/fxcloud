@@ -364,6 +364,7 @@
     "group.members": "Mitglieder",
     "group.addMember": "Mitglied hinzuf\u00fcgen",
     "group.addUsername": "Benutzername",
+    "group.pickUser": "Benutzer ausw\u00e4hlen",
     "group.makeManager": "Zum Manager machen",
     "group.makeMember": "Zum Mitglied machen",
     "group.manager": "Manager",
@@ -980,6 +981,7 @@
     "group.members": "Members",
     "group.addMember": "Add member",
     "group.addUsername": "Username",
+    "group.pickUser": "Pick a user",
     "group.makeManager": "Make manager",
     "group.makeMember": "Make member",
     "group.manager": "Manager",
@@ -1597,6 +1599,7 @@
     "group.members": "Membres",
     "group.addMember": "Ajouter un membre",
     "group.addUsername": "Nom d'utilisateur",
+    "group.pickUser": "Choisir un utilisateur",
     "group.makeManager": "Nommer gestionnaire",
     "group.makeMember": "Nommer membre",
     "group.manager": "Gestionnaire",
@@ -1881,6 +1884,1249 @@
     "visitor.root": "Partag\u00e9",
     "visitor.uploaded": "{name} import\u00e9.",
     "visitor.deleteConfirm": "D\u00e9placer \"{name}\" vers la corbeille du propri\u00e9taire ?",
+  };
+
+  var IT = {
+    // topbar
+    "nav.settings": "Impostazioni",
+    "nav.admin": "Amministrazione utenti",
+    "nav.help": "Aiuto",
+    "nav.signout": "Esci",
+    "storage.title": "spazio usato sulla quota",
+    "storage.of": "{used} di {quota}",
+    "lang.aria": "Lingua",
+
+    // toolbar
+    "files.new": "Nuovo file",
+    "files.newFolder": "Nuova cartella",
+    "files.upload": "Carica file",
+    "files.uploadFolder": "Carica cartella",
+    "files.trash": "Cestino",
+    "files.emptyTrash": "Svuota cestino",
+    "files.showHidden": "Mostra nascosti",
+    "files.showHiddenHint":
+      "Mostra file e cartelle il cui nome inizia con un punto",
+    "files.selectAll": "Seleziona tutti gli elementi di questa cartella",
+    "files.loading": "Caricamento\u2026",
+    "crumb.home": "Home",
+
+    // dropzone (three pieces around the <strong>)
+    "drop.a": "Trascina qui i file",
+    "drop.b": "o intere cartelle",
+    "drop.c": "per caricarli, oppure usa i pulsanti qui sopra.",
+
+    // table headers
+    "table.name": "Nome",
+    "table.size": "Dimensione",
+    "table.modified": "Modificato",
+
+    // bulk action bar
+    "bulk.one": "1 elemento selezionato",
+    "bulk.n": "{n} elementi selezionati",
+    "bulk.download": "Scarica",
+    "bulk.move": "Sposta in\u2026",
+    "bulk.copy": "Copia in\u2026",
+    "bulk.share": "Condividi",
+    "bulk.delete": "Elimina",
+    "bulk.restore": "\u267b Ripristina",
+    "bulk.purge": "Elimina definitivamente",
+    "bulk.clear": "Annulla selezione",
+
+    // shared verbs (row menu and dialogs)
+    "act.open": "Apri",
+    "act.edit": "Modifica",
+    "act.preview": "Anteprima",
+    "act.rename": "Rinomina",
+    "act.close": "Chiudi",
+    // office editor overlay (concepts/office.md)
+    "office.open": "Apri nell'editor Office",
+    "office.close": "Chiudi editor",
+    "office.failed": "Impossibile aprire l'editor Office",
+    "act.cancel": "Annulla",
+    "act.save": "Salva",
+    "act.discard": "Scarta",
+    "act.remove": "Rimuovi",
+    "act.restore": "Ripristina",
+    "act.items": "{n} elementi",
+    "act.itemsP": "{n} elemento/i",
+
+    // rows
+    "row.select": "Seleziona",
+    "row.actions": "Azioni",
+    "row.folder": "Cartella",
+    "row.purgeOn": "Eliminazione automatica il {date}",
+    "row.encTitle":
+      "crittato nel browser - il server memorizza solo testo cifrato",
+
+    // empty states
+    "empty.hidden1": "Qui ci sono solo file nascosti.",
+    "empty.hidden2":
+      "Attiva <b>Mostra nascosti</b> nella barra degli strumenti per vederli.",
+    "empty.trash": "Il cestino \u00e8 vuoto.",
+    "empty.folder1": "Questa cartella \u00e8 vuota.",
+    "empty.folder2":
+      "Carica un file o crea una cartella per iniziare.",
+
+    // share dialog
+    "share.title1": "Condividi \"{name}\"",
+    "share.titleN": "Condividi {n} elementi",
+    "share.userAria": "Utente con cui condividere",
+    "share.perm.read": "Lettura",
+    "share.perm.write": "Scrittura",
+    "share.perm.create": "Creazione",
+    "share.perm.delete": "Eliminazione",
+    "share.perm.share": "Condivisione",
+    "share.add": "Condividi",
+    "share.cannotLoad": "Impossibile caricare gli utenti",
+    "share.everySelected":
+      "Ogni elemento selezionato riceve la stessa condivisione e le stesse autorizzazioni.",
+    "share.none": "Ancora non condiviso con nessuno.",
+    "share.noUsers": "Ancora nessun altro utente",
+    "share.inactive": " \u2014 inattivo",
+    "share.fp": "Impronta della chiave di {user} : ",
+    "share.noEnc":
+      "{user} non ha configurato la crittografia - gli elementi cifrati restano illeggibili per lui.",
+    "share.changedShort": "chiave cambiata: {new} (era {old})",
+    "share.confirmChanged":
+      "L'impronta della chiave di {user} \u00c8 CAMBIATA.\n\n" +
+      "Prima:     {before}\nOra:       {now}\n\n" +
+      "Un cambiamento \u00e8 normale dopo un recupero o un nuovo dispositivo - " +
+      "\u00e8 anche cos\u00ec che un server intermediario consegnerebbe a qualcun " +
+      "altro la propria chiave. Confronta la nuova impronta con lui fuori " +
+      "banda prima di condividere qualcosa di cifrato. Continuare ?",
+    "share.confirmNew":
+      "Impronta della chiave di {user} :\n\n    {fp}\n\n" +
+      "Confrontala con quella che vede nel suo fxcloud (badge, poi " +
+      "\"Mostra info chiave\") se vuoi essere sicuro che nessuno si metta " +
+      "in mezzo. Da ora viene ricordata, ogni cambiamento successivo sar\u00e0 " +
+      "segnalato. Continuare ?",
+    "share.noKeyConfirm":
+      "{user} non ha configurato la crittografia, gli elementi cifrati " +
+      "non possono quindi essere aperti dalla sua parte.\n\nCondividere " +
+      "comunque ?",
+    "share.cancelled":
+      "La condivisione \u00e8 stata annullata: con chiavi bloccate nessuna busta pu\u00f2 essere sigillata.",
+    "share.result": "{n} elemento/i su {m} condivisi con {user}.",
+    "share.nothing": "Non \u00e8 stato condiviso nulla.",
+
+    // version history dialog
+    "versions.history": "Cronologia versioni",
+    "versions.title1": "Cronologia versioni di \"{name}\"",
+    "versions.empty": "Nessuna versione precedente.",
+    "versions.current": "Corrente",
+    "versions.restoreConfirm":
+      "Ripristinare questa versione? Il contenuto attuale diventa la versione pi\u00f9 recente.",
+    "versions.deleteConfirm": "Eliminare questa versione e i suoi byte?",
+
+    // move / copy dialog
+    "transfer.moveTitle": "Sposta {what} in\u2026",
+    "transfer.copyTitle": "Copia {what} in\u2026",
+    "transfer.moveHere": "Sposta qui",
+    "transfer.copyHere": "Copia qui",
+    "transfer.noSub": "Nessuna sottocartella qui.",
+    "transfer.noKeyMove":
+      "Impossibile spostare un elemento cifrato mentre questa scheda non detiene chiavi.",
+    "transfer.ownerMoveOnly":
+      "Un elemento cifrato pu\u00f2 essere spostato solo dal suo proprietario: il suo record di chiave deve essere riassociato alla destinazione.",
+    "transfer.noneMove":
+      "Nessuno degli elementi selezionati pu\u00f2 essere spostato.",
+    "transfer.noneCopy":
+      "Nessuno degli elementi selezionati pu\u00f2 essere copiato.",
+    "transfer.copyBlocked":
+      "Impossibile copiare {what}.\n\n" +
+      "Una copia riceve un nuovo id di riga, e il riavvolgimento di un " +
+      "record di chiave per una nuova riga non \u00e8 ancora collegato alla " +
+      "copia. Spostalo, oppure scaricalo e ricaricalo.",
+    "transfer.rollback":
+      "\"{name}\" non \u00e8 stato spostato ({msg}), e il suo record di chiave " +
+      "non \u00e8 stato rimesso.\n\n" +
+      "Il suo record indica ora la cartella di destinazione - spostala " +
+      "l\u00e0 quando lo spostamento sar\u00e0 permesso, e si aprir\u00e0 di nuovo.",
+
+    // prompts (client-side, one line each) and inline file creation
+    "prompt.newFolder": "Nome della nuova cartella:",
+    "prompt.newFile": "Nome del nuovo file:",
+    "prompt.rename": "Rinomina in:",
+    "file.textOnly":
+      "Qui si possono creare solo file di testo (.txt, .md, .csv, codice, ...).\n" +
+      "Carica invece altri tipi di file.",
+    "file.encFail":
+      "Il nuovo file non \u00e8 stato cifrato, \u00e8 stato quindi rimosso : {msg}",
+
+    // confirms and batch reports
+    "confirm.purgeOne":
+      "Eliminare definitivamente questo elemento? Non \u00e8 reversibile.",
+    "confirm.purgeN":
+      "Eliminare definitivamente {n} elemento/i? Non \u00e8 reversibile.",
+    "confirm.emptyTrash":
+      "Svuotare il cestino? Ogni elemento al suo interno viene eliminato definitivamente.",
+    "confirm.moveFolder":
+      "Spostare la cartella \"{name}\" e tutto il suo contenuto nel cestino?",
+    "confirm.moveFile": "Spostare il file \"{name}\" nel cestino?",
+    "confirm.bulkDelete":
+      "Spostare {n} elemento/i su {m} selezionati nel cestino?",
+    "batch.files": "{k} file \u00b7 {size}",
+    "batch.folders": "{k} cartelle \u00b7 con tutto il loro contenuto",
+    "batch.skipped":
+      "{missing} elemento/i su {total} selezionati saltati \u2014 permesso mancante.",
+    "batch.failed": "{failed} elemento/i su {n} non riusciti :",
+
+    // upload, preview, editor
+    "upload.at": "Caricamento {i}/{n} \u2014 {path}",
+    "upload.encrypted": " (cifrato)",
+    "upload.failed": "{n} elemento/i su {m} non sono stati caricati :",
+    "upload.itemFail": "{path} \u2014 {msg}",
+    "preview.failedWhy":
+      "Anteprima non riuscita : {why} - usa invece il download.",
+    "preview.failed":
+      "Anteprima non riuscita - il file potrebbe non essere disponibile. Usa invece il download.",
+    "preview.decrypting": "Decriptazione anteprima...",
+    "preview.encHint":
+      "questo file \u00e8 cifrato - attiva la crittografia dal badge per vederlo in anteprima",
+    "preview.encEditHint":
+      "questo file \u00e8 cifrato - attiva la crittografia dal badge per modificarlo",
+    "preview.newTab": "Apri in nuova scheda",
+    "preview.pdfNoEmbed": "Questo browser non pu\u00f2 mostrare i PDF nella pagina - aprilo in una nuova scheda.",
+    "preview.prev": "Precedente",
+    "preview.next": "Successivo",
+    "editor.loading": "caricamento...",
+    "editor.saving": "salvataggio...",
+    "editor.saved": "salvato",
+    "editor.loadFailed": "caricamento non riuscito : {msg}",
+    "editor.saveFailed": "salvataggio non riuscito : {msg}",
+    "editor.unsaved": "* non salvato",
+    "editor.unsaved.title": "Modifiche non salvate",
+    "editor.unsaved.body": "\"{name}\" ha modifiche non salvate.",
+    "editor.meta": "{lines} righe, {chars} caratteri",
+    "editor.markdown": "Markdown",
+
+    // folder README banner and the About dialog
+    "readme.more": "Mostra altro",
+    "readme.less": "Mostra meno",
+    "nav.about": "Informazioni",
+    "about.title": "Informazioni su fxcloud",
+    "about.tagline": "Un cloud personale in un unico binario.",
+    "about.guide": "Guida dell'utente",
+
+    // settings dialog
+    "settings.title": "Impostazioni",
+    "settings.account": "Account",
+    "settings.appearance": "Aspetto",
+    "settings.username": "Nome utente",
+    "settings.since": "Membro dal",
+    "settings.storage": "Archiviazione",
+    "settings.displayName": "Nome visualizzato",
+    "settings.theme": "Tema",
+    "settings.light": "Chiaro",
+    "settings.dark": "Scuro",
+    "settings.password": "Password",
+    "settings.passCurrent": "Password attuale",
+    "settings.passNew": "Nuova password (min 8 caratteri)",
+    "settings.passChange": "Cambia password",
+    "settings.passkeys": "Passkey",
+    "settings.passkeysHint":
+      "Una passkey ti accede con un PIN o la biometria invece di una " +
+      "password. La chiave privata rimane sul tuo dispositivo; il server " +
+      "memorizza solo la chiave pubblica, cos\u00ec un dispositivo perso pu\u00f2 " +
+      "essere rimosso qui.",
+    "settings.addPasskey": "Aggiungi passkey",
+    "settings.sessions": "Sessioni",
+    "settings.sessionsHint":
+      "Ogni accesso \u00e8 una sessione propria, mostrata con il dispositivo " +
+      "su cui \u00e8 stata fatta. Termina quelle che non riconosci - quel " +
+      "dispositivo viene subito disconnesso.",
+    "settings.sessionCurrent": "{device} (questo dispositivo)",
+    "settings.sessionUnknown": "dispositivo sconosciuto",
+    "settings.sessionCreated": "accesso il {date}",
+    "settings.sessionLastUsed": "ultimo uso {date}",
+    "settings.sessionExpires": "scade il {date}",
+    "settings.sessionEndConfirm":
+      "Terminare questa sessione? {device} verr\u00e0 subito disconnesso.",
+    "settings.sessionRevokeOthersConfirm":
+      "Disconnetterti ovunque altrove? Ogni altro dispositivo dovr\u00e0 accedere di nuovo.",
+    "settings.sessionEnded": "Sessioni disconnesse : {n}.",
+    "settings.sessionsRevokeOthers": "Disconnetterti ovunque altrove",
+    "settings.lang": "Lingua",
+    "settings.langHint":
+      "Si applica subito e viene ricordata in questo browser.",
+    "settings.nameEmpty": "Il nome visualizzato non pu\u00f2 essere vuoto.",
+    "settings.nameSaved": "Nome visualizzato salvato.",
+    "settings.themeSaved": "Tema salvato.",
+    "settings.passShort":
+      "La nuova password deve avere almeno 8 caratteri.",
+    "settings.passChanged":
+      "Password cambiata. Le altre sessioni di questo account sono state disconnesse.",
+    "settings.versioning": "Cronologia versioni",
+    "settings.versioningHint":
+      "Quante versioni mantenere per ogni file. 0 disabilita il limite rispettivo.",
+    "settings.keepN": "Versioni per file",
+    "settings.keepDays": "Conserva per giorni",
+    "settings.versioningSaved": "Impostazioni della cronologia salvate.",
+
+    // passkeys
+    "passkey.added": "aggiunta il {date}",
+    "passkey.lastUsed": "ultimo uso {date}",
+    "passkey.empty": "Nessuna passkey registrata ancora.",
+    "passkey.nameEmpty": "Il nome della passkey non pu\u00f2 essere vuoto.",
+    "passkey.renamed": "Passkey rinominata.",
+    "passkey.removed": "Passkey rimossa.",
+    "passkey.cancelled": "La creazione della passkey \u00e8 stata annullata.",
+    "passkey.addedStatus": "Passkey aggiunta.",
+    "passkey.https":
+      "Le passkey richiedono HTTPS (o localhost) - questo browser le blocca qui.",
+    "passkey.namePrompt":
+      "Nome per la nuova passkey (per esempio : \"telefono\", \"chiave di sicurezza\") :",
+    "passkey.renamePrompt": "Nuovo nome per questa passkey:",
+    "passkey.deviceRefused":
+      "La creazione della passkey \u00e8 stata annullata o rifiutata dal dispositivo.",
+    "passkey.removeConfirm":
+      "Rimuovere la passkey \"{label}\"? Questo dispositivo non potr\u00e0 pi\u00f9 accedervi.",
+
+    // admin table + reset dialog
+    "admin.title": "Amministrazione utenti",
+    "admin.user": "Utente",
+    "admin.status": "Stato",
+    "admin.role": "Ruolo",
+    "admin.quota": "Quota",
+    "admin.active": "Attivo",
+    "admin.inactive": "Inattivo",
+    "admin.pendingCount": "{n} inattivo/i",
+    "admin.admin": "Admin",
+    "admin.member": "Membro",
+    "admin.quotaMiB": "Quota in MiB",
+    "admin.used": "{size} usati",
+    "admin.deactivate": "Disattiva",
+    "admin.activate": "Attiva",
+    "admin.revoke": "Revoca ruolo admin",
+    "admin.make": "Nomina admin",
+    "admin.resetPw": "Reimposta password",
+    "admin.deleteUser": "Elimina account definitivamente",
+    "admin.deleteUserConfirm":
+      "Questo account e tutti i suoi dati (file, chiavi, sessioni, condivisioni) verranno eliminati irreversibilmente. Continuare?",
+    "admin.quotaBad":
+      "La quota deve essere un numero non negativo di MiB.",
+
+    // group folders: the admin dialog's section, the member's bootstrap,
+    // and the manager's key distribution (concepts/groups.md sections 4-6)
+    "admin.groups": "Cartelle di gruppo",
+    "admin.tabUsers": "Utenti",
+    "group.empty": "Nessuna cartella di gruppo ancora.",
+    "group.newName": "Nome del nuovo gruppo",
+    "group.newQuota": "Quota in MiB",
+    "group.create": "Crea gruppo",
+    "group.created": "Il gruppo \"{name}\" \u00e8 pronto.",
+    "group.delete": "Elimina gruppo",
+    "group.deleteConfirm":
+      "Eliminare il gruppo \"{name}\"? Deve prima essere vuoto : nessun membro, nessuna cartella.",
+    "group.rename": "Rinomina gruppo",
+    "group.members": "Membri",
+    "group.addMember": "Aggiungi membro",
+    "group.addUsername": "Nome utente",
+    "group.pickUser": "Scegli un utente",
+    "group.makeManager": "Nomina responsabile",
+    "group.makeMember": "Nomina membro",
+    "group.manager": "Responsabile",
+    "group.member": "Membro",
+    "group.newFolder": "Nuova cartella di gruppo",
+    "group.pick": "Gruppo",
+    "group.folderName": "Nome cartella",
+    "group.bootstrap": "Crea cartella",
+    "group.noGroups": "Non appartieni ancora a una cartella di gruppo.",
+    "group.badge": "Cartella di gruppo",
+    "group.distribute": "Distribuisci chiavi cartella",
+    "group.distributeFolder": "Cartella : {name}",
+    "group.allSet": "Ogni membro possiede una chiave per questa cartella.",
+    "group.wrap": "Avvolpa e invia",
+    "group.noPublicKey":
+      "Ancora nessuna chiave pubblica - questo membro deve prima configurare la crittografia dei file.",
+    "group.plainFolder":
+      "Questa cartella non contiene ancora contenuto cifrato - aprila e salva prima un file cifrato.",
+    "group.needUnlock":
+      "Sblocca la crittografia dei file per avvolgere le chiavi della cartella ai membri.",
+    "reset.title": "Password temporanea",
+    "reset.user": "Per {user} :",
+    "reset.hint":
+      "Dai questa password all'utente. Funziona solo per il prossimo accesso -- " +
+      "l'utente dovrebbe subito cambiarla nelle Impostazioni.",
+    "reset.copy": "Copia",
+    "reset.done": "Fatto",
+
+    // encryption panes (static HTML)
+    "enc.setup.title": "Attiva la crittografia dei file",
+    "enc.setup.lead1": "I file che carichi vengono cifrati",
+    "enc.setup.lead2": "in questo browser",
+    "enc.setup.lead3":
+      "prima di lasciare il tuo dispositivo. Il server riceve testo cifrato, una chiave avvolpata " +
+      "e nessun contenuto leggibile - pu\u00f2 comunque vedere nomi di file, dimensioni " +
+      "e condivisioni, perch\u00e9 \u00e8 ci\u00f2 di cui un servizio di archiviazione ha bisogno.",
+    "enc.setup.useLogin": "Usa la mia password di accesso fxcloud",
+    "enc.setup.usePass": "Scegli una passphrase separata",
+    "enc.setup.passLabel": "La tua password di accesso fxcloud",
+    "enc.passphrase": "Passphrase di archiviazione",
+    "enc.repeatPass": "Ripeti la passphrase",
+    "enc.setup.go": "Continua",
+    "enc.setup.hintLogin":
+      "L'accesso fa gi\u00e0 spendere al server un hash Argon2id di 64 MiB, " +
+      "quindi una sola password forte pu\u00f2 coprire entrambe. Questo browser " +
+      "pu\u00f2 riempirla dalla password con cui hai fatto l'accesso, e viene " +
+      "verificata sul tuo account prima che venga creata alcuna chiave.",
+    "enc.setup.hintSep":
+      "Una passphrase separata non viene mai inviata da nessuna parte; solo " +
+      "la derivazione Argon2id di 64 MiB viene eseguita qui. \u00c8 un segreto " +
+      "in pi\u00f9 da custodire : senza di esso i tuoi file non potranno pi\u00f9 " +
+      "essere aperti.",
+    "enc.saved.title": "Salva la tua chiave di recupero",
+    "enc.saved.lead":
+      "\u00c8 l'unico modo per rientrare nei tuoi file cifrati se la passphrase " +
+      "viene dimenticata. Puoi rivederla dalle impostazioni ogni volta che " +
+      "conosci quella passphrase - e emetterne una nuova l\u00ec.",
+    "enc.saved.dl": "Scarica chiave di recupero",
+    "enc.saved.ack":
+      "Ho salvato questa chiave di recupero in un posto sicuro e offline.",
+    "enc.saved.hint":
+      "Chiunque possieda questo file pu\u00f2 decriptare i tuoi file. Perdere " +
+      "sia lui che la passphrase significa che nessuno - nemmeno noi - potr\u00e0 " +
+      "pi\u00f9 leggerli.",
+    "enc.saved.go": "Attiva crittografia",
+    "enc.unlock.title": "Questa scheda non \u00e8 crittata",
+    "enc.unlock.lead":
+      "Inserisci la tua passphrase di archiviazione per attivare qui la " +
+      "crittografia : i nuovi file e gli upload saranno quindi cifrati in " +
+      "questo browser, e i file cifrati di questo account si apriranno. Le " +
+      "chiavi restano solo in memoria in questa scheda - un ricaricamento " +
+      "ti riporta a Non crittato.",
+    "enc.unlock.recover": "Usa chiave di recupero",
+    "enc.unlock.go": "Sblocca",
+    "enc.recover.title": "Recupera con la tua chiave di recupero",
+    "enc.recover.lead":
+      "Incolla i 64 cifre esadecimali, poi scegli una nuova passphrase di " +
+      "archiviazione. Tutti i file cifrati esistenti continuano a " +
+      "funzionare : cambia solo l'involucro esterno.",
+    "enc.recover.keyLabel": "Chiave di recupero",
+    "enc.recover.passLabel": "Nuova passphrase di archiviazione",
+    "enc.recover.back": "Indietro",
+    "enc.recover.go": "Recupera",
+    "enc.info.title": "La crittografia \u00e8 attiva",
+    "enc.info.lead":
+      "Gli upload vengono cifrati in questo browser. Confronta l'impronta " +
+      "qui sotto con quella mostrata all'altra persona prima di fidarti di " +
+      "uno scambio di chiavi (DECISIONE 6).",
+    "enc.info.fpLabel": "Impronta della chiave",
+    "enc.info.lock": "Disattiva per questa scheda",
+
+    // fxenc runtime strings
+    "enc.badge.setup": "Cifra upload",
+    "enc.badge.locked": "\uD83D\uDD13 Non crittato",
+    "enc.badge.unlocked": "\uD83D\uDD12 Crittato",
+    "enc.badge.unlocking": "Sblocco\u2026",
+    "enc.title.setup":
+      "La crittografia lato client non \u00e8 ancora configurata. I file che " +
+      "carichi restano cos\u00ec finch\u00e9 non la attivi. Clicca per configurarla.",
+    "enc.title.locked":
+      "I nuovi file e gli upload di questa scheda sono memorizzati cos\u00ec. " +
+      "Clicca per attivare qui la crittografia - aprir\u00e0 anche i file " +
+      "cifrati di questo account.",
+    "enc.title.unlocked":
+      "Gli upload vengono cifrati in questo browser prima di lasciare " +
+      "l'apparecchio. Clicca per disattivarli per questa scheda o per " +
+      "vedere l'impronta della chiave di questo account.",
+    "enc.unsupported":
+      "Questo browser non ha WebCrypto, gli upload cifrati sono quindi " +
+      "indisponibili. Sono richiesti HTTPS (o localhost) e un browser " +
+      "aggiornato.",
+    "enc.checkLoginFail":
+      "Impossibile verificare la password di accesso ({status})",
+    "enc.enterLogin": "Inserisci la tua password di accesso fxcloud.",
+    "enc.choosePass": "Scegli una passphrase di archiviazione.",
+    "enc.mismatch": "Le due passphrase non corrispondono.",
+    "enc.checking": "Verifica della password di accesso\u2026",
+    "enc.wrongLogin": "Questa non \u00e8 la tua password di accesso fxcloud.",
+    "enc.deriving": "Derivazione chiavi (Argon2id, 64 MiB)\u2026",
+    "enc.enterPass": "Inserisci la passphrase di archiviazione.",
+    "enc.pasteRcv": "Incolla le 64 cifre esadecimali della tua chiave di recupero.",
+    "enc.chooseNew": "Scegli una nuova passphrase di archiviazione.",
+    "enc.rcvLen": "Una chiave di recupero fa 32 byte - 64 cifre esadecimali.",
+    "enc.openRoot": "Apertura della chiave radice dell'account\u2026",
+    "enc.rewrapping": "Riavvolgimento sotto la nuova passphrase\u2026",
+    "enc.exists":
+      "Questo account ha gi\u00e0 un record di chiave ; sbloccalo con la sua passphrase.",
+
+    // guards below surface as messages in alerts, previews and the editor
+    "enc.err.open": "sblocca la crittografia per aprire questo file",
+    "enc.err.download": "sblocca la crittografia per scaricare questo file",
+    "enc.err.preview": "sblocca la crittografia per vedere questo file in anteprima",
+    "enc.err.save": "sblocca la crittografia per salvare questo file",
+    "enc.err.unkeyed": "questo file non ha una chiave memorizzata con cui aprirlo",
+    "enc.err.unwrapped":
+      "impossibile svolgere questa chiave - passphrase errata, o i dati sono stati alterati",
+    "enc.err.notFolder": "la destinazione non \u00e8 una cartella",
+    "enc.err.uploadCancelled": "upload cifrato annullato",
+    "enc.err.worker": "errore del worker di crittografia",
+    "enc.err.workerStopped": "worker di crittografia fermato",
+    "settings.autoUnlockTitle": "Sblocco automatico",
+    "settings.autoUnlockLabel": "Sblocca questo account automaticamente dopo l'accesso",
+    "settings.autoUnlockHint":
+      "Su un dispositivo che ha gi\u00e0 sbloccato una volta, fxcloud si apre " +
+      "senza la passphrase - dopo un ricaricamento, e anche dopo un accesso " +
+      "con passkey. La password di archiviazione stessa non viene mai " +
+      "memorizzata ; disattivarla elimina lo sblocco. Un nuovo dispositivo " +
+      "chiede una sola volta.",
+    "recovery.title": "Chiave di recupero",
+    "recovery.hint": "Rivedi la chiave o emettine una nuova - entrambe richiedono la tua passphrase di archiviazione.",
+    "recovery.passLabel": "Passphrase di archiviazione",
+    "recovery.show": "Mostra chiave di recupero",
+    "recovery.regen": "Emettine una nuova",
+    "recovery.download": "Scarica",
+    "recovery.confirm": "Invalidare la vecchia chiave di recupero e emetterne una nuova? La vecchia chiave non aprir\u00e0 pi\u00f9 questo account.",
+    "recovery.wrongPass": "Passphrase errata - la chiave non \u00e8 stata aperta.",
+    "recovery.absent": "Nessuna chiave di recupero memorizzata per questo account - emettine una qui.",
+    "recovery.none": "La crittografia non \u00e8 configurata per questo account.",
+    "recovery.shown": "Mostrata. Salvala offline, non nella cartella cloud.",
+    "recovery.rotated": "Nuova chiave di recupero emessa - la vecchia \u00e8 morta. Scaricala ora e conservalo in modo sicuro.",
+
+    "enc.migrate.title": "Cifra i file esistenti",
+    "enc.migrate.settingsHint": "Percorre l'albero e cifra ogni file in chiaro qui nel browser ; la cronologia delle versioni di ogni file la segue. Ferma e continua quando vuoi.",
+    "enc.migrate.all": "Tutto l'albero",
+    "enc.migrate.folder": "Cartella {name}",
+    "enc.migrate.idle": "Pronto.",
+    "enc.migrate.running": "Crittografia ...",
+    "enc.migrate.cancelled": "Annullato - ci\u00f2 che \u00e8 stato cifrato resta cifrato.",
+    "enc.migrate.done": "{enc} cifrati, {already} gi\u00e0, {failed} non riusciti",
+    "enc.migrate.failed": "Non riusciti : {names}",
+    "enc.migrate.continue": "Continua dopo aver liberato spazio",
+    "enc.migrate.cancel": "Annulla",
+    "enc.migrate.menu": "Cifra la cartella ora\u2026",
+    "enc.rekey.title": "Rigenera chiavi cartella",
+    "enc.rekey.menu": "Rigenera chiavi cartella\u2026",
+    "enc.rekey.running": "Rigenerazione chiavi ...",
+    "enc.rekey.done": "{folders} cartelle rigenerate, {grantees} buste rinviate, {failed} non riusciti",
+    "enc.rekey.nothing": "Niente da fare - nessuna cartella cifrata qui sotto.",
+    "enc.rekey.afterRevoke": "Rigenerare ora le chiavi della cartella? Protegge tutto ci\u00f2 che vi verr\u00e0 scritto da ora.",
+    "enc.rotate.title": "Ruota chiave",
+    "enc.rotate.menu": "Ruota chiave del file\u2026",
+    "enc.rotate.confirm": "Ruotare la chiave di {name}? Il contenuto viene ricifrato e la cronologia delle versioni viene scartata - era scritta sotto la vecchia chiave.",
+    "enc.rotate.running": "Ricrittografia ...",
+    "enc.rotate.done": "{rotated} file ricifrati, {grantees} buste rinviate, {failed} non riusciti",
+    "names.menu": "Cifra i nomi : {state}",
+    "names.title": "Cifra i nomi",
+    "names.enc": "Crittografia dei nomi ...",
+    "names.dec": "Decrittografia dei nomi ...",
+    "names.done": "{rows} nomi elaborati, {failed} non riusciti",
+    "share.namesNoKey": "Questo file non ha ancora una chiave - da una cartella con nomi cifrati solo file cifrati possono essere condivisi. Salvalo (cifrato) prima, poi condividi.",
+    "zone.menu": "Zona di crittografia : {state}",
+    "zone.on": "attiva",
+    "zone.off": "disattiva",
+    "zone.needUnlock": "Questa cartella \u00e8 una zona di crittografia - sblocca la crittografia per scrivere qui.",
+
+    // login / register page
+    "login.title": "Accesso \u00b7 fxcloud",
+    "login.tagline": "I tuoi file, sincronizzati e in un unico posto.",
+    "login.tab.signin": "Accedi",
+    "login.tab.passkey": "Passkey",
+    "login.tab.register": "Crea account",
+    "login.username": "Nome utente",
+    "login.display": "Nome visualizzato",
+    "login.password": "Password",
+    "login.wait": "Attendi\u2026",
+    "login.waiting": "In attesa del tuo dispositivo...",
+    "login.passkeyHint":
+      "Accedi con la passkey registrata per questo account - il dispositivo " +
+      "chiede un PIN o la biometria invece di una password.",
+    "login.passkeyBtn": "Accedi con passkey",
+    "login.err.generic": "Qualcosa \u00e8 andato storto.",
+    "login.err.invalid": "Nome utente o password non validi.",
+    "login.err.inactive":
+      "Account creato. Deve essere attivato prima di poter accedere \u2013 " +
+      "contatta l'amministratore.",
+    "login.err.network": "Errore di rete. Il server \u00e8 in esecuzione?",
+    "login.err.https":
+      "Questo browser non pu\u00f2 usare le passkey qui - apri il sito in HTTPS (o su localhost).",
+    "login.err.needUser": "Inserisci il tuo nome utente.",
+    "login.err.startFail": "Impossibile avviare l'accesso con passkey.",
+    "login.err.noPasskeyUsed":
+      "Nessuna passkey \u00e8 stata usata - l'invito \u00e8 stato annullato, \u00e8 scaduto, o questo account non ne ha su questo dispositivo.",
+    "login.err.passkeyFail": "Accesso con passkey non riuscito : {msg}",
+    "login.err.noPasskey": "Nessuna passkey \u00e8 stata usata.",
+    "login.err.finishFail": "Accesso con passkey non riuscito.",
+    "login.err.unknown": "Utente sconosciuto o nessuna passkey corrispondente.",
+
+    // server error codes (the server sends the code, this side translates)
+    "err.not_found": "Non trovato.",
+    "err.unauthorized": "Accesso richiesto.",
+    "err.forbidden": "Non permesso.",
+    "err.inactive_account": "Questo account non \u00e8 ancora attivo.",
+    "err.rate_limited": "Troppi tentativi - riprova tra {seconds} secondi.",
+    "err.quota_exceeded": "Quota superata : {used} su {quota} usati.",
+    "err.bad_request": "Richiesta non valida.",
+    "err.conflict": "Esiste gi\u00e0 o modifica concorrente.",
+    "err.internal": "Errore interno del server.",
+    "err.request_failed": "La richiesta \u00e8 fallita ({status})",
+
+    // permission names as the server reports them in share rows
+    "perm.read": "lettura",
+    "perm.update": "modifica",
+    "perm.create": "creazione",
+    "perm.delete": "eliminazione",
+    "perm.share": "condivisione",
+
+    // public links (concepts/public_links.md)
+    "share.public.title": "Link pubblico",
+    "share.public.sub": "Chiunque abbia il link pu\u00f2 aprirlo - nessun account necessario.",
+    "share.public.presetRead": "Lettura - visualizza e scarica",
+    "share.public.presetAdd": "Aggiunta - solo caricamento",
+    "share.public.presetFull": "Completo - carica, scarica ed elimina",
+    "share.public.expiry": "Scadenza",
+    "share.public.rolling30": "30 giorni dopo l'ultimo uso",
+    "share.public.rolling90": "90 giorni dopo l'ultimo uso",
+    "share.public.fixed30": "30 giorni dalla creazione",
+    "share.public.fixed90": "90 giorni dalla creazione",
+    "share.public.never": "Mai",
+    "share.public.label": "Etichetta (facoltativo)",
+    "share.public.create": "Crea link",
+    "share.public.copy": "Copia link",
+    "share.public.copied": "Copiato",
+    "share.public.once": "Copianlo ora - questo link viene mostrato solo una volta.",
+    "share.public.none": "Nessun link pubblico per questo elemento ancora.",
+    "share.public.revoke": "Revoca",
+    "share.public.downloads": "{n} download",
+    "share.public.used": "Ultimo uso {when}",
+    "share.public.usedNever": "Mai usato",
+    "share.public.expires": "Scade {when}",
+    "share.public.encrypted": "Gli elementi cifrati non possono ancora fare da link pubblico.",
+    "share.public.linkLabel": "Indirizzo del link pubblico",
+
+    // public-link visitor page
+    "visitor.loading": "Caricamento...",
+    "visitor.notFound": "Questo link non \u00e8 valido o \u00e8 stato revocato.",
+    "visitor.expired": "Questo link \u00e8 scaduto.",
+    "visitor.upload": "Carica",
+    "visitor.download": "Scarica",
+    "visitor.delete": "Elimina",
+    "visitor.empty": "Questa cartella \u00e8 vuota.",
+    "visitor.up": "Su",
+    "visitor.root": "Condiviso",
+    "visitor.uploaded": "{name} caricato.",
+    "visitor.deleteConfirm": "Spostare \"{name}\" nel cestino del proprietario?",
+  };
+
+  var ES = {
+    // topbar
+    "nav.settings": "Ajustes",
+    "nav.admin": "Administraci\u00f3n de usuarios",
+    "nav.help": "Ayuda",
+    "nav.signout": "Cerrar sesi\u00f3n",
+    "storage.title": "espacio usado de la cuota",
+    "storage.of": "{used} de {quota}",
+    "lang.aria": "Idioma",
+
+    // toolbar
+    "files.new": "Archivo nuevo",
+    "files.newFolder": "Carpeta nueva",
+    "files.upload": "Subir archivo",
+    "files.uploadFolder": "Subir carpeta",
+    "files.trash": "Papelera",
+    "files.emptyTrash": "Vaciar papelera",
+    "files.showHidden": "Mostrar ocultos",
+    "files.showHiddenHint":
+      "Mostrar archivos y carpetas cuyo nombre empieza por un punto",
+    "files.selectAll": "Seleccionar todos los elementos de esta carpeta",
+    "files.loading": "Cargando\u2026",
+    "crumb.home": "Inicio",
+
+    // dropzone (three pieces around the <strong>)
+    "drop.a": "Arrastra aqu\u00ed archivos",
+    "drop.b": "o carpetas enteras",
+    "drop.c": "para subirlos, o usa los botones de arriba.",
+
+    // table headers
+    "table.name": "Nombre",
+    "table.size": "Tama\u00f1o",
+    "table.modified": "Modificado",
+
+    // bulk action bar
+    "bulk.one": "1 elemento seleccionado",
+    "bulk.n": "{n} elementos seleccionados",
+    "bulk.download": "Descargar",
+    "bulk.move": "Mover a\u2026",
+    "bulk.copy": "Copiar a\u2026",
+    "bulk.share": "Compartir",
+    "bulk.delete": "Eliminar",
+    "bulk.restore": "\u267b Restaurar",
+    "bulk.purge": "Eliminar definitivamente",
+    "bulk.clear": "Quitar selecci\u00f3n",
+
+    // shared verbs (row menu and dialogs)
+    "act.open": "Abrir",
+    "act.edit": "Editar",
+    "act.preview": "Vista previa",
+    "act.rename": "Renombrar",
+    "act.close": "Cerrar",
+    // office editor overlay (concepts/office.md)
+    "office.open": "Abrir en el editor Office",
+    "office.close": "Cerrar editor",
+    "office.failed": "No se pudo abrir el editor Office",
+    "act.cancel": "Cancelar",
+    "act.save": "Guardar",
+    "act.discard": "Descartar",
+    "act.remove": "Quitar",
+    "act.restore": "Restaurar",
+    "act.items": "{n} elementos",
+    "act.itemsP": "{n} elemento(s)",
+
+    // rows
+    "row.select": "Seleccionar",
+    "row.actions": "Acciones",
+    "row.folder": "Carpeta",
+    "row.purgeOn": "Eliminaci\u00f3n autom\u00e1tica el {date}",
+    "row.encTitle":
+      "cifrado en el navegador - el servidor solo almacena texto cifrado",
+
+    // empty states
+    "empty.hidden1": "Aqu\u00ed solo hay archivos ocultos.",
+    "empty.hidden2":
+      "Activa <b>Mostrar ocultos</b> en la barra de herramientas para verlos.",
+    "empty.trash": "La papelera est\u00e1 vac\u00eda.",
+    "empty.folder1": "Esta carpeta est\u00e1 vac\u00eda.",
+    "empty.folder2":
+      "Sube un archivo o crea una carpeta para empezar.",
+
+    // share dialog
+    "share.title1": "Compartir \"{name}\"",
+    "share.titleN": "Compartir {n} elementos",
+    "share.userAria": "Usuario con quien compartir",
+    "share.perm.read": "Lectura",
+    "share.perm.write": "Escritura",
+    "share.perm.create": "Creaci\u00f3n",
+    "share.perm.delete": "Eliminaci\u00f3n",
+    "share.perm.share": "Compartici\u00f3n",
+    "share.add": "Compartir",
+    "share.cannotLoad": "No se pueden cargar los usuarios",
+    "share.everySelected":
+      "Cada elemento seleccionado recibe el mismo compartir y los mismos permisos.",
+    "share.none": "Todav\u00eda sin compartir con nadie.",
+    "share.noUsers": "Todav\u00eda sin otros usuarios",
+    "share.inactive": " \u2014 inactivo",
+    "share.fp": "Huella de la clave de {user} : ",
+    "share.noEnc":
+      "{user} no tiene cifrado configurado - los elementos cifrados siguen ilegibles para \u00e9l.",
+    "share.changedShort": "clave cambiada: {new} (era {old})",
+    "share.confirmChanged":
+      "\u00a1La huella de la clave de {user} HA CAMBIADO!\n\n" +
+      "Antes:    {before}\nAhora:    {now}\n\n" +
+      "Un cambio es normal tras una recuperaci\u00f3n o un dispositivo nuevo - " +
+      "as\u00ed es tambi\u00e9n como un servidor intermediario entregar\u00eda a otra " +
+      "persona su propia clave. Compara la nueva huella con ella por otro " +
+      "canal antes de compartir algo cifrado. \u00bfContinuar?",
+    "share.confirmNew":
+      "Huella de la clave de {user} :\n\n    {fp}\n\n" +
+      "Comp\u00e1rala con lo que ve en su propio fxcloud (badge, luego " +
+      "\"Mostrar info de clave\") si quieres estar seguro de que nadie " +
+      "est\u00e1 en medio. A partir de ahora se recuerda, cualquier cambio " +
+      "posterior se se\u00f1alar\u00e1. \u00bfContinuar?",
+    "share.noKeyConfirm":
+      "{user} no tiene cifrado configurado, los elementos cifrados " +
+      "no se pueden abrir desde su lado.\n\n\u00bfCompartir de todos modos?",
+    "share.cancelled":
+      "Se cancel\u00f3 el compartir: con claves bloqueadas ning\u00fan sobre se puede sellar.",
+    "share.result": "{n} elemento(s) de {m} compartidos con {user}.",
+    "share.nothing": "No se comparti\u00f3 nada.",
+
+    // version history dialog
+    "versions.history": "Historial de versiones",
+    "versions.title1": "Historial de versiones de \"{name}\"",
+    "versions.empty": "A\u00fan sin versiones anteriores.",
+    "versions.current": "Actual",
+    "versions.restoreConfirm":
+      "\u00bfRestaurar esta versi\u00f3n? El contenido actual pasa a ser la versi\u00f3n m\u00e1s reciente.",
+    "versions.deleteConfirm": "\u00bfEliminar esta versi\u00f3n y sus bytes?",
+
+    // move / copy dialog
+    "transfer.moveTitle": "Mover {what} a\u2026",
+    "transfer.copyTitle": "Copiar {what} a\u2026",
+    "transfer.moveHere": "Mover aqu\u00ed",
+    "transfer.copyHere": "Copiar aqu\u00ed",
+    "transfer.noSub": "Sin subcarpetas aqu\u00ed.",
+    "transfer.noKeyMove":
+      "No se puede mover un elemento cifrado mientras esta pesta\u00f1a no tiene claves.",
+    "transfer.ownerMoveOnly":
+      "Un elemento cifrado solo lo puede mover su propietario: su registro de clave debe reasociarse al destino.",
+    "transfer.noneMove":
+      "Ninguno de los elementos seleccionados se puede mover.",
+    "transfer.noneCopy":
+      "Ninguno de los elementos seleccionados se puede copiar.",
+    "transfer.copyBlocked":
+      "No se puede copiar {what}.\n\n" +
+      "Una copia recibe un id de fila nuevo, y el reenvoltorio de un " +
+      "registro de clave para una fila nueva a\u00fan no est\u00e1 conectado a la " +
+      "copia. Mu\u00e9velo, o desc\u00e1rguelo y s\u00fabelo de nuevo.",
+    "transfer.rollback":
+      "No se pudo mover \"{name}\" ({msg}), y su registro de clave " +
+      "tampoco se pudo devolver.\n\n" +
+      "Su registro ahora nombra la carpeta de destino - mu\u00e9velo all\u00ed " +
+      "cuando el movimiento est\u00e9 permitido, y se abrir\u00e1 de nuevo.",
+
+    // prompts (client-side, one line each) and inline file creation
+    "prompt.newFolder": "Nombre de la carpeta nueva:",
+    "prompt.newFile": "Nombre del archivo nuevo:",
+    "prompt.rename": "Renombrar a:",
+    "file.textOnly":
+      "Aqu\u00ed solo se pueden crear archivos de texto (.txt, .md, .csv, c\u00f3digo, ...).\n" +
+      "Sube en su lugar otros tipos de archivo.",
+    "file.encFail":
+      "El archivo nuevo no se pudo cifrar, as\u00ed que se elimin\u00f3 : {msg}",
+
+    // confirms and batch reports
+    "confirm.purgeOne":
+      "\u00bfEliminar definitivamente este elemento? Esto no se puede deshacer.",
+    "confirm.purgeN":
+      "\u00bfEliminar definitivamente {n} elemento(s)? Esto no se puede deshacer.",
+    "confirm.emptyTrash":
+      "\u00bfVaciar la papelera? Cada elemento que contiene se elimina definitivamente.",
+    "confirm.moveFolder":
+      "\u00bfMover la carpeta \"{name}\" y todo su contenido a la papelera?",
+    "confirm.moveFile": "\u00bfMover el archivo \"{name}\" a la papelera?",
+    "confirm.bulkDelete":
+      "\u00bfMover {n} elemento(s) de {m} seleccionados a la papelera?",
+    "batch.files": "{k} archivo(s) \u00b7 {size}",
+    "batch.folders": "{k} carpeta(s) \u00b7 con todo su contenido",
+    "batch.skipped":
+      "{missing} elemento(s) de {total} seleccionados omitidos \u2014 permiso faltante.",
+    "batch.failed": "{failed} elemento(s) de {n} fallaron:",
+
+    // upload, preview, editor
+    "upload.at": "Subiendo {i}/{n} \u2014 {path}",
+    "upload.encrypted": " (cifrado)",
+    "upload.failed": "{n} elemento(s) de {m} no se pudieron subir:",
+    "upload.itemFail": "{path} \u2014 {msg}",
+    "preview.failedWhy":
+      "La vista previa fall\u00f3 : {why} - usa la descarga en su lugar.",
+    "preview.failed":
+      "La vista previa fall\u00f3 - el archivo puede no estar disponible. Usa la descarga en su lugar.",
+    "preview.decrypting": "Descifrando vista previa...",
+    "preview.encHint":
+      "este archivo est\u00e1 cifrado - activa el cifrado desde el badge para verlo en vista previa",
+    "preview.encEditHint":
+      "este archivo est\u00e1 cifrado - activa el cifrado desde el badge para editarlo",
+    "preview.newTab": "Abrir en pesta\u00f1a nueva",
+    "preview.pdfNoEmbed": "Este navegador no puede mostrar PDF dentro de la p\u00e1gina - \u00e1brelo en una pesta\u00f1a nueva.",
+    "preview.prev": "Anterior",
+    "preview.next": "Siguiente",
+    "editor.loading": "cargando...",
+    "editor.saving": "guardando...",
+    "editor.saved": "guardado",
+    "editor.loadFailed": "error al cargar : {msg}",
+    "editor.saveFailed": "error al guardar : {msg}",
+    "editor.unsaved": "* sin guardar",
+    "editor.unsaved.title": "Cambios sin guardar",
+    "editor.unsaved.body": "\"{name}\" tiene cambios sin guardar.",
+    "editor.meta": "{lines} l\u00edneas, {chars} caracteres",
+    "editor.markdown": "Markdown",
+
+    // folder README banner and the About dialog
+    "readme.more": "Mostrar m\u00e1s",
+    "readme.less": "Mostrar menos",
+    "nav.about": "Acerca de",
+    "about.title": "Acerca de fxcloud",
+    "about.tagline": "Una nube personal en un solo binario.",
+    "about.guide": "Gu\u00eda del usuario",
+
+    // settings dialog
+    "settings.title": "Ajustes",
+    "settings.account": "Cuenta",
+    "settings.appearance": "Apariencia",
+    "settings.username": "Nombre de usuario",
+    "settings.since": "Miembro desde",
+    "settings.storage": "Almacenamiento",
+    "settings.displayName": "Nombre visible",
+    "settings.theme": "Tema",
+    "settings.light": "Claro",
+    "settings.dark": "Oscuro",
+    "settings.password": "Contrase\u00f1a",
+    "settings.passCurrent": "Contrase\u00f1a actual",
+    "settings.passNew": "Contrase\u00f1a nueva (m\u00ednimo 8 caracteres)",
+    "settings.passChange": "Cambiar contrase\u00f1a",
+    "settings.passkeys": "Passkeys",
+    "settings.passkeysHint":
+      "Una passkey te entra con un PIN o la biom\u00e9trica en lugar de una " +
+      "contrase\u00f1a. La clave privada se queda en tu dispositivo; el servidor " +
+      "solo almacena la clave p\u00fablica, as\u00ed que un dispositivo perdido se " +
+      "puede quitar aqu\u00ed.",
+    "settings.addPasskey": "A\u00f1adir passkey",
+    "settings.sessions": "Sesiones",
+    "settings.sessionsHint":
+      "Cada inicio de sesi\u00f3n es su propia sesi\u00f3n, mostrada con el " +
+      "dispositivo desde el que se hizo. Termina las que no reconozcas - " +
+      "ese dispositivo se desconecta al momento.",
+    "settings.sessionCurrent": "{device} (este dispositivo)",
+    "settings.sessionUnknown": "dispositivo desconocido",
+    "settings.sessionCreated": "conectado el {date}",
+    "settings.sessionLastUsed": "\u00faltimo uso {date}",
+    "settings.sessionExpires": "caduca el {date}",
+    "settings.sessionEndConfirm":
+      "\u00bfTerminar esta sesi\u00f3n? {device} se desconectar\u00e1 al momento.",
+    "settings.sessionRevokeOthersConfirm":
+      "\u00bfDesconectarte en todas partes m\u00e1s? Cada otro dispositivo tendr\u00e1 que volver a entrar.",
+    "settings.sessionEnded": "Sesiones desconectadas : {n}.",
+    "settings.sessionsRevokeOthers": "Desconectarte en todas partes m\u00e1s",
+    "settings.lang": "Idioma",
+    "settings.langHint":
+      "Se aplica al instante y se recuerda en este navegador.",
+    "settings.nameEmpty": "El nombre visible no puede estar vac\u00edo.",
+    "settings.nameSaved": "Nombre visible guardado.",
+    "settings.themeSaved": "Tema guardado.",
+    "settings.passShort":
+      "La contrase\u00f1a nueva debe tener al menos 8 caracteres.",
+    "settings.passChanged":
+      "Contrase\u00f1a cambiada. Las otras sesiones de esta cuenta se desconectaron.",
+    "settings.versioning": "Historial de versiones",
+    "settings.versioningHint":
+      "Cu\u00e1ntas versiones conservar por archivo. 0 desactiva el l\u00edmite respectivo.",
+    "settings.keepN": "Versiones por archivo",
+    "settings.keepDays": "Conservar durante d\u00edas",
+    "settings.versioningSaved": "Ajustes del historial guardados.",
+
+    // passkeys
+    "passkey.added": "a\u00f1adida el {date}",
+    "passkey.lastUsed": "\u00faltimo uso {date}",
+    "passkey.empty": "A\u00fan sin passkeys registradas.",
+    "passkey.nameEmpty": "El nombre de la passkey no puede estar vac\u00edo.",
+    "passkey.renamed": "Passkey renombrada.",
+    "passkey.removed": "Passkey eliminada.",
+    "passkey.cancelled": "Se cancel\u00f3 la creaci\u00f3n de la passkey.",
+    "passkey.addedStatus": "Passkey a\u00f1adida.",
+    "passkey.https":
+      "Las passkeys necesitan HTTPS (o localhost) - este navegador las bloquea aqu\u00ed.",
+    "passkey.namePrompt":
+      "Nombre para la passkey nueva (por ejemplo : \"tel\u00e9fono\", \"llave de seguridad\") :",
+    "passkey.renamePrompt": "Nombre nuevo para esta passkey:",
+    "passkey.deviceRefused":
+      "Se cancel\u00f3 o el dispositivo rechaz\u00f3 la creaci\u00f3n de la passkey.",
+    "passkey.removeConfirm":
+      "\u00bfQuitar la passkey \"{label}\"? Este dispositivo ya no podr\u00e1 entrar con ella.",
+
+    // admin table + reset dialog
+    "admin.title": "Administraci\u00f3n de usuarios",
+    "admin.user": "Usuario",
+    "admin.status": "Estado",
+    "admin.role": "Rol",
+    "admin.quota": "Cuota",
+    "admin.active": "Activo",
+    "admin.inactive": "Inactivo",
+    "admin.pendingCount": "{n} inactivo(s)",
+    "admin.admin": "Admin",
+    "admin.member": "Miembro",
+    "admin.quotaMiB": "Cuota en MiB",
+    "admin.used": "{size} usados",
+    "admin.deactivate": "Desactivar",
+    "admin.activate": "Activar",
+    "admin.revoke": "Revocar rol de admin",
+    "admin.make": "Nombrar admin",
+    "admin.resetPw": "Restablecer contrase\u00f1a",
+    "admin.deleteUser": "Eliminar cuenta definitivamente",
+    "admin.deleteUserConfirm":
+      "Esta cuenta y todos sus datos (archivos, claves, sesiones, compartir) se eliminar\u00e1n de forma irreversible. \u00bfContinuar?",
+    "admin.quotaBad":
+      "La cuota debe ser un n\u00famero no negativo de MiB.",
+
+    // group folders: the admin dialog's section, the member's bootstrap,
+    // and the manager's key distribution (concepts/groups.md sections 4-6)
+    "admin.groups": "Carpetas de grupo",
+    "admin.tabUsers": "Usuarios",
+    "group.empty": "A\u00fan sin carpetas de grupo.",
+    "group.newName": "Nombre del grupo nuevo",
+    "group.newQuota": "Cuota en MiB",
+    "group.create": "Crear grupo",
+    "group.created": "El grupo \"{name}\" est\u00e1 listo.",
+    "group.delete": "Eliminar grupo",
+    "group.deleteConfirm":
+      "\u00bfEliminar el grupo \"{name}\"? Primero debe estar vac\u00edo : sin miembros, sin carpetas.",
+    "group.rename": "Renombrar grupo",
+    "group.members": "Miembros",
+    "group.addMember": "A\u00f1adir miembro",
+    "group.addUsername": "Nombre de usuario",
+    "group.pickUser": "Elegir un usuario",
+    "group.makeManager": "Nombrar responsable",
+    "group.makeMember": "Nombrar miembro",
+    "group.manager": "Responsable",
+    "group.member": "Miembro",
+    "group.newFolder": "Carpeta de grupo nueva",
+    "group.pick": "Grupo",
+    "group.folderName": "Nombre de la carpeta",
+    "group.bootstrap": "Crear carpeta",
+    "group.noGroups": "Todav\u00eda no perteneces a una carpeta de grupo.",
+    "group.badge": "Carpeta de grupo",
+    "group.distribute": "Distribuir claves de carpeta",
+    "group.distributeFolder": "Carpeta : {name}",
+    "group.allSet": "Cada miembro tiene una clave para esta carpeta.",
+    "group.wrap": "Envolver y enviar",
+    "group.noPublicKey":
+      "A\u00fan sin clave p\u00fablica - este miembro debe primero configurar el cifrado de archivos.",
+    "group.plainFolder":
+      "Esta carpeta a\u00fan no contiene contenido cifrado - \u00e1brela y guarda primero un archivo cifrado.",
+    "group.needUnlock":
+      "Desbloquea el cifrado de archivos para envolver las claves de la carpeta a los miembros.",
+    "reset.title": "Contrase\u00f1a temporal",
+    "reset.user": "Para {user} :",
+    "reset.hint":
+      "Da esta contrase\u00f1a al usuario. Solo funciona para el pr\u00f3ximo inicio de sesi\u00f3n -- " +
+      "el usuario deber\u00eda cambiarla en Ajustes enseguida.",
+    "reset.copy": "Copiar",
+    "reset.done": "Hecho",
+
+    // encryption panes (static HTML)
+    "enc.setup.title": "Activar el cifrado de archivos",
+    "enc.setup.lead1": "Los archivos que subes se cifran",
+    "enc.setup.lead2": "en este navegador",
+    "enc.setup.lead3":
+      "antes de salir de tu dispositivo. El servidor recibe texto cifrado, una clave envuelta " +
+      "y ning\u00fan contenido legible - a\u00fan puede ver nombres de archivos, tama\u00f1os " +
+      "y compartir, porque eso es lo que necesita un servicio de almacenamiento.",
+    "enc.setup.useLogin": "Usar mi contrase\u00f1a de acceso de fxcloud",
+    "enc.setup.usePass": "Elegir una frase de paso separada",
+    "enc.setup.passLabel": "Tu contrase\u00f1a de acceso de fxcloud",
+    "enc.passphrase": "Frase de paso de almacenamiento",
+    "enc.repeatPass": "Repetir la frase de paso",
+    "enc.setup.go": "Continuar",
+    "enc.setup.hintLogin":
+      "El acceso ya hace gastar al servidor un hash Argon2id de 64 MiB, " +
+      "as\u00ed que una sola contrase\u00f1a fuerte puede cubrir ambas. Este navegador " +
+      "puede rellenarla con la contrase\u00f1a con la que entraste, y se verifica " +
+      "contra tu cuenta antes de crear ninguna clave.",
+    "enc.setup.hintSep":
+      "Una frase de paso separada nunca se env\u00eda a ninguna parte ; solo " +
+      "corre aqu\u00ed la derivaci\u00f3n Argon2id de 64 MiB. Es un secreto m\u00e1s que " +
+      "guardar : sin ella tus archivos no se podr\u00e1n abrir de nuevo.",
+    "enc.saved.title": "Guarda tu clave de recuperaci\u00f3n",
+    "enc.saved.lead":
+      "Es la \u00fanica manera de volver a tus archivos cifrados si se olvida " +
+      "la frase de paso. Puedes volver a mostrarla desde los ajustes " +
+      "siempre que conozcas esa frase de paso - y emitir una nueva all\u00ed.",
+    "enc.saved.dl": "Descargar clave de recuperaci\u00f3n",
+    "enc.saved.ack":
+      "He guardado esta clave de recuperaci\u00f3n en un lugar seguro y sin conexi\u00f3n.",
+    "enc.saved.hint":
+      "Cualquiera que tenga este archivo puede descifrar tus archivos. " +
+      "Perderlo junto con la frase de paso significa que nadie - ni " +
+      "siquiera nosotros - podr\u00e1 leerlos de nuevo.",
+    "enc.saved.go": "Activar cifrado",
+    "enc.unlock.title": "Esta pesta\u00f1a no est\u00e1 cifrada",
+    "enc.unlock.lead":
+      "Escribe tu frase de paso de almacenamiento para activar aqu\u00ed el " +
+      "cifrado : los archivos nuevos y las subidas se cifrar\u00e1n entonces " +
+      "en este navegador, y los archivos cifrados de esta cuenta se " +
+      "abrir\u00e1n. Las claves solo viven en la memoria de esta pesta\u00f1a - " +
+      "una recarga te devuelve a Sin cifrar.",
+    "enc.unlock.recover": "Usar clave de recuperaci\u00f3n",
+    "enc.unlock.go": "Desbloquear",
+    "enc.recover.title": "Recuperar con tu clave de recuperaci\u00f3n",
+    "enc.recover.lead":
+      "Pega los 64 d\u00edgitos hexad\u00e9cimales, luego elige una nueva frase de " +
+      "paso de almacenamiento. Todos los archivos cifrados existentes " +
+      "siguen funcionando : solo cambia el envoltorio exterior.",
+    "enc.recover.keyLabel": "Clave de recuperaci\u00f3n",
+    "enc.recover.passLabel": "Nueva frase de paso de almacenamiento",
+    "enc.recover.back": "Atr\u00e1s",
+    "enc.recover.go": "Recuperar",
+    "enc.info.title": "El cifrado est\u00e1 activado",
+    "enc.info.lead":
+      "Las subidas se cifran en este navegador. Compara la huella de " +
+      "abajo con la que muestra la otra persona antes de confiar en un " +
+      "intercambio de clases (DECISI\u00d3N 6).",
+    "enc.info.fpLabel": "Huella de la clave",
+    "enc.info.lock": "Desactivar en esta pesta\u00f1a",
+
+    // fxenc runtime strings
+    "enc.badge.setup": "Cifrar subidas",
+    "enc.badge.locked": "\uD83D\uDD13 Sin cifrar",
+    "enc.badge.unlocked": "\uD83D\uDD12 Cifrado",
+    "enc.badge.unlocking": "Desbloqueando\u2026",
+    "enc.title.setup":
+      "El cifrado del lado cliente a\u00fan no est\u00e1 configurado. Los archivos " +
+      "que subes quedan as\u00ed hasta que lo actives. Haz clic para configurarlo.",
+    "enc.title.locked":
+      "Los archivos nuevos y las subidas de esta pesta\u00f1a se guardan as\u00ed. " +
+      "Haz clic para activar aqu\u00ed el cifrado - tambi\u00e9n abrir\u00e1 los archivos " +
+      "cifrados de esta cuenta.",
+    "enc.title.unlocked":
+      "Las subidas se cifran en este navegador antes de salir del " +
+      "dispositivo. Haz clic para desactivarlas en esta pesta\u00f1a o para ver " +
+      "la huella de la clave de esta cuenta.",
+    "enc.unsupported":
+      "Este navegador no tiene WebCrypto, las subidas cifradas no est\u00e1n " +
+      "disponibles. Se requieren HTTPS (o localhost) y un navegador actual.",
+    "enc.checkLoginFail":
+      "No se pudo verificar la contrase\u00f1a de acceso ({status})",
+    "enc.enterLogin": "Escribe tu contrase\u00f1a de acceso de fxcloud.",
+    "enc.choosePass": "Elige una frase de paso de almacenamiento.",
+    "enc.mismatch": "Las dos frases de paso no coinciden.",
+    "enc.checking": "Verificando tu contrase\u00f1a de acceso\u2026",
+    "enc.wrongLogin": "Esa no es tu contrase\u00f1a de acceso de fxcloud.",
+    "enc.deriving": "Derivando claves (Argon2id, 64 MiB)\u2026",
+    "enc.enterPass": "Escribe tu frase de paso de almacenamiento.",
+    "enc.pasteRcv": "Pega los 64 d\u00edgitos hexadecimales de tu clave de recuperaci\u00f3n.",
+    "enc.chooseNew": "Elige una nueva frase de paso de almacenamiento.",
+    "enc.rcvLen": "Una clave de recuperaci\u00f3n son32 bytes -64 d\u00edgitos hexadecimales.",
+    "enc.openRoot": "Abriendo la clave ra\u00edz de la cuenta\u2026",
+    "enc.rewrapping": "Reenvolviendo bajo la nueva frase de paso\u2026",
+    "enc.exists":
+      "Esta cuenta ya tiene un registro de clave ; desbloqu\u00e9ala con su frase de paso.",
+
+    // guards below surface as messages in alerts, previews and the editor
+    "enc.err.open": "desbloquea el cifrado para abrir este archivo",
+    "enc.err.download": "desbloquea el cifrado para descargar este archivo",
+    "enc.err.preview": "desbloquea el cifrado para ver este archivo en vista previa",
+    "enc.err.save": "desbloquea el cifrado para guardar este archivo",
+    "enc.err.unkeyed": "este archivo no tiene una clave almacenada con qu\u00e9 abrirlo",
+    "enc.err.unwrapped":
+      "no se pudo desenvolver esta clave - frase de paso err\u00f3nea, o los datos fueron alterados",
+    "enc.err.notFolder": "el destino no es una carpeta",
+    "enc.err.uploadCancelled": "subida cifrada cancelada",
+    "enc.err.worker": "error del worker de cifrado",
+    "enc.err.workerStopped": "worker de cifrado detenido",
+    "settings.autoUnlockTitle": "Desbloqueo autom\u00e1tico",
+    "settings.autoUnlockLabel": "Desbloquear esta cuenta autom\u00e1ticamente tras el acceso",
+    "settings.autoUnlockHint":
+      "En un dispositivo que ya desbloque\u00f3 una vez, fxcloud se abre sin la " +
+      "frase de paso - tras una recarga, y tambi\u00e9n tras un acceso con " +
+      "passkey. La contrase\u00f1a de almacenamiento en s\u00ed nunca se guarda ; " +
+      "desactivarlo elimina el desbloqueo. Un dispositivo nuevo pregunta una " +
+      "sola vez.",
+    "recovery.title": "Clave de recuperaci\u00f3n",
+    "recovery.hint": "Muestra la clave o emite una nueva - ambas requieren tu frase de paso de almacenamiento.",
+    "recovery.passLabel": "Frase de paso de almacenamiento",
+    "recovery.show": "Mostrar clave de recuperaci\u00f3n",
+    "recovery.regen": "Emitir una nueva",
+    "recovery.download": "Descargar",
+    "recovery.confirm": "\u00bfInvalidar la clave de recuperaci\u00f3n antigua y emitir una nueva? La clave antigua ya no abrir\u00e1 esta cuenta.",
+    "recovery.wrongPass": "Frase de paso err\u00f3nea - la clave no se pudo abrir.",
+    "recovery.absent": "Esta cuenta no tiene clave de recuperaci\u00f3n almacenada - em\u00edtela aqu\u00ed.",
+    "recovery.none": "El cifrado no est\u00e1 configurado para esta cuenta.",
+    "recovery.shown": "Mostrada. Gu\u00e1rdala sin conexi\u00f3n, no en la carpeta de la nube.",
+    "recovery.rotated": "Nueva clave de recuperaci\u00f3n emitida - la antigua est\u00e1 muerta. Desc\u00e1rgala ahora y gu\u00e1rdala en un lugar seguro.",
+
+    "enc.migrate.title": "Cifrar archivos existentes",
+    "enc.migrate.settingsHint": "Recorre el \u00e1rbol y cifra cada archivo en claro aqu\u00ed en el navegador ; el historial de versiones de cada archivo lo sigue. Det\u00e9n y contin\u00faa cuando quieras.",
+    "enc.migrate.all": "Todo el \u00e1rbol",
+    "enc.migrate.folder": "Carpeta {name}",
+    "enc.migrate.idle": "Listo.",
+    "enc.migrate.running": "Cifrando ...",
+    "enc.migrate.cancelled": "Cancelado - lo que se cifr\u00f3 sigue cifrado.",
+    "enc.migrate.done": "{enc} cifrados, {already} ya, {failed} fallidos",
+    "enc.migrate.failed": "Fallidos : {names}",
+    "enc.migrate.continue": "Continuar tras liberar espacio",
+    "enc.migrate.cancel": "Cancelar",
+    "enc.migrate.menu": "Cifrar la carpeta ahora\u2026",
+    "enc.rekey.title": "Rotar claves de carpeta",
+    "enc.rekey.menu": "Rotar claves de carpeta\u2026",
+    "enc.rekey.running": "Rotando claves ...",
+    "enc.rekey.done": "{folders} carpetas rotadas, {grantees} sobres re sellados, {failed} fallidos",
+    "enc.rekey.nothing": "Nada que hacer - ninguna carpeta cifrada debajo.",
+    "enc.rekey.afterRevoke": "\u00bfRotar ahora las claves de la carpeta? Protege todo lo que se escriba en ella a partir de ahora.",
+    "enc.rotate.title": "Rotar clave",
+    "enc.rotate.menu": "Rotar clave del archivo\u2026",
+    "enc.rotate.confirm": "\u00bfRotar la clave de {name}? El contenido se recifra y el historial de versiones se descarta - estaba escrito bajo la clave antigua.",
+    "enc.rotate.running": "Recifrando ...",
+    "enc.rotate.done": "{rotated} archivo(s) recifrados, {grantees} sobres re sellados, {failed} fallidos",
+    "names.menu": "Cifrar los nombres : {state}",
+    "names.title": "Cifrar los nombres",
+    "names.enc": "Cifrando los nombres ...",
+    "names.dec": "Descifrando los nombres ...",
+    "names.done": "{rows} nombres procesados, {failed} fallidos",
+    "share.namesNoKey": "Este archivo a\u00fan no tiene una clave - desde una carpeta con nombres cifrados solo se pueden compartir archivos cifrados. Gu\u00e1rdalo (cifrado) primero, luego comparte.",
+    "zone.menu": "Zona de cifrado : {state}",
+    "zone.on": "activada",
+    "zone.off": "desactivada",
+    "zone.needUnlock": "Esta carpeta es una zona de cifrado - desbloquea el cifrado para escribir aqu\u00ed.",
+
+    // login / register page
+    "login.title": "Acceso \u00b7 fxcloud",
+    "login.tagline": "Tus archivos, sincronizados y en un solo lugar.",
+    "login.tab.signin": "Entrar",
+    "login.tab.passkey": "Passkey",
+    "login.tab.register": "Crear cuenta",
+    "login.username": "Nombre de usuario",
+    "login.display": "Nombre visible",
+    "login.password": "Contrase\u00f1a",
+    "login.wait": "Espera\u2026",
+    "login.waiting": "Esperando a tu dispositivo...",
+    "login.passkeyHint":
+      "Entra con la passkey registrada para esta cuenta - el dispositivo " +
+      "pide un PIN o la biom\u00e9trica en lugar de una contrase\u00f1a.",
+    "login.passkeyBtn": "Entrar con passkey",
+    "login.err.generic": "Algo sali\u00f3 mal.",
+    "login.err.invalid": "Nombre de usuario o contrase\u00f1a no v\u00e1lidos.",
+    "login.err.inactive":
+      "Cuenta creada. Hay que activarla antes de poder entrar \u2013 " +
+      "contacta a tu administrador.",
+    "login.err.network": "Error de red. \u00bfEst\u00e1 el servidor en marcha?",
+    "login.err.https":
+      "Este navegador no puede usar passkeys aqu\u00ed - abre el sitio en HTTPS (o en localhost).",
+    "login.err.needUser": "Escribe tu nombre de usuario.",
+    "login.err.startFail": "No se pudo iniciar el acceso con passkey.",
+    "login.err.noPasskeyUsed":
+      "No se us\u00f3 ninguna passkey - el aviso se cancel\u00f3, expir\u00f3, o esta cuenta no tiene ninguna en este dispositivo.",
+    "login.err.passkeyFail": "Fall\u00f3 el acceso con passkey : {msg}",
+    "login.err.noPasskey": "No se us\u00f3 ninguna passkey.",
+    "login.err.finishFail": "Fall\u00f3 el acceso con passkey.",
+    "login.err.unknown": "Usuario desconocido o ninguna passkey coincidente.",
+
+    // server error codes (the server sends the code, this side translates)
+    "err.not_found": "No encontrado.",
+    "err.unauthorized": "Se requiere acceso.",
+    "err.forbidden": "No permitido.",
+    "err.inactive_account": "Esta cuenta a\u00fan no est\u00e1 activa.",
+    "err.rate_limited": "Demasiados intentos - int\u00e9ntalo de nuevo en {seconds} segundos.",
+    "err.quota_exceeded": "Cuota excedida : {used} de {quota} usados.",
+    "err.bad_request": "Solicitud no v\u00e1lida.",
+    "err.conflict": "Ya existe o cambio concurrente.",
+    "err.internal": "Error interno del servidor.",
+    "err.request_failed": "La solicitud fall\u00f3 ({status})",
+
+    // permission names as the server reports them in share rows
+    "perm.read": "lectura",
+    "perm.update": "modificaci\u00f3n",
+    "perm.create": "creaci\u00f3n",
+    "perm.delete": "eliminaci\u00f3n",
+    "perm.share": "compartici\u00f3n",
+
+    // public links (concepts/public_links.md)
+    "share.public.title": "Enlace p\u00fablico",
+    "share.public.sub": "Cualquiera con el enlace puede abrirlo - no hace falta cuenta.",
+    "share.public.presetRead": "Lectura - ver y descargar",
+    "share.public.presetAdd": "A\u00f1adir - solo subir",
+    "share.public.presetFull": "Completo - subir, descargar y eliminar",
+    "share.public.expiry": "Caducidad",
+    "share.public.rolling30": "30 d\u00edas tras el \u00faltimo uso",
+    "share.public.rolling90": "90 d\u00edas tras el \u00faltimo uso",
+    "share.public.fixed30": "30 d\u00edas desde la creaci\u00f3n",
+    "share.public.fixed90": "90 d\u00edas desde la creaci\u00f3n",
+    "share.public.never": "Nunca",
+    "share.public.label": "Etiqueta (opcional)",
+    "share.public.create": "Crear enlace",
+    "share.public.copy": "Copiar enlace",
+    "share.public.copied": "Copiado",
+    "share.public.once": "C\u00f3pialo ahora - este enlace se muestra solo una vez.",
+    "share.public.none": "A\u00fan sin enlaces p\u00fablicos para este elemento.",
+    "share.public.revoke": "Revocar",
+    "share.public.downloads": "{n} descargas",
+    "share.public.used": "\u00daltimo uso {when}",
+    "share.public.usedNever": "Nunca usado",
+    "share.public.expires": "Caduca {when}",
+    "share.public.encrypted": "Los elementos cifrados a\u00fan no pueden ser enlace p\u00fablico.",
+    "share.public.linkLabel": "Direcci\u00f3n del enlace p\u00fablico",
+
+    // public-link visitor page
+    "visitor.loading": "Cargando...",
+    "visitor.notFound": "Este enlace no es v\u00e1lido o ha sido revocado.",
+    "visitor.expired": "Este enlace ha caducado.",
+    "visitor.upload": "Subir",
+    "visitor.download": "Descargar",
+    "visitor.delete": "Eliminar",
+    "visitor.empty": "Esta carpeta est\u00e1 vac\u00eda.",
+    "visitor.up": "Arriba",
+    "visitor.root": "Compartido",
+    "visitor.uploaded": "{name} subido.",
+    "visitor.deleteConfirm": "\u00bfMover \"{name}\" a la papelera del propietario?",
   };
 
   /*
@@ -2204,6 +3450,7 @@
     "group.members": "ghom puq",
     "group.addMember": "puq yItlh",
     "group.addUsername": "lo'wI' pong",
+    "group.pickUser": "lo'wI' pong yIwIv",
     "group.makeManager": "ghomwI' yIchoH",
     "group.makeMember": "puq yIchoH",
     "group.manager": "ghomwI'",
@@ -2466,8 +3713,8 @@
   // The catalogue both the UI and tests/check-i18n.js read. German is
   // first wherever the languages are ordered (switcher, this map); English
   // is the default language and the fallback dictionary in t().
-  var LANGS = { de: DE, en: EN, fr: FR, tlh: TLH };
-  var CODES = ["de", "en", "fr", "tlh"];
+  var LANGS = { de: DE, en: EN, es: ES, fr: FR, it: IT, tlh: TLH };
+  var CODES = ["de", "en", "es", "fr", "it", "tlh"];
   var STORAGE_KEY = "fxcloud.lang";
   var currentCode = "en";
 
@@ -2480,7 +3727,7 @@
   }
 
   /** Locale tag for date/number formatting, or undefined for the browser's. */
-  var LOCALES = { de: "de-DE", fr: "fr-FR" }; // tlh has no Intl locale: browser default
+  var LOCALES = { de: "de-DE", es: "es-ES", fr: "fr-FR", it: "it-IT" }; // tlh has no Intl locale: browser default
   function dateLocale() {
     return LOCALES[currentCode];
   }
@@ -2564,9 +3811,9 @@
   }
 
   /*
-   * The flags, drawn as inline SVG: three stripes for Germany, a
-   * tricolore for French, a simplified Union Jack for English.
-   * Deliberately not emoji - Windows
+   * The flags, drawn as inline SVG: three stripes for Germany, the two
+   * tricolores for French and Italian, red-yellow-red for Spanish, a
+   * simplified Union Jack for English. Deliberately not emoji - Windows
    * renders regional-indicator pairs as the letters "DE"/"GB" instead of a
    * flag, and the point of a flag is that it reads at a glance everywhere.
    */
@@ -2584,6 +3831,20 @@
         '<rect width="1" height="2" x="0" fill="#002395"/>' +
         '<rect width="1" height="2" x="1" fill="#FFFFFF"/>' +
         '<rect width="1" height="2" x="2" fill="#ED2939"/></svg>';
+    }
+    if (code === "es") {
+      // Spain: red-yellow-red, the yellow half as wide as both reds.
+      return '<svg viewBox="0 0 4 2" width="18" height="11" aria-hidden="true">' +
+        '<rect width="1" height="2" x="0" fill="#AA151B"/>' +
+        '<rect width="2" height="2" x="1" fill="#F1BF00"/>' +
+        '<rect width="1" height="2" x="3" fill="#AA151B"/></svg>';
+    }
+    if (code === "it") {
+      // Italy: the other tricolore - green, white, red, vertical.
+      return '<svg viewBox="0 0 3 2" width="18" height="11" aria-hidden="true">' +
+        '<rect width="1" height="2" x="0" fill="#009246"/>' +
+        '<rect width="1" height="2" x="1" fill="#FFFFFF"/>' +
+        '<rect width="1" height="2" x="2" fill="#ED2937"/></svg>';
     }
     if (code === "tlh") {
       // The Empire's flag: red field, the black trefoil - three notched
@@ -2606,7 +3867,7 @@
   }
 
   // The language's own name for itself, one per flag button.
-  var ENDONYMS = { de: "Deutsch", en: "English", fr: "Fran\u00e7ais", tlh: "tlhIngan Hol" };
+  var ENDONYMS = { de: "Deutsch", en: "English", es: "Espa\u00f1ol", fr: "Fran\u00e7ais", it: "Italiano", tlh: "tlhIngan Hol" };
 
   function endonym(code) {
     return ENDONYMS[code] || ENDONYMS.en;
