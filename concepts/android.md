@@ -453,7 +453,9 @@ auto-upload Nextcloud never quite managed.
   periodic worker (15 minutes - the platform's own floor). No
   foreground service, no notification permission: battery and Play
   policy stay clean, and the status screen is the truth - last run
-  (uploaded / skipped / failed), next run, per-rule.
+  (uploaded / changed / unchanged / baselined / failed), a
+  **Details** view with every failed file and its reason (the log
+  question answered on the rule itself), next run, per-rule.
 - **The screen:** user menu -> "Folder sync": the rules (source,
   target, toggle, last/next run, last result), add = pick tree +
   pick target, per-rule Sync now. A failure keeps its message on

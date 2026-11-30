@@ -53,7 +53,10 @@ data class SyncRule(
     val createdAt: Long = System.currentTimeMillis(),
     var lastRunAt: Long? = null,
     var lastResult: String? = null,
-    var lastError: String? = null
+    var lastError: String? = null,
+    /** The last run's failed files with their reasons (null when the
+     *  run had none - the details view only exists for a reason). */
+    var lastDetails: String? = null
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -67,6 +70,7 @@ data class SyncRule(
         .put("lastRunAt", lastRunAt ?: JSONObject.NULL)
         .put("lastResult", lastResult ?: JSONObject.NULL)
         .put("lastError", lastError ?: JSONObject.NULL)
+        .put("lastDetails", lastDetails ?: JSONObject.NULL)
 
     companion object {
         fun fromJson(o: JSONObject) = SyncRule(
@@ -80,7 +84,8 @@ data class SyncRule(
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
             lastRunAt = if (o.isNull("lastRunAt")) null else o.getLong("lastRunAt"),
             lastResult = if (o.isNull("lastResult")) null else o.getString("lastResult"),
-            lastError = if (o.isNull("lastError")) null else o.getString("lastError")
+            lastError = if (o.isNull("lastError")) null else o.getString("lastError"),
+            lastDetails = if (o.isNull("lastDetails")) null else o.getString("lastDetails")
         )
     }
 }
@@ -155,15 +160,32 @@ object SyncEngine {
     data class Report(
         val uploaded: Int,
         val updated: Int,
+        /** Seen and unchanged: files that already sit on the server. */
         val skipped: Int,
+        /** Watermark baselines: files the folder already had when the
+         *  rule was made - never uploaded, and now named as such. */
+        val baselined: Int,
         val failed: Int,
+        /** The first twenty failures as "file - reason" (the details
+         *  view's content; the count in `failed` covers the rest). */
+        val failures: List<String>,
         val error: String?
     ) {
         fun summary(): String = buildString {
             append(uploaded).append(" uploaded, ")
             append(updated).append(" changed, ")
-            append(skipped).append(" skipped")
+            append(skipped).append(" unchanged")
+            if (baselined > 0) append(", ").append(baselined).append(" baselined")
             if (failed > 0) append(", ").append(failed).append(" failed")
+        }
+
+        /** The summary plus every failed file with its reason - the
+         *  answer to "why did nothing happen" without a log file. */
+        fun details(): String = buildString {
+            append(summary())
+            failures.forEach { append("\n- ").append(it) }
+            val more = failed - failures.size
+            if (more > 0) append("\n... and ").append(more).append(" more")
         }
     }
 
@@ -286,8 +308,10 @@ object SyncEngine {
         var uploaded = 0
         var updated = 0
         var skipped = 0
+        var baselined = 0
         var failed = 0
         var lastError: String? = null
+        val failures = ArrayList<String>()
         val treeUri = Uri.parse(rule.treeUri)
         val manifest = SyncStore.loadManifest(filesDir, rule.id)
 
@@ -321,9 +345,12 @@ object SyncEngine {
             return key
         }
 
-        fun note(e: Throwable) {
+        fun note(name: String, e: Throwable) {
             failed++
             lastError = e.message ?: "Sync failed"
+            if (failures.size < 20) {
+                failures.add("$name - ${e.message ?: "failed"}")
+            }
         }
 
         fun walk(sourceDoc: String, prefix: String, serverParent: Long?) {
@@ -361,7 +388,7 @@ object SyncEngine {
                                             .put("d", true)
                                     }
                                 } catch (e: Throwable) {
-                                    note(e)
+                                    note(name, e)
                                     null
                                 }
                             }
@@ -378,7 +405,7 @@ object SyncEngine {
                     // the camera-roll case, where the files that predate
                     // the rule are exactly what should go up.
                     if (unchanged && (synced || !rule.includeExisting)) {
-                        skipped++
+                        if (synced) skipped++ else baselined++
                         continue
                     }
                     if (entry == null && !rule.includeExisting &&
@@ -388,7 +415,7 @@ object SyncEngine {
                         // become the baseline without an upload; edited
                         // later, they upload like any change.
                         manifest[path] = JSONObject().put("s", size).put("m", mtime)
-                        skipped++
+                        baselined++
                         continue
                     }
                     progress(name)
@@ -422,7 +449,7 @@ object SyncEngine {
                         manifest[path] = fresh
                         if (wasSynced) updated++ else uploaded++
                     } catch (e: Throwable) {
-                        note(e) // the old manifest entry survives: retried
+                        note(name, e) // the old manifest entry survives: retried
                     }
                 }
             }
@@ -432,10 +459,10 @@ object SyncEngine {
             val rootDoc = DocumentsContract.getTreeDocumentId(treeUri)
             walk(rootDoc, "", rule.targetId)
         } catch (e: Throwable) {
-            note(e) // the tree itself is gone or unreadable
+            note("(tree)", e) // the tree itself is gone or unreadable
         }
         SyncStore.saveManifest(filesDir, rule.id, manifest)
-        return Report(uploaded, updated, skipped, failed, lastError)
+        return Report(uploaded, updated, skipped, baselined, failed, failures, lastError)
     }
 }
 
@@ -474,6 +501,8 @@ class FolderSyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, par
                 rule.lastRunAt = System.currentTimeMillis()
                 rule.lastResult = report.summary()
                 rule.lastError = report.error
+                rule.lastDetails =
+                    if (report.failures.isNotEmpty()) report.details() else null
             } catch (e: Throwable) {
                 rule.lastError = e.message ?: "Sync failed"
             }
