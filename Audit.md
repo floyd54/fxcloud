@@ -53,6 +53,9 @@ side-channel attacks against WebCrypto/Argon2 implementations.
 | F12 | SQLite `synchronous = NORMAL`: power loss may cost recent writes | Info | accepted |
 | F13 | login password crosses one redirect via sessionStorage | Info | accepted |
 | F14 | Basic-auth verdict cache is keyed by a non-cryptographic hash | Info | accepted |
+| F15 | `/api/version` discloses the build version without a session | Info | accepted |
+| F16 | `/api/files/thumb` decode cost has no per-user rate limit | Info | accepted (with F9) |
+| F17 | `kamadak-exif` parses untrusted EXIF in-process | Info | accepted (pinned, watched) |
 
 ## Findings in detail
 
@@ -464,6 +467,98 @@ non-cryptographic `DefaultHasher`. The code documents why this is safe:
 a cache hit still has to match the stored Argon2id hash of the account,
 and reaching a hit at all requires a credential pair that already
 verified once within the TTL. Keys never leave the map unverified.
+
+### F15 - `/api/version` discloses the build version without a session (Info, accepted)
+
+The About dialog needs the server's version next to the app's, and
+the endpoint answers without a session dance. A version string is
+reconnaissance-minor - it names the build, not a route, a config or
+a boundary - and the same number ships in every release title
+anyway. Accepted alongside F9 and F11; if it ever annoys, gating it
+behind the session is free (About is post-login).
+
+### F16 - `/api/files/thumb` decode cost has no per-user rate limit (Info, accepted)
+
+Rendering a thumbnail is the most expensive read in the server (full
+decode + resize + encode) and it is reachable per request by any
+authenticated reader of that row. This is the same family as F9, and
+the bounding that F9 lacks exists per request here: a decode budget
+(20k px a side, 256 MB allocation), a 50 MB input cap, a 32 MB LRU
+that absorbs repeats, and - decisively - `open_blob` runs *before*
+the cache lookup, so a caller can never spend CPU on bytes they
+cannot read. Accepted with F9.
+
+### F17 - `kamadak-exif` parses untrusted EXIF in-process (Info, accepted)
+
+The orientation reader (`jpeg_orientation`) hands attacker-controlled
+bytes to `kamadak-exif` 0.6.2, a segment parser with no pixel decode,
+alongside `image` 0.25.10 doing the actual decode under its own
+limits. Both are pinned in `Cargo.lock`; this is the ordinary
+dependency posture (F14's spirit), noted so a future advisory lands
+in front of a human rather than in a changelog nobody reads. Watched.
+
+## Review round: v0.4.9 – v0.4.14 (2026-11-30)
+
+A second pass over everything the last seven releases added, at the
+v0.4.14 tree. Battery first (the numbers below), then surface by
+surface: **920** suite checks, **99** workspace tests (two of them
+the thumbnail's EXIF parser), **16** JVM vectors, `lintRelease`
+clean (including every locale's completeness), `gen-help --check`
+green, `fmt`/`clippy` clean.
+
+- **`/api/files/thumb`** - auth path is `open_blob` (owner and
+  shares) *before* any cache access; encrypted rows refused
+  (key-blind); non-images 404; SVG never reaches the rasterizer;
+  input capped at 50 MB, decode budgeted (20k px / 256 MB); cache
+  is a 32 MB in-memory LRU keyed `id:size:max` - shared only among
+  readers who could fetch the bytes anyway, and gone on every
+  restart; `Cache-Control: private, immutable` (the identity
+  carries the size, so a rewritten row misses naturally); query
+  parameters clamped (`max` 64..1024, `sz` identity-only, `id`
+  i64); error texts generic. **Clean.**
+- **`/api/version`** - F15; otherwise static and unauthenticated by
+  design.
+- **Language chain** - banner text is HTML-escaped at render (the
+  `banner_html` pin holds), `?lang=` and the cookie are validated
+  against `UI_LANGS`, and the banner env knobs are operator text,
+  never markup. **No injection surface.**
+- **App locales** - the stored pref goes through
+  `Locale.forLanguageTag` into a `createConfigurationContext`; it
+  is app-private state, touches no URL or HTML, and the resource
+  strings pass aapt's escaping. **Clean.**
+- **Grid + timeline (web)** - names and dates go into
+  `textContent` (no `innerHTML` on any tile path), tile URLs are
+  our endpoint with numeric parameters, `viewMode` from
+  localStorage is whitelisted before use, and the encrypted
+  thumbnails are canvas-downscaled blobs of bytes the tab already
+  decrypted - same-origin, untainted, never uploaded anywhere.
+  **Clean.**
+- **Grid + timeline (app)** - the plaintext tile is the thumb
+  endpoint with the session; the encrypted tile reuses the
+  preview's own `download`+`decryptBody` path; the bitmap LRU is
+  count-capped and keyed by id:size. **Clean.**
+- **Folder sync** - the SAF grant is scoped to the picked tree; the
+  manifest is app-private and holds paths and server ids, never
+  secrets; key material never touches storage (DECISION 7 held -
+  `SyncKeys` is memory-only and the worker says "Locked" instead of
+  inventing one); the periodic worker rebuilds only the session
+  from prefs and stops quietly when it is gone. **Clean.**
+- **Rename** - the flagged-row path wraps the name under the
+  parent's key and sends the blob; the plaintext name never travels
+  in that case, and a locked tab refuses before any request.
+  **Clean.**
+- **README banner** - `mdToHtml` escapes every text node (pinned),
+  the banner carries content only (the repeated heading is gone),
+  and the whole path is decoration: failures show nothing.
+  **Clean.**
+- **About** - static content, a fixed GitHub URL out through
+  `window.open(..., "noopener")` / `ACTION_VIEW`. **Clean.**
+
+Re-validation of the standing posture: the suite still pins F1's
+dummy-hash timing path, F2's headers, F3's session busting, F7's
+checksummed installer, F8's origin warning, F10's uniform verdict
+and the error-code contract - all 920 green at this tree. No new
+actionable finding; F15–F17 are the honest notes of the pass.
 
 ## What is already solid
 
