@@ -16,6 +16,9 @@ data class Row(
     val encVersion: Int,
     val encKey: String?,
     val mime: String?,
+    /** The row's last change as the server sends it (ISO) - the
+     *  date sort orders by it, lexicographic = chronological. */
+    val modifiedAt: String? = null,
     /** The group this row belongs to when the listing joined it -
      *  the root's badge (groups.md section6). */
     val groupName: String? = null
@@ -32,6 +35,8 @@ data class Row(
             encVersion = o.optInt("enc_version", 0),
             encKey = if (o.isNull("enc_key")) null else o.getString("enc_key"),
             mime = if (o.isNull("mime")) null else o.getString("mime"),
+            modifiedAt = if (o.isNull("modified_at")) null
+            else o.getString("modified_at"),
             groupName = if (o.isNull("group_name")) null else o.getString("group_name")
         )
     }

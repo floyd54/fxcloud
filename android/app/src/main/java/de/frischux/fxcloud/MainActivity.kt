@@ -121,7 +121,10 @@ private enum class Kind { IMAGE, TEXT, PDF, HTML, OTHER }
 
 /** What the plus-menu in the path bar creates (S5 parity; the
  *  group folder is the groups slice). */
-private enum class CreateKind { FOLDER, FILE, GROUP_FOLDER, GROUP, GROUP_RENAME }
+private enum class CreateKind { FOLDER, FILE, GROUP_FOLDER, GROUP, GROUP_RENAME, ROW_RENAME }
+
+/** The list's sort key (the Sort menu in the path bar). */
+private enum class SortKey { NAME, SIZE, MODIFIED }
 
 /** The extension tables of the web's PREVIEW_EXT, minus what the app
  *  cannot render in-process (video/audio say so instead; html has its
@@ -258,6 +261,10 @@ class MainActivity : FragmentActivity() {
      *  rows (Nextcloud style); null in every folder without one. */
     private var readmeBanner by mutableStateOf<String?>(null)
     private var parent by mutableStateOf<Long?>(null)
+    /** The list's sort: folders first always (the server's rule),
+     *  then the key - the direction flips the key only. */
+    private var sortKey by mutableStateOf(SortKey.NAME)
+    private var sortAsc by mutableStateOf(true)
 
     /** Non-null replaces the whole list area with the S3b preview. */
     /** The open preview - and its load generation. Every write of
@@ -780,6 +787,27 @@ class MainActivity : FragmentActivity() {
 
     // ---------------------------------------------------------------- listing
 
+    /** The comparator behind every listing order: folders first, then
+     *  the chosen key; the direction flips the key only, never the
+     *  folder bias (a descending name sort still keeps dirs on top). */
+    private fun rowComparator(): Comparator<Row> {
+        val dirsFirst = Comparator<Row> { a, b ->
+            (if (a.isDir) 0 else 1) - (if (b.isDir) 0 else 1)
+        }
+        val byKey: Comparator<Row> = when (sortKey) {
+            SortKey.NAME -> compareBy { it.name.lowercase() }
+            SortKey.SIZE -> compareBy { it.size }
+            SortKey.MODIFIED -> compareBy { it.modifiedAt ?: "" }
+        }
+        return dirsFirst.then(if (sortAsc) byKey else byKey.reversed())
+    }
+
+    /** Re-sort the rows already on screen (the Sort menu's action -
+     *  no refetch, and the gallery follows the same order). */
+    private fun resort() {
+        rows = rows.sortedWith(rowComparator())
+    }
+
     private fun loadTree() {
         val c = api ?: return
         val target = parent
@@ -804,11 +832,10 @@ class MainActivity : FragmentActivity() {
                         parsed[i] = parsed[i].copy(name = Chain.decryptName(c, rk, parsed[i]))
                     }
                 }
-                // The server orders rows by blob under a flag (S3 names-at-
-                // rest); restore name order here, directories first.
-                parsed.sortWith(
-                    compareBy({ if (it.isDir) 0 else 1 }, { it.name.lowercase() })
-                )
+                // The server orders rows by blob under a flag (S3 names-
+                // rest); restore the human order here - folders first,
+                // then whatever the Sort menu currently says.
+                parsed.sortWith(rowComparator())
 
                 val crumbArr: JSONArray = if (target == null) {
                     JSONArray().put(
@@ -1158,6 +1185,48 @@ class MainActivity : FragmentActivity() {
         namesEnc: Boolean
     ) {
         SyncEngine.pushFile(c, rootKey, target, name, bytes, namesEnc)
+    }
+
+    /** Rename one row: plaintext straight through, a name-at-rest row
+     *  wrapped under its parent's key like every other write in a
+     *  flagged folder (the server only ever stores the blob - the
+     *  plaintext name never travels). The dialog prefills the
+     *  decrypted name, so the wrap happens on whatever comes back. */
+    private fun renameRow(row: Row, newName: String) {
+        val c = api ?: return
+        if (busy || newName.isBlank() || newName == row.name) return
+        if (row.nameEnc != 0 && rootKey == null) {
+            notice = "Locked - unlock first"
+            return
+        }
+        busy = true
+        notice = null
+        Thread {
+            try {
+                val stored = if (row.nameEnc != 0) {
+                    val key = rootKey
+                        ?: throw RuntimeException("Locked - unlock first")
+                    val parentKey = Chain.keyFor(c, key, row.parentId)
+                    val wrapped = FxCore.wrapChild(
+                        parentKey, row.id, newName.toByteArray(Charsets.UTF_8)
+                    )
+                    java.util.Base64.getUrlEncoder().encodeToString(wrapped)
+                } else {
+                    newName
+                }
+                c.rename(row.id, stored)
+                runOnUiThread {
+                    busy = false
+                    loadTree()
+                    notice = "Renamed to $newName"
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = "Rename failed: ${e.message}"
+                }
+            }
+        }.start()
     }
 
     /** One, a multi-selection or a whole selection: every URI is read,
@@ -1569,6 +1638,12 @@ class MainActivity : FragmentActivity() {
                         rowMenu = null
                         startTransfer(listOf(row), copy = false)
                     }
+                    ActionRow("Rename") {
+                        rowMenu = null
+                        createTargetId = row.id
+                        createName = row.name
+                        createDialog = CreateKind.ROW_RENAME
+                    }
                     ActionRow("Delete", danger = true) {
                         rowMenu = null
                         deleteConfirm = listOf(row)
@@ -1892,6 +1967,7 @@ class MainActivity : FragmentActivity() {
                         CreateKind.GROUP_FOLDER -> "New group folder"
                         CreateKind.GROUP -> "New group"
                         CreateKind.GROUP_RENAME -> "Rename group"
+                        CreateKind.ROW_RENAME -> "Rename"
                     }
                 )
             },
@@ -1907,6 +1983,7 @@ class MainActivity : FragmentActivity() {
                                     CreateKind.GROUP_FOLDER -> "Folder name"
                                     CreateKind.GROUP -> "Group name"
                                     CreateKind.GROUP_RENAME -> "New name"
+                                    CreateKind.ROW_RENAME -> "New name"
                                 }
                             )
                         },
@@ -1979,11 +2056,20 @@ class MainActivity : FragmentActivity() {
                                     }
                                 }
                             }
+                            CreateKind.ROW_RENAME -> {
+                                val target = createTargetId
+                                val r = rows.find { it.id == target }
+                                if (r != null) renameRow(r, name)
+                            }
                             else -> createRow(kind, name)
                         }
                     }
                 }) {
-                    Text(if (kind == CreateKind.GROUP_RENAME) "Rename" else "Create")
+                    Text(
+                        if (kind == CreateKind.GROUP_RENAME ||
+                            kind == CreateKind.ROW_RENAME
+                        ) "Rename" else "Create"
+                    )
                 }
             },
             dismissButton = {
@@ -4469,6 +4555,42 @@ class MainActivity : FragmentActivity() {
                         fontWeight = if (showHidden) FontWeight.SemiBold
                         else FontWeight.Normal
                     )
+                }
+                var sortOpen by remember { mutableStateOf(false) }
+                Box {
+                    TextButton({ sortOpen = true }, enabled = !busy) { Text("Sort") }
+                    DropdownMenu(sortOpen, { sortOpen = false }) {
+                        fun pick(k: SortKey, asc: Boolean) {
+                            sortKey = k
+                            sortAsc = asc
+                            sortOpen = false
+                            resort()
+                        }
+                        DropdownMenuItem(
+                            { Text("Name (A to Z)") },
+                            onClick = { pick(SortKey.NAME, true) }
+                        )
+                        DropdownMenuItem(
+                            { Text("Name (Z to A)") },
+                            onClick = { pick(SortKey.NAME, false) }
+                        )
+                        DropdownMenuItem(
+                            { Text("Size (largest first)") },
+                            onClick = { pick(SortKey.SIZE, false) }
+                        )
+                        DropdownMenuItem(
+                            { Text("Size (smallest first)") },
+                            onClick = { pick(SortKey.SIZE, true) }
+                        )
+                        DropdownMenuItem(
+                            { Text("Date (newest first)") },
+                            onClick = { pick(SortKey.MODIFIED, false) }
+                        )
+                        DropdownMenuItem(
+                            { Text("Date (oldest first)") },
+                            onClick = { pick(SortKey.MODIFIED, true) }
+                        )
+                    }
                 }
                 when {
                     syncPickingTarget -> {
