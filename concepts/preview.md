@@ -66,3 +66,37 @@ cannot write it back (ENCRYPTION.md).
   "content sniffing: the bytes decide the stored type", "text editor",
   "editor: unsaved-changes dialog", "create new text files",
   "gallery arrows (lightbox navigation)".
+
+## 6. The grid view (tiles)
+
+The Kachelansicht, from field feedback: a folder synced from a
+phone holds hundreds of images, and a name list cannot be
+reviewed. Both surfaces grow a view toggle - the web's toolbar
+(remembered in `localStorage`), the app's path bar (remembered in
+prefs) - rendering the *same* listing (hidden filter and sort
+unchanged, folders first) as tiles.
+
+- **Thumbnails are server-side** (`GET /api/files/thumb?id=&max=&sz=`):
+  the preview's access path and its key-blind refusals, then
+  decode -> `thumbnail(max)` -> JPEG q80 behind an in-memory LRU
+  (32 MB, oldest-first). The cache identity carries the row's
+  size, so a rewritten row misses naturally and the answer is
+  honestly `Cache-Control: immutable`. A decode budget (20k px a
+  side, 256 MB) keeps a decompression bomb bounded. Without this
+  endpoint a tile grid would stream full images - hundreds of
+  megabytes to review hundreds of photos, the very problem.
+- **Encrypted rows show an icon tile** (the server cannot shrink
+  what it cannot read) and open on click through the lightbox's
+  client-side decrypt exactly as before. Client-side decrypt
+  thumbnails are an accepted later step.
+- **Click = the row's own dispatch**: folders open, previews open
+  in the lightbox (the gallery arrows already walk the folder -
+  review flow: sort by date, open the newest, step through), office
+  rows open in the engine. Empty listings keep the table's
+  empty-state message (the web's trick: the table stays visible
+  when there is nothing to tile).
+- The tile request itself is never gated on plaintext - only the
+  *request* skips encrypted rows; the tile never refuses a click.
+
+API: `GET /api/files/thumb` (see [API.md](../API.md)). Tests:
+`tests/suite.sh` "the grid view's tiles come from /api/files/thumb".
