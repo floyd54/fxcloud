@@ -2341,7 +2341,8 @@ class MainActivity : FragmentActivity() {
                     // Endonyms, static like the web's switcher; an empty
                     // code is the system default.
                     listOf(
-                        "" to "System", "en" to "English", "de" to "Deutsch"
+                        "" to "System", "en" to "English",
+                        "de" to "Deutsch", "fr" to "Français"
                     ).forEach { (code, label) ->
                         val active = langPref == code
                         TextButton({ applyLangPref(code) }, enabled = !busy) {
