@@ -224,4 +224,7 @@
     <string name="view">View</string>
     <string name="view_grid">Grid</string>
     <string name="view_list">List</string>
+    <string name="view_timeline">Timeline</string>
+    <string name="timeline_newest">Newest first</string>
+    <string name="timeline_oldest">Oldest first</string>
 </resources>

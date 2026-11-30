@@ -222,4 +222,7 @@
     <string name="view">Ver</string>
     <string name="view_grid">Cuadrícula</string>
     <string name="view_list">Lista</string>
+    <string name="view_timeline">Cronología</string>
+    <string name="timeline_newest">Los más recientes primero</string>
+    <string name="timeline_oldest">Los más antiguos primero</string>
 </resources>

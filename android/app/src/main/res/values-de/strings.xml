@@ -222,4 +222,7 @@
     <string name="view">Ansehen</string>
     <string name="view_grid">Raster</string>
     <string name="view_list">Liste</string>
+    <string name="view_timeline">Zeitleiste</string>
+    <string name="timeline_newest">Neueste zuerst</string>
+    <string name="timeline_oldest">Älteste zuerst</string>
 </resources>

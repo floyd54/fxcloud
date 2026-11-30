@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.LazyColumn
@@ -272,8 +273,10 @@ class MainActivity : FragmentActivity() {
      *  then the key - the direction flips the key only. */
     private var sortKey by mutableStateOf(SortKey.NAME)
     private var sortAsc by mutableStateOf(true)
-    /** The grid view (Kachelansicht): tiles instead of rows. */
-    private var gridMode by mutableStateOf(false)
+    /** The view mode (list / grid / timeline) and the timeline's
+     *  direction (default: newest first). */
+    private var viewMode by mutableStateOf("list")
+    private var timelineDesc by mutableStateOf(true)
     /** Tiles' decoded thumbnails: a small LRU keyed by the endpoint's
      *  identity (id:size), so a rewritten row misses naturally and the
      *  grid never keeps megabytes of decoded photos around. */
@@ -543,7 +546,10 @@ class MainActivity : FragmentActivity() {
             override fun handleOnBackPressed() = goBack()
         })
         showHidden = prefs.getBoolean("showhidden", false)
-        gridMode = prefs.getBoolean("viewmode", false)
+        // The old boolean pref maps onto the three-way view mode.
+        viewMode = prefs.getString("viewmode_str", null)
+            ?: if (prefs.getBoolean("viewmode", false)) "grid" else "list"
+        timelineDesc = prefs.getBoolean("timedir", true)
         try {
             setContentView(R.layout.activity_main)
             // The header mirrors the web's topbar: the trash as a
@@ -3407,6 +3413,24 @@ class MainActivity : FragmentActivity() {
         java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
             .format(java.util.Date(at))
 
+    /** The day a photo belongs to, in the reader's timezone - the
+     *  timeline's grouping key and heading (the server stamps UTC). */
+    private fun localDayOf(iso: String?): String {
+        val s = iso ?: return ""
+        return try {
+            val cut = s.trimEnd('Z').take(19)
+            val utc = java.text.SimpleDateFormat(
+                "yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US
+            )
+            utc.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            val d = utc.parse(cut) ?: return s.take(10)
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+                .format(d)
+        } catch (e: Throwable) {
+            s.take(10)
+        }
+    }
+
     /** ISO timestamp -> "2026-11-20 09:15" (UTC as stored). */
     private fun formatDate(iso: String): String =
         if (iso.length >= 16) iso.replace('T', ' ').take(16) else iso
@@ -4773,12 +4797,23 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 TextButton({
-                    gridMode = !gridMode
-                    prefs.edit().putBoolean("viewmode", gridMode).apply()
+                    // The label names the NEXT view: one tap each -
+                    // list, grid, timeline, list.
+                    viewMode = when (viewMode) {
+                        "list" -> "grid"
+                        "grid" -> "timeline"
+                        else -> "list"
+                    }
+                    prefs.edit().putString("viewmode_str", viewMode).apply()
                 }, enabled = !busy) {
                     Text(
-                        if (gridMode) getString(R.string.view_list)
-                        else getString(R.string.view_grid)
+                        getString(
+                            when (viewMode) {
+                                "list" -> R.string.view_grid
+                                "grid" -> R.string.view_timeline
+                                else -> R.string.view_list
+                            }
+                        )
                     )
                 }
                 when {
@@ -4814,20 +4849,62 @@ class MainActivity : FragmentActivity() {
             readmeBanner?.let { html ->
                 ReadmeBanner(html)
             }
-            // The grid view (Kachelansicht): thumbnails from
-            // /api/files/thumb in the same order and with the same
-            // click dispatch as the list. With nothing to show the
-            // table keeps its empty-state message (the web's trick).
+            // The tile views: the grid (thumbnails from
+            // /api/files/thumb) and the timeline (the same tiles under
+            // the day's heading, newest first by default) - same order
+            // rules and the same click dispatch as the list. With
+            // nothing to show the table keeps its empty-state message
+            // (the web's trick).
             val visible =
                 if (showHidden) rows
                 else rows.filter { !it.name.startsWith(".") }
-            if (gridMode && visible.isNotEmpty()) {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 104.dp),
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(4.dp)
-                ) {
-                    items(visible, key = { it.id }) { row -> GridTile(row) }
+            if (viewMode != "list" && visible.isNotEmpty()) {
+                if (viewMode == "timeline") {
+                    val ordered = visible.sortedBy { it.modifiedAt ?: "" }
+                    val byDate = if (timelineDesc) ordered.reversed() else ordered
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 104.dp),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(4.dp)
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "order") {
+                            TextButton({
+                                timelineDesc = !timelineDesc
+                                prefs.edit().putBoolean("timedir", timelineDesc).apply()
+                            }, enabled = !busy) {
+                                Text(
+                                    if (timelineDesc) getString(R.string.timeline_newest)
+                                    else getString(R.string.timeline_oldest)
+                                )
+                            }
+                        }
+                        var lastDay: String? = null
+                        byDate.forEach { row ->
+                            val day = localDayOf(row.modifiedAt)
+                            if (day != lastDay) {
+                                lastDay = day
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "h$day") {
+                                    Text(
+                                        day.ifEmpty { "-" },
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                            .copy(alpha = 0.6f),
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                                    )
+                                }
+                            }
+                            item(key = "t${row.id}") { GridTile(row) }
+                        }
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 104.dp),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(4.dp)
+                    ) {
+                        items(visible, key = { it.id }) { row -> GridTile(row) }
+                    }
                 }
             } else LazyColumn(Modifier.weight(1f)) {
                 // The web's renderRows rule: dot-entries only with the

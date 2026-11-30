@@ -411,6 +411,28 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
   -webkit-box-orient: vertical;
   word-break: break-all;
 }
+/* The timeline: a day's heading across the whole grid, and the
+   direction toggle that lives in the same row shape. */
+.file-grid .tile-day {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 2px 0;
+  color: var(--muted);
+}
+.file-grid .tile-day-btn {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  cursor: pointer;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 12px;
+  width: max-content;
+}
+.file-grid .tile-day-btn:hover { border-color: var(--accent); }
 
 .empty {
   text-align: center;

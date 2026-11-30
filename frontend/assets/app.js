@@ -308,6 +308,13 @@
   let viewMode = "list";
   try {
     viewMode = window.localStorage.getItem("fxcloud.view") || "list";
+    if (!["list", "grid", "timeline"].includes(viewMode)) viewMode = "list";
+  } catch (e) {
+    /* private mode: the choice simply does not survive */
+  }
+  let timelineDesc = true;
+  try {
+    timelineDesc = window.localStorage.getItem("fxcloud.timeline") !== "asc";
   } catch (e) {
     /* private mode: the choice simply does not survive */
   }
@@ -348,88 +355,152 @@
     return url;
   }
 
+  function buildTile(entry) {
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = "tile";
+    // The thumbnail request is for plaintext images only (the server
+    // is key-blind) - but a TILE is never gated on plaintext: the
+    // icon case falls through to the lightbox's client-side decrypt.
+    const needsIcon =
+      entry.is_dir ||
+      entry.enc_version > 0 ||
+      previewKind(entry.name, entry.mime) !== "image";
+    const isEncImage =
+      !entry.is_dir && entry.enc_version > 0 &&
+      previewKind(entry.name, entry.mime) === "image";
+    if (!needsIcon) {
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.alt = entry.name;
+      img.src =
+        "/api/files/thumb?id=" + entry.id +
+        "&max=320&sz=" + entry.size;
+      tile.appendChild(img);
+    } else {
+      const icon = document.createElement("div");
+      icon.className = "tile-icon";
+      icon.textContent = entry.is_dir
+        ? "📁"
+        : entry.enc_version > 0 ? "🔒" : "📄";
+      tile.appendChild(icon);
+      // An encrypted image swaps its lock for the real thumbnail
+      // once the decrypt-and-shrink job lands (and stays a lock if
+      // it never does - locked, undecodable, cancelled).
+      if (isEncImage) {
+        tile.__thumbLoad = async () => {
+          try {
+            const url = await encThumbUrl(entry);
+            const img = document.createElement("img");
+            img.alt = entry.name;
+            img.src = url;
+            if (tile.firstChild) tile.replaceChild(img, tile.firstChild);
+          } catch (e) {
+            /* the lock tile is the honest fallback */
+          }
+        };
+        if (thumbObserver) thumbObserver.observe(tile);
+        else tile.__thumbLoad();
+      }
+    }
+    const name = document.createElement("div");
+    name.className = "tile-name";
+    name.textContent = entry.name;
+    tile.appendChild(name);
+    // The row's own dispatch: folders open, previews open in the
+    // lightbox, office rows open in the engine.
+    tile.addEventListener("click", () => {
+      const perms = permsOf(entry);
+      if (!trashView && entry.is_dir) {
+        openFolder(entry.id, perms);
+      } else if (
+        !trashView && (perms & PERM_READ) && previewKind(entry.name, entry.mime)
+      ) {
+        openPreview(entry);
+      } else if (!trashView && canOffice(entry, perms)) {
+        openOffice(entry);
+      }
+    });
+    return tile;
+  }
+
+  // The day a photo belongs to, in the reader's own timezone (the
+  // server's timestamps are UTC) - the timeline's grouping key.
+  function dayKeyOf(iso) {
+    const d = new Date(iso || "");
+    if (isNaN(d)) return "";
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  function formatDaySafe(iso) {
+    const d = new Date(iso || "");
+    if (isNaN(d)) return "";
+    const loc = globalThis.I18N ? globalThis.I18N.dateLocale() : undefined;
+    return d.toLocaleDateString(loc, {
+      year: "numeric", month: "long", day: "numeric",
+    });
+  }
+
   function renderGrid(entries) {
     lastEntries = entries;
     const grid = document.getElementById("file-grid");
     const panel = document.querySelector(".panel");
-    const isGrid = viewMode === "grid";
+    const isTiles = viewMode !== "list";
     const toggle = document.getElementById("grid-toggle");
-    toggle.setAttribute("aria-pressed", String(isGrid));
+    toggle.setAttribute("aria-pressed", String(isTiles));
     const label = toggle.querySelector(".btn-label");
-    label.dataset.i18n = isGrid ? "view.list" : "view.grid";
+    // The label names the NEXT view: one tap each - list, grid,
+    // timeline, list.
+    const nextView = { list: "grid", grid: "timeline", timeline: "list" };
+    label.dataset.i18n = "view." + nextView[viewMode];
     label.textContent = t(label.dataset.i18n);
     // With nothing to show the table keeps its empty-state message.
-    grid.style.display = isGrid && entries.length ? "" : "none";
-    panel.style.display = isGrid && entries.length ? "none" : "";
-    if (!isGrid || !entries.length) return;
+    grid.style.display = isTiles && entries.length ? "" : "none";
+    panel.style.display = isTiles && entries.length ? "none" : "";
+    if (!isTiles || !entries.length) return;
     grid.innerHTML = "";
-    for (const entry of entries) {
-      const tile = document.createElement("button");
-      tile.type = "button";
-      tile.className = "tile";
-      // The thumbnail request is for plaintext images only (the server
-      // is key-blind) - but a TILE is never gated on plaintext: the
-      // icon case falls through to the lightbox's client-side decrypt.
-      const needsIcon =
-        entry.is_dir ||
-        entry.enc_version > 0 ||
-        previewKind(entry.name, entry.mime) !== "image";
-      const isEncImage =
-        !entry.is_dir && entry.enc_version > 0 &&
-        previewKind(entry.name, entry.mime) === "image";
-      if (!needsIcon) {
-        const img = document.createElement("img");
-        img.loading = "lazy";
-        img.alt = entry.name;
-        img.src =
-          "/api/files/thumb?id=" + entry.id +
-          "&max=320&sz=" + entry.size;
-        tile.appendChild(img);
-      } else {
-        const icon = document.createElement("div");
-        icon.className = "tile-icon";
-        icon.textContent = entry.is_dir
-          ? "📁"
-          : entry.enc_version > 0 ? "🔒" : "📄";
-        tile.appendChild(icon);
-        // An encrypted image swaps its lock for the real thumbnail
-        // once the decrypt-and-shrink job lands (and stays a lock if
-        // it never does - locked, undecodable, cancelled).
-        if (isEncImage) {
-          tile.__thumbLoad = async () => {
-            try {
-              const url = await encThumbUrl(entry);
-              const img = document.createElement("img");
-              img.alt = entry.name;
-              img.src = url;
-              if (tile.firstChild) tile.replaceChild(img, tile.firstChild);
-            } catch (e) {
-              /* the lock tile is the honest fallback */
-            }
-          };
-          if (thumbObserver) thumbObserver.observe(tile);
-          else tile.__thumbLoad();
+    if (viewMode === "timeline") {
+      // The timeline: the same tiles, ordered by date and grouped
+      // under the day - the review view for a camera dump. Newest
+      // first is the default; the button flips it.
+      const order = document.createElement("button");
+      order.type = "button";
+      order.className = "tile-day tile-day-btn";
+      order.dataset.i18n = timelineDesc ? "timeline.newest" : "timeline.oldest";
+      order.textContent = t(order.dataset.i18n);
+      order.addEventListener("click", () => {
+        timelineDesc = !timelineDesc;
+        try {
+          window.localStorage.setItem(
+            "fxcloud.timeline", timelineDesc ? "desc" : "asc"
+          );
+        } catch (e) {
+          /* private mode: the choice simply does not survive */
         }
-      }
-      const name = document.createElement("div");
-      name.className = "tile-name";
-      name.textContent = entry.name;
-      tile.appendChild(name);
-      // The row's own dispatch: folders open, previews open in the
-      // lightbox, office rows open in the engine.
-      tile.addEventListener("click", () => {
-        const perms = permsOf(entry);
-        if (!trashView && entry.is_dir) {
-          openFolder(entry.id, perms);
-        } else if (
-          !trashView && (perms & PERM_READ) && previewKind(entry.name, entry.mime)
-        ) {
-          openPreview(entry);
-        } else if (!trashView && canOffice(entry, perms)) {
-          openOffice(entry);
-        }
+        renderGrid(lastEntries);
       });
-      grid.appendChild(tile);
+      grid.appendChild(order);
+      const list = entries.slice().sort((a, b) => {
+        const ta = Date.parse(a.modified_at || "") || 0;
+        const tb = Date.parse(b.modified_at || "") || 0;
+        return timelineDesc ? tb - ta : ta - tb;
+      });
+      let lastDay = null;
+      for (const entry of list) {
+        const day = dayKeyOf(entry.modified_at);
+        if (day !== lastDay) {
+          lastDay = day;
+          const h = document.createElement("div");
+          h.className = "tile-day";
+          h.textContent = formatDaySafe(entry.modified_at) || "-";
+          grid.appendChild(h);
+        }
+        grid.appendChild(buildTile(entry));
+      }
+      return;
+    }
+    for (const entry of entries) {
+      grid.appendChild(buildTile(entry));
     }
   }
 
@@ -4739,7 +4810,8 @@
   // remembered like Show hidden - and the last listing repaints
   // without a round trip.
   document.getElementById("grid-toggle").addEventListener("click", () => {
-    viewMode = viewMode === "grid" ? "list" : "grid";
+    viewMode =
+      viewMode === "list" ? "grid" : viewMode === "grid" ? "timeline" : "list";
     try {
       window.localStorage.setItem("fxcloud.view", viewMode);
     } catch (e) {

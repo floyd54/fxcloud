@@ -222,4 +222,7 @@
     <string name="view">Afficher</string>
     <string name="view_grid">Grille</string>
     <string name="view_list">Liste</string>
+    <string name="view_timeline">Chronologie</string>
+    <string name="timeline_newest">Les plus récents d\'abord</string>
+    <string name="timeline_oldest">Les plus anciens d\'abord</string>
 </resources>

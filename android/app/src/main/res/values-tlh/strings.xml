@@ -222,4 +222,7 @@
     <string name="view">legh</string>
     <string name="view_grid">Grid</string>
     <string name="view_list">List</string>
+    <string name="view_timeline">Timeline</string>
+    <string name="timeline_newest">choH chu\'</string>
+    <string name="timeline_oldest">choH qab</string>
 </resources>

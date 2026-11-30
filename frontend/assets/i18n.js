@@ -68,6 +68,9 @@
     "view.list": "Liste",
 
     // dropzone (three pieces around the <strong>)
+    "view.timeline": "Zeitleiste",
+    "timeline.newest": "Neueste zuerst",
+    "timeline.oldest": "\u00c4lteste zuerst",
     "drop.a": "Dateien",
     "drop.b": "oder ganze Ordner",
     "drop.c": "hierher ziehen zum Hochladen - oder oben die Schaltfl\u00e4chen benutzen.",
@@ -681,6 +684,9 @@
     "view.list": "List",
 
     // dropzone (three pieces around the <strong>)
+    "view.timeline": "Timeline",
+    "timeline.newest": "Newest first",
+    "timeline.oldest": "Oldest first",
     "drop.a": "Drop files",
     "drop.b": "or whole folders",
     "drop.c": "here to upload, or use the upload buttons above.",
@@ -1297,6 +1303,9 @@
     "view.list": "Liste",
 
     // dropzone (three pieces around the <strong>)
+    "view.timeline": "Chronologie",
+    "timeline.newest": "Les plus r\u00e9cents d'abord",
+    "timeline.oldest": "Les plus anciens d'abord",
     "drop.a": "D\u00e9posez des fichiers",
     "drop.b": "ou des dossiers entiers",
     "drop.c": "ici pour les importer, ou utilisez les boutons ci-dessus.",
@@ -1919,6 +1928,9 @@
     "view.list": "Elenco",
 
     // dropzone (three pieces around the <strong>)
+    "view.timeline": "Cronologia",
+    "timeline.newest": "I pi\u00f9 recenti prima",
+    "timeline.oldest": "I pi\u00f9 vecchi prima",
     "drop.a": "Trascina qui i file",
     "drop.b": "o intere cartelle",
     "drop.c": "per caricarli, oppure usa i pulsanti qui sopra.",
@@ -2544,6 +2556,9 @@
     "view.list": "Lista",
 
     // dropzone (three pieces around the <strong>)
+    "view.timeline": "Cronolog\u00eda",
+    "timeline.newest": "Los m\u00e1s recientes primero",
+    "timeline.oldest": "Los m\u00e1s antiguos primero",
     "drop.a": "Arrastra aqu\u00ed archivos",
     "drop.b": "o carpetas enteras",
     "drop.c": "para subirlos, o usa los botones de arriba.",
@@ -3178,6 +3193,9 @@
     "view.list": "List",
 
     // dropzone (three pieces around the <strong>)
+    "view.timeline": "Timeline",
+    "timeline.newest": "choH chu'",
+    "timeline.oldest": "choH qab",
     "drop.a": "yIQong",
     "drop.b": "bIQroq",
     "drop.c": "chen - laDmeH qup yIlo'.",
