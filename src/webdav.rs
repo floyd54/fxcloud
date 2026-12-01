@@ -379,7 +379,7 @@ async fn put_file(
 
     // The body streams into a temp file; MAX_PUT_BYTES is a counted cap, not
     // a buffer size (S1): a 4 GiB PUT costs kilobytes of memory.
-    let (temp, sample, size) = match crate::web::routes::files::stream_body_to_temp(
+    let (temp, sample, size, content_hash) = match crate::web::routes::files::stream_body_to_temp(
         state,
         req.into_body(),
         MAX_PUT_BYTES as u64,
@@ -395,7 +395,16 @@ async fn put_file(
     };
 
     let outcome = put_finish(
-        state, owner_id, segments, &name, &parent, &existing, &temp, &sample, size,
+        state,
+        owner_id,
+        segments,
+        &name,
+        &parent,
+        &existing,
+        &temp,
+        &sample,
+        size,
+        &content_hash,
     )
     .await;
     match outcome {
@@ -425,6 +434,7 @@ async fn put_finish(
     temp: &Path,
     sample: &[u8],
     size: i64,
+    content_hash: &str,
 ) -> Result<Response, Response> {
     let declared = mime_guess::from_path(name).first().map(|m| m.to_string());
 
@@ -488,6 +498,14 @@ async fn put_finish(
                 if let Err(e) = state.files.commit_blob(old, temp).await {
                     return Err(e.into_response());
                 }
+                // The checksum of what was just written (migrations/025).
+                if let Err(e) = state
+                    .db
+                    .set_content_hash(old.id, content_hash.to_string())
+                    .await
+                {
+                    return Err(e.into_response());
+                }
             }
             Ok(StatusCode::NO_CONTENT.into_response())
         }
@@ -518,6 +536,14 @@ async fn put_finish(
                         // Failed upload rollback: the row never existed for the
                         // user, so drop it for good instead of trashing it.
                         let _ = state.db.hard_delete_entry(owner_id, entry.id).await;
+                        return Err(e.into_response());
+                    }
+                    // The checksum of what was just written (migrations/025).
+                    if let Err(e) = state
+                        .db
+                        .set_content_hash(entry.id, content_hash.to_string())
+                        .await
+                    {
                         return Err(e.into_response());
                     }
                     Ok((
@@ -799,6 +825,11 @@ async fn copy_node(
         // Filesystem-level copy (S1): the same permission check every read
         // takes, then 64 KiB at a time - the file is never held in memory.
         state.files.copy_blob(owner_id, src.id, &new_file).await?;
+        // Byte-identical copy: the checksum travels with it. (An older row
+        // without one gets its hash from the scrub's backfill.)
+        if let Some(hash) = src.content_hash.clone() {
+            state.db.set_content_hash(new_file.id, hash).await?;
+        }
         Ok(new_file)
     }
 }

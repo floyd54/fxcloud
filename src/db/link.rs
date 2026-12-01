@@ -517,6 +517,9 @@ fn row_to_entry_for_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<FileEntry>
         // timeline; the visitor surface stays at the modification stamp.
         taken_at: None,
         date_checked: false,
+        content_hash: None,
+        hash_checked_at: None,
+        hash_bad: 0,
     })
 }
 

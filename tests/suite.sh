@@ -191,6 +191,7 @@ blobpath() { # blobpath <file-id> -> on-disk blob path (owner/year from the DB r
 
 start_server() {
   FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=2 \
+    FXCLOUD_BACKUP_SECS=1 FXCLOUD_BACKUP_KEEP=2 FXCLOUD_SCRUB_SECS=2 \
     FXCLOUD_WEBAUTHN_ANDROID_ORIGIN=android:apk-key-hash:SUITETEST \
     FXCLOUD_LOGIN_BANNER="Demonstration server - files here are deleted regularly without warning" \
     FXCLOUD_LOGIN_BANNER_DE="Demonstrationsserver - Dateien hier werden regelmäßig ohne Vorwarnung gelöscht" \
@@ -3776,6 +3777,45 @@ grep -q 'entry.taken_at || entry.modified_at' "$REPO/frontend/assets/app.js" \
   && grep -q 'timelineDayOf' "$REPO/android/app/src/main/java/de/frischux/fxcloud/MainActivity.kt" \
   && ok "web and app group the timeline by the capture date" \
   || bad "a timeline still groups by upload date"
+# Data integrity (Audit.md F12): the database keeps verified backups and
+# every blob records the SHA-256 it was written with - a disk that rots
+# quietly gets caught instead of served.
+note "data integrity: verified database backups and blob checksums"
+BNEW=$(ls -1t "$DATA/backups"/fxcloud-*.db | head -1)
+[ -n "$BNEW" ] \
+  && [ "$(sqlite3 "$BNEW" 'PRAGMA integrity_check;')" = "ok" ] \
+  && ok "a database backup exists and passes SQLite's integrity check" \
+  || bad "backup missing or corrupt: $(ls -l "$DATA/backups" 2>/dev/null | head -3)"
+[ "$(stat -c %a "$DATA/backups")" = "700" ] \
+  && [ "$(stat -c %a "$BNEW")" = "600" ] \
+  && ok "backups are stored owner-only (0700/0600)" \
+  || bad "backup permissions: dir $(stat -c %a "$DATA/backups") file $(stat -c %a "$BNEW" 2>/dev/null)"
+[ "$(ls -1 "$DATA/backups"/fxcloud-*.db | wc -l)" -le 2 ] \
+  && ok "the rotation keeps FXCLOUD_BACKUP_KEEP generations" \
+  || bad "backup rotation keeps $(ls -1 "$DATA/backups"/fxcloud-*.db | wc -l) generations"
+# The stored checksum is the hash of what was stored - sha256sum agrees.
+printf 'hash me, please' > "$ROOT/src/hashme.txt"
+HID=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"hashme.txt\"}")" entry.id)
+curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: text/plain' \
+  --data-binary "@$ROOT/src/hashme.txt" "$BASE/api/files/content?id=$HID"
+EXPECT=$(sha256sum "$ROOT/src/hashme.txt" | cut -d' ' -f1)
+[ "$(jget "$(req GET "/api/files/info?id=$HID" "$JA")" entry.content_hash)" = "$EXPECT" ] \
+  && ok "a written blob records the SHA-256 of what was stored" \
+  || bad "content_hash: $(req GET "/api/files/info?id=$HID" "$JA" | head -c 160)"
+# Damage the blob on disk behind the service's back: the scrub notices.
+BLOB=$(find "$DATA/blobs" -type f -name "$HID" | head -1)
+printf 'X' | dd of="$BLOB" bs=1 seek=0 conv=notrunc 2>/dev/null
+sleep 4
+[ "$(sqlite3 "$DATA/fxcloud.db" "SELECT hash_bad FROM files WHERE id=$HID;")" = "1" ] \
+  && ok "the blob scrub notices damaged content" \
+  || bad "hash_bad after corruption: $(sqlite3 "$DATA/fxcloud.db" "SELECT hash_bad FROM files WHERE id=$HID;")"
+# And a row without a checksum gets one backfilled (pre-feature rows).
+CORRUPT=$( { printf 'X'; tail -c +2 "$ROOT/src/hashme.txt"; } | sha256sum | cut -d' ' -f1)
+sqlite3 "$DATA/fxcloud.db" "UPDATE files SET content_hash = NULL, hash_bad = 0 WHERE id=$HID;"
+sleep 4
+[ "$(jget "$(req GET "/api/files/info?id=$HID" "$JA")" entry.content_hash)" = "$CORRUPT" ] \
+  && ok "rows without a checksum get backfilled by the scrub" \
+  || bad "no backfilled content_hash: $(req GET "/api/files/info?id=$HID" "$JA" | head -c 160)"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot

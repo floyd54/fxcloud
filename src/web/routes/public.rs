@@ -266,6 +266,7 @@ pub async fn upload(
     let mut temp: Option<PathBuf> = None;
     let mut sample: Vec<u8> = Vec::new();
     let mut size: i64 = 0;
+    let mut content_hash = String::new();
 
     let outcome: Result<(), AppError> = async {
         while let Some(mut field) = multipart
@@ -287,10 +288,12 @@ pub async fn upload(
                     if let Some(previous) = temp.take() {
                         let _ = tokio::fs::remove_file(previous).await;
                     }
-                    let (path, written, head) = stream_field_to_temp(&state, &mut field).await?;
+                    let (path, written, head, hash) =
+                        stream_field_to_temp(&state, &mut field).await?;
                     temp = Some(path);
                     size = written;
                     sample = head;
+                    content_hash = hash;
                 }
                 _ => {}
             }
@@ -346,6 +349,8 @@ pub async fn upload(
             let _ = state.db.hard_delete_entry(link.owner_id, entry.id).await;
             return Err(e);
         }
+        // The checksum of what was just written (migrations/025).
+        state.db.set_content_hash(entry.id, content_hash).await?;
         Ok(())
     }
     .await;

@@ -50,7 +50,7 @@ side-channel attacks against WebCrypto/Argon2 implementations.
 | F9 | no connection/request rate limits beyond the body cap | Info | accepted |
 | F10 | login timing differs for unknown usernames (fast 401) | Info | fixed in v0.0.34 |
 | F11 | registration answers "username already taken" (enumeration) | Info | accepted |
-| F12 | SQLite `synchronous = NORMAL`: power loss may cost recent writes | Info | accepted |
+| F12 | SQLite durability: power loss may cost recent writes | Info | mitigated |
 | F13 | login password crosses one redirect via sessionStorage | Info | accepted |
 | F14 | Basic-auth verdict cache is keyed by a non-cryptographic hash | Info | accepted |
 | F15 | `/api/version` discloses the build version without a session | Info | accepted |
@@ -442,13 +442,29 @@ names - sub-millisecond, and already behind the same account backoff.
 inherent to any service where the first account becomes admin and the
 rest need activation; documented behaviour, kept for usability.
 
-### F12 - SQLite runs with `synchronous = NORMAL` (Info, accepted)
+### F12 - SQLite durability and the database as single point of failure (Info, mitigated)
 
-`db/mod.rs` opens with WAL and `synchronous = NORMAL`: a hard power
-loss can cost the most recent transactions, never the whole database.
-Right trade-off for an interactive file service; operators who care
-back the directory up with the service stopped (or via
-`sqlite3 fxcloud.db .backup`), never by copying files under WAL.
+`db/mod.rs` opened with WAL and `synchronous = NORMAL`: a hard power
+loss could cost the most recent transactions. Field feedback ("data
+integrity and security are the highest priority; the database is the
+weakest link - one lost blob is tolerable, a lost database is
+everything") turned this from accepted to mitigated (v0.4.15):
+
+- `synchronous = FULL`: every commit is fsynced before the transaction
+  reports done. The write load here is light rows, not a write storm -
+  the fsync costs milliseconds.
+- Automatic database backups (`src/backup.rs`): a `VACUUM INTO` snapshot
+  at startup and per `FXCLOUD_BACKUP_SECS`, `PRAGMA integrity_check`ed
+  before it is named a backup, `FXCLOUD_BACKUP_KEEP` generations kept,
+  stored `0700`/`0600` (the backup carries the same password hashes and
+  wrapped keys as the database). Restore procedure in INSTALL.md.
+- Blob checksums (migrations/025): every written blob records its
+  SHA-256, and a scrub pass re-reads and compares them
+  (`FXCLOUD_SCRUB_SECS`, plus one at every startup), marking damaged
+  rows loudly (`hash_bad`).
+
+Copying `fxcloud.db` under a running service stays wrong (WAL - the copy
+can be torn); the built-in snapshots go through the pager like a reader.
 
 ### F13 - The login password crosses one redirect via sessionStorage (Info, accepted)
 

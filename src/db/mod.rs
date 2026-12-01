@@ -32,9 +32,16 @@ impl Db {
     pub fn open(path: &Path) -> anyhow::Result<Self> {
         let manager = SqliteConnectionManager::file(path).with_init(|conn| {
             conn.execute_batch(
+                // FULL, not NORMAL: every commit is fsynced before the
+                // transaction reports done. The database is the one file
+                // whose loss takes the whole service with it (Audit.md
+                // F12 used to accept the power-loss window; "data
+                // integrity is the highest priority" does not). This
+                // workload writes light rows, not a write storm - the fsync
+                // costs milliseconds.
                 "PRAGMA journal_mode = WAL;
                  PRAGMA foreign_keys = ON;
-                 PRAGMA synchronous = NORMAL;",
+                 PRAGMA synchronous = FULL;",
             )
         });
         let pool = Pool::builder()
@@ -60,6 +67,29 @@ impl Db {
         })
         .await
         .map_err(|_| AppError::Join)?
+    }
+
+    /// Write a consistent snapshot of the whole database to `dest`.
+    ///
+    /// `VACUUM INTO` is SQLite's own snapshot verb: it copies through the
+    /// pager like a reader (writers never wait for it under WAL - the
+    /// service keeps serving while this runs), the copy is
+    /// transactionally complete at one instant (unlike a file copy), and
+    /// it arrives compacted. The caller names a fresh path and verifies
+    /// the result; an existing `dest` is refused (SQLite's own rule).
+    pub async fn backup_to(&self, dest: &Path) -> anyhow::Result<()> {
+        let dest_str = dest.to_string_lossy().to_string();
+        let pool = self.pool.clone();
+        tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+            let conn = pool
+                .get()
+                .map_err(|e| anyhow::anyhow!("backup connection: {e}"))?;
+            conn.execute("VACUUM INTO ?1", [dest_str.as_str()])
+                .map_err(|e| anyhow::anyhow!("VACUUM INTO {dest_str}: {e}"))?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| anyhow::anyhow!("backup task: {e}"))?
     }
 
     /// Apply any pending schema migrations, in order.
@@ -274,6 +304,16 @@ impl Db {
                 Some(
                     "SELECT COUNT(*) FROM pragma_table_info('files')
                      WHERE name = 'date_checked'",
+                ),
+            ),
+            // Blob integrity (content checksums): three columns, one
+            // feature - the scrub walks them (Db::scrub_candidates).
+            (
+                "025_content_hash",
+                include_str!("../../migrations/025_content_hash.sql"),
+                Some(
+                    "SELECT COUNT(*) FROM pragma_table_info('files')
+                     WHERE name = 'content_hash'",
                 ),
             ),
         ];

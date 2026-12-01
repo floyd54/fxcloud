@@ -12,6 +12,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::auth::AuthUser;
@@ -168,9 +169,12 @@ pub async fn create_file(
         )
         .await?;
     // An empty blob on disk, so download and preview work right away.
-    if let Err(e) = state.files.write_blob(&entry, Vec::new()).await {
-        let _ = state.db.hard_delete_entry(user.id(), entry.id).await;
-        return Err(e);
+    match state.files.write_blob(&entry, Vec::new()).await {
+        Ok(hash) => state.db.set_content_hash(entry.id, hash).await?,
+        Err(e) => {
+            let _ = state.db.hard_delete_entry(user.id(), entry.id).await;
+            return Err(e);
+        }
     }
     Ok(Json(json!({ "entry": entry })))
 }
@@ -304,6 +308,7 @@ async fn upload_parts(
     // MIME decision (magic numbers, then the text heuristic) is made on it.
     let mut sample: Vec<u8> = Vec::new();
     let mut size: i64 = 0;
+    let mut content_hash = String::new();
 
     while let Some(mut field) = multipart
         .next_field()
@@ -352,10 +357,11 @@ async fn upload_parts(
                 if let Some(previous) = temp.take() {
                     let _ = tokio::fs::remove_file(previous).await;
                 }
-                let (path, written, head) = stream_field_to_temp(state, &mut field).await?;
+                let (path, written, head, hash) = stream_field_to_temp(state, &mut field).await?;
                 *temp = Some(path);
                 size = written;
                 sample = head;
+                content_hash = hash;
             }
             _ => {}
         }
@@ -414,6 +420,8 @@ async fn upload_parts(
         let _ = state.db.hard_delete_entry(user_id, entry.id).await;
         return Err(e);
     }
+    // The checksum of what was just written (migrations/025).
+    state.db.set_content_hash(entry.id, content_hash).await?;
 
     Ok(Json(json!({ "entry": entry })))
 }
@@ -425,13 +433,16 @@ async fn upload_parts(
 pub(crate) async fn stream_field_to_temp(
     state: &SharedState,
     field: &mut axum::extract::multipart::Field<'_>,
-) -> Result<(PathBuf, i64, Vec<u8>), AppError> {
+) -> Result<(PathBuf, i64, Vec<u8>, String), AppError> {
     let path = state.files.temp_path();
     let mut file = tokio::fs::File::create(&path)
         .await
         .map_err(|e| AppError::Internal(anyhow::anyhow!("creating temp upload {path:?}: {e}")))?;
     let mut sample = Vec::new();
     let mut size: i64 = 0;
+    // The checksum of what is written, while it is written (one pass, no
+    // second read): what was stored is what the scrub verifies against.
+    let mut hasher = Sha256::new();
     let pumped = async {
         while let Some(chunk) = field.chunk().await.map_err(|_| {
             // The body-limit layer refuses a body between the counted
@@ -462,6 +473,7 @@ pub(crate) async fn stream_field_to_temp(
             file.write_all(&chunk).await.map_err(|e| {
                 AppError::Internal(anyhow::anyhow!("writing temp upload {path:?}: {e}"))
             })?;
+            hasher.update(&chunk);
         }
         file.flush().await.map_err(|e| {
             AppError::Internal(anyhow::anyhow!("flushing temp upload {path:?}: {e}"))
@@ -474,7 +486,12 @@ pub(crate) async fn stream_field_to_temp(
         let _ = tokio::fs::remove_file(&path).await;
         return Err(e);
     }
-    Ok((path, size, sample))
+    Ok((
+        path,
+        size,
+        sample,
+        crate::files::hex_lower(&hasher.finalize()),
+    ))
 }
 
 /// GET /api/files/download?id=<id> – stream a file's content.
@@ -985,7 +1002,7 @@ pub async fn save_content(
     // The body streams into a temp file (S1): the FXE1 magic is read off the
     // head, the count doubles as the size limit, and nothing the checks below
     // reject is ever kept in memory.
-    let (temp, sample, size) = stream_body_to_temp(
+    let (temp, sample, size, content_hash) = stream_body_to_temp(
         &state,
         request.into_body(),
         state.config.max_upload_bytes as u64,
@@ -1003,6 +1020,7 @@ pub async fn save_content(
         temp.clone(),
         &sample,
         size,
+        content_hash,
         pin_old,
     )
     .await;
@@ -1032,6 +1050,7 @@ pub(crate) async fn save_streamed(
     temp: PathBuf,
     sample: &[u8],
     size: i64,
+    content_hash: String,
     pin_old: bool,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let enc_version = q.enc.unwrap_or(entry.enc_version as u8);
@@ -1161,6 +1180,8 @@ pub(crate) async fn save_streamed(
             state.files.drop_version_history(&entry).await?;
         }
         state.files.commit_blob(&entry, &temp).await?;
+        // The checksum of what was just written (migrations/025).
+        state.db.set_content_hash(entry.id, content_hash).await?;
     }
     // Fresh row for the response: size and modified_at just changed.
     let entry = state
@@ -1179,13 +1200,16 @@ pub(crate) async fn stream_body_to_temp(
     state: &SharedState,
     body: axum::body::Body,
     cap: u64,
-) -> Result<(PathBuf, Vec<u8>, i64), AppError> {
+) -> Result<(PathBuf, Vec<u8>, i64, String), AppError> {
     let path = state.files.temp_path();
     let mut file = tokio::fs::File::create(&path)
         .await
         .map_err(|e| AppError::Internal(anyhow::anyhow!("creating temp body {path:?}: {e}")))?;
     let mut sample = Vec::new();
     let mut size: i64 = 0;
+    // The checksum of what is written, while it is written (one pass, no
+    // second read): what was stored is what the scrub verifies against.
+    let mut hasher = Sha256::new();
     let mut stream = body.into_data_stream();
     let pumped = async {
         while let Some(chunk) = stream.next().await {
@@ -1215,6 +1239,7 @@ pub(crate) async fn stream_body_to_temp(
             file.write_all(&chunk).await.map_err(|e| {
                 AppError::Internal(anyhow::anyhow!("writing temp body {path:?}: {e}"))
             })?;
+            hasher.update(&chunk);
         }
         file.flush()
             .await
@@ -1227,7 +1252,12 @@ pub(crate) async fn stream_body_to_temp(
         let _ = tokio::fs::remove_file(&path).await;
         return Err(e);
     }
-    Ok((path, sample, size))
+    Ok((
+        path,
+        sample,
+        size,
+        crate::files::hex_lower(&hasher.finalize()),
+    ))
 }
 
 /// PUT /api/files/key – store a row's key record, leaving its bytes alone.

@@ -53,6 +53,14 @@ fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<FileEntry> {
             .unwrap_or(None)
             .unwrap_or(0)
             != 0,
+        content_hash: row.get::<_, Option<String>>("content_hash").unwrap_or(None),
+        hash_checked_at: row
+            .get::<_, Option<String>>("hash_checked_at")
+            .unwrap_or(None),
+        hash_bad: row
+            .get::<_, Option<i64>>("hash_bad")
+            .unwrap_or(None)
+            .unwrap_or(0),
         deleted_at: deleted_at.as_deref().map(|s| parse_ts(s, 9)).transpose()?,
         purge_at: None,
     })
@@ -175,7 +183,8 @@ fn ensure_quota(conn: &Connection, principal: TreeOwner, additional: i64) -> Res
 
 const ENTRY_COLS: &str = "id, owner_id, owner_group_id, parent_id, name, is_dir, size, mime, \
                          created_at, modified_at, deleted_at, enc_version, enc_key, enc_zone, \
-                         name_enc, names_enc, taken_at, date_checked";
+                         name_enc, names_enc, taken_at, date_checked, content_hash, \
+                         hash_checked_at, hash_bad";
 
 /// One breadcrumb step's columns as [`Db::breadcrumbs`] reads them:
 /// (name, parent_id, owner_id, owner_group_id, enc_key, enc_zone, name_enc,
@@ -573,6 +582,68 @@ impl Db {
                 params![id, taken_at],
             )?;
             Ok(())
+        })
+        .await
+    }
+
+    /// Record the checksum of a freshly written blob (migrations/025):
+    /// what was written is what the scrub later compares against, and the
+    /// stamp starts the row's verification clock.
+    pub async fn set_content_hash(&self, id: i64, hash: String) -> Result<(), AppError> {
+        self.run(move |conn| {
+            conn.execute(
+                "UPDATE files SET content_hash = ?2, hash_checked_at = ?3, hash_bad = 0
+                  WHERE id = ?1",
+                params![id, hash, Utc::now().to_rfc3339()],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The rows one scrub pass walks: every non-directory row, the least
+    /// recently checked first (NULL = never - rows that predate the
+    /// checksum feature get their hash backfilled by the walk).
+    pub async fn scrub_candidates(&self) -> Result<Vec<FileEntry>, AppError> {
+        self.run(move |conn| {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT {ENTRY_COLS} FROM files WHERE is_dir = 0
+                  ORDER BY COALESCE(hash_checked_at, '') ASC, id ASC"
+            ))?;
+            let rows = stmt
+                .query_map([], row_to_entry)?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+        .await
+    }
+
+    /// Record one scrub verdict, compare-and-set: the row is only touched
+    /// while it still carries the checksum the pass read it with, so a
+    /// save racing the scrub (new bytes, new hash) is never marked damaged
+    /// by a comparison against the old ones. Returns whether the blob is
+    /// damaged - a backfill (no checksum yet) is never damage.
+    pub async fn scrub_record(
+        &self,
+        id: i64,
+        recorded: Option<String>,
+        computed: String,
+    ) -> Result<bool, AppError> {
+        self.run(move |conn| {
+            let now = Utc::now().to_rfc3339();
+            let touched = match &recorded {
+                None => conn.execute(
+                    "UPDATE files SET content_hash = ?2, hash_checked_at = ?3, hash_bad = 0
+                      WHERE id = ?1 AND content_hash IS NULL",
+                    params![id, computed, now],
+                )?,
+                Some(rec) => conn.execute(
+                    "UPDATE files SET hash_checked_at = ?2, hash_bad = (content_hash != ?3)
+                      WHERE id = ?1 AND content_hash = ?4",
+                    params![id, now, computed, rec],
+                )?,
+            };
+            Ok(touched > 0 && recorded.is_some() && recorded.as_deref() != Some(computed.as_str()))
         })
         .await
     }
@@ -2312,7 +2383,8 @@ fn incoming_mounts(conn: &Connection, user_id: i64) -> Result<Vec<FileEntry>, Ap
         "SELECT f.id, f.owner_id, f.parent_id, s.display_name, f.is_dir, f.size, f.mime,
                 f.created_at, f.modified_at, u.username, s.permissions,
                 f.enc_version, f.enc_key, f.name_enc, f.names_enc,
-                f.taken_at, f.date_checked
+                f.taken_at, f.date_checked,
+                f.content_hash, f.hash_checked_at, f.hash_bad
          FROM shares s
          JOIN files f ON f.id = s.source_id
          JOIN users  u ON u.id = s.owner_id
@@ -2353,6 +2425,9 @@ fn incoming_mounts(conn: &Connection, user_id: i64) -> Result<Vec<FileEntry>, Ap
                 // source entry, so the probe books its answer on the row.
                 taken_at: r.get(15)?,
                 date_checked: r.get::<_, i64>(16)? != 0,
+                content_hash: r.get(17)?,
+                hash_checked_at: r.get(18)?,
+                hash_bad: r.get(19)?,
                 deleted_at: None,
                 purge_at: None,
             })
@@ -2731,6 +2806,9 @@ mod tests {
             names_enc: 0,
             taken_at: None,
             date_checked: false,
+            content_hash: None,
+            hash_checked_at: None,
+            hash_bad: 0,
         };
 
         let mut entries = vec![

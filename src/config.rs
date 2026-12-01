@@ -30,6 +30,20 @@ pub struct Config {
     /// Interval of the trash purge sweep in seconds (default: hourly). Kept
     /// configurable so tests can age entries out without waiting.
     pub trash_sweep_secs: u64,
+    /// Where the automatic database backups go (default: `<data>/backups`).
+    /// Point this at a second disk: a backup only saves you when it does
+    /// not share the database's fate (Audit.md F12).
+    pub backup_dir: PathBuf,
+    /// Seconds between database backups (default: daily). The first one
+    /// runs at startup regardless; 0 keeps only that one.
+    pub backup_secs: u64,
+    /// Backup generations to keep (default: 14). Oldest dropped first.
+    pub backup_keep: usize,
+    /// Seconds between blob scrub passes: re-read every blob, compare with
+    /// its stored checksum, backfill the ones that have none yet (default:
+    /// weekly - a full read of the blob store is not a daily job). 0 keeps
+    /// only the startup pass, which always runs.
+    pub scrub_secs: u64,
     /// Public origin of this instance for WebAuthn (passkeys), e.g.
     /// `https://cloud.example.com`.
     ///
@@ -175,6 +189,23 @@ impl Config {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(3600);
+        let backup_dir = match std::env::var("FXCLOUD_BACKUP_DIR") {
+            Ok(v) => PathBuf::from(v),
+            Err(_) => data_dir.join("backups"),
+        };
+        let backup_secs = std::env::var("FXCLOUD_BACKUP_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(86400);
+        let backup_keep: usize = std::env::var("FXCLOUD_BACKUP_KEEP")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(14);
+        let backup_keep = backup_keep.max(1);
+        let scrub_secs = std::env::var("FXCLOUD_SCRUB_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(604800);
         let webauthn_origin = std::env::var("FXCLOUD_ORIGIN")
             .ok()
             .map(|v| v.trim().to_string())
@@ -293,6 +324,10 @@ impl Config {
             max_upload_bytes,
             trash_days,
             trash_sweep_secs,
+            backup_dir,
+            backup_secs,
+            backup_keep,
+            scrub_secs,
             webauthn_origin,
             webauthn_android_origins,
             login_banner,

@@ -1,4 +1,5 @@
 mod auth;
+mod backup;
 mod config;
 mod db;
 mod error;
@@ -37,6 +38,10 @@ environment variables:
   FXCLOUD_MAX_UPLOAD_MB    max upload size in MiB (default 1024)
   FXCLOUD_TRASH_DAYS       days a trashed entry is kept (default 30)
   FXCLOUD_TRASH_SWEEP_SECS trash purge sweep interval in seconds (default 3600)
+  FXCLOUD_BACKUP_DIR       database backup directory (default <data>/backups)
+  FXCLOUD_BACKUP_SECS      seconds between database backups (default 86400, 0 = startup only)
+  FXCLOUD_BACKUP_KEEP      backup generations to keep (default 14)
+  FXCLOUD_SCRUB_SECS       seconds between blob checksum passes (default 604800 = weekly)
   FXCLOUD_ORIGIN           public origin for passkeys (e.g. https://cloud.example.com)
   RUST_LOG                 log filter (default fxcloud=info)
 ";
@@ -160,6 +165,61 @@ async fn main() -> anyhow::Result<()> {
             }
         });
     }
+    // Database backups (Audit.md F12): one verified snapshot at startup
+    // and one per interval. The database is the one artefact whose loss
+    // takes the whole service with it - blobs can be re-sent by whoever
+    // sent them, the rows cannot.
+    {
+        let db = state.db.clone();
+        let dir = config.backup_dir.clone();
+        let keep = config.backup_keep;
+        let secs = config.backup_secs;
+        tokio::spawn(async move {
+            let mut first = true;
+            loop {
+                if !first {
+                    if secs == 0 {
+                        return;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+                }
+                first = false;
+                match backup::run_backup(&db, &dir, keep).await {
+                    Ok(path) => {
+                        tracing::info!(backup = %path.display(), "database backup written")
+                    }
+                    Err(e) => tracing::warn!(error = %e, "database backup failed"),
+                }
+            }
+        });
+    }
+
+    // Blob integrity (migrations/025): one scrub pass at startup and one
+    // per interval - every blob re-read and compared with its stored
+    // checksum, rows older than the checksums backfilled along the way.
+    {
+        let state = state.clone();
+        let secs = config.scrub_secs;
+        tokio::spawn(async move {
+            let mut first = true;
+            loop {
+                if !first {
+                    if secs == 0 {
+                        return;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+                }
+                first = false;
+                match scrub_pass(&state).await {
+                    Ok((checked, damaged)) if damaged > 0 => {
+                        tracing::error!(checked, damaged, "blob scrub found damaged content")
+                    }
+                    Ok((checked, _)) => tracing::info!(checked, "blob scrub pass clean"),
+                    Err(e) => tracing::warn!(error = %e, "blob scrub pass failed"),
+                }
+            }
+        });
+    }
     let app = web::build_router(state);
 
     let addr = format!("{}:{}", config.bind, config.port);
@@ -177,4 +237,70 @@ async fn main() -> anyhow::Result<()> {
     .await
     .context("server error")?;
     Ok(())
+}
+
+/// One blob-integrity pass: walk every file row, re-read its blob and
+/// compare with the stored checksum - backfilling rows that predate the
+/// checksum feature (migrations/025). Returns `(checked, damaged)`; a
+/// damaged blob is logged loudly and marked on its row (`hash_bad`).
+/// Every step is failure-tolerant: a missing blob is not a checksum
+/// verdict (the row's problem is bigger), and one row's error never ends
+/// the pass.
+async fn scrub_pass(state: &AppState) -> anyhow::Result<(usize, usize)> {
+    use crate::models::BlobRef;
+
+    let entries = state
+        .db
+        .scrub_candidates()
+        .await
+        .map_err(|e| anyhow::anyhow!("scrub candidates: {e}"))?;
+    let mut checked = 0usize;
+    let mut damaged = 0usize;
+    for chunk in entries.chunks(64) {
+        let work: Vec<(i64, Option<String>, std::path::PathBuf, std::path::PathBuf)> = chunk
+            .iter()
+            .map(|e| {
+                (
+                    e.id,
+                    e.content_hash.clone(),
+                    state.files.blob_path(BlobRef::from(e)),
+                    state.files.legacy_blob_path(e.id),
+                )
+            })
+            .collect();
+        let hashes = tokio::task::spawn_blocking(move || {
+            work.into_iter()
+                .map(|(id, recorded, path, legacy)| {
+                    let computed = std::fs::File::open(&path)
+                        .or_else(|_| std::fs::File::open(&legacy))
+                        .ok()
+                        .and_then(|mut f| crate::files::sha256_hex(&mut f).ok());
+                    (id, recorded, computed)
+                })
+                .collect::<Vec<_>>()
+        })
+        .await?;
+        for (id, recorded, computed) in hashes {
+            let Some(computed) = computed else {
+                continue;
+            };
+            // Compare-and-set on the recorded checksum: a save racing the
+            // scrub (new bytes, new hash) is never marked damaged by a
+            // comparison against the old ones.
+            let bad = state
+                .db
+                .scrub_record(id, recorded, computed)
+                .await
+                .map_err(|e| anyhow::anyhow!("scrub record: {e}"))?;
+            checked += 1;
+            if bad {
+                damaged += 1;
+                tracing::error!(
+                    file_id = id,
+                    "blob failed its checksum - content is damaged"
+                );
+            }
+        }
+    }
+    Ok((checked, damaged))
 }

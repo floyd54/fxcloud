@@ -184,6 +184,19 @@ pub struct FileEntry {
     /// for the listing's one-time probe, not part of the API.
     #[serde(skip, default)]
     pub date_checked: bool,
+    /// SHA-256 (hex) of the stored blob bytes, exactly as written - for an
+    /// encrypted row that is the FXE1 container (migrations/025). Set at
+    /// write time; the scrub verifies against it and backfills the rows
+    /// that predate the checksums.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
+    /// When the blob last passed (or received) its checksum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_checked_at: Option<String>,
+    /// `1` = the last checksum comparison found this blob damaged. A later
+    /// clean comparison or a content rewrite clears it.
+    #[serde(default)]
+    pub hash_bad: i64,
 }
 
 /// One account's encryption key material (ENCRYPTION.md section 6).

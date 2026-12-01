@@ -397,7 +397,7 @@ pub async fn putfile(
     }
     // The body counts its way to disk; a rejection removes the temp file
     // before the error is returned (the save_content contract).
-    let (temp, sample, size) = stream_body_to_temp(
+    let (temp, sample, size, content_hash) = stream_body_to_temp(
         &state,
         request.into_body(),
         state.config.max_upload_bytes as u64,
@@ -420,6 +420,7 @@ pub async fn putfile(
         temp.clone(),
         &sample,
         size,
+        content_hash,
         pin_old,
     )
     .await;

@@ -29,6 +29,30 @@ const TEXT_SNIFF_WINDOW: usize = 8192;
 /// 64 KiB of it (S1, `concepts/streaming.md`).
 pub const SNIFF_WINDOW: usize = 64 * 1024;
 
+/// SHA-256 of a byte stream as lowercase hex: the blob checksum every
+/// write path records and the scrub compares against
+/// (migrations/025_content_hash.sql). For encrypted rows it covers the
+/// FXE1 container - the bytes as stored, which is exactly the server's
+/// business.
+pub fn sha256_hex(reader: &mut impl std::io::Read) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex_lower(&hasher.finalize()))
+}
+
+/// Lowercase hex for digest bytes.
+pub fn hex_lower(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Pick the `mime` to store for a plaintext row: the *content* decides
 /// (magic numbers first, then a text heuristic - `declared` plays no role in
 /// either), and the client's declaration is only the fallback for binary the
@@ -254,8 +278,11 @@ impl FileService {
     }
 
     /// Store file content for a freshly created file entry, creating the
-    /// directory levels on demand.
-    pub async fn write_blob(&self, entry: &FileEntry, data: Vec<u8>) -> Result<(), AppError> {
+    /// directory levels on demand. Returns the content's SHA-256 (hex):
+    /// every write path records its checksum (migrations/025).
+    pub async fn write_blob(&self, entry: &FileEntry, data: Vec<u8>) -> Result<String, AppError> {
+        let hash = sha256_hex(&mut std::io::Cursor::new(&data))
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("hashing blob content: {e}")))?;
         let path = self.blob_path(BlobRef::from(entry));
         if let Some(parent) = path.parent() {
             tokio::fs::create_dir_all(parent).await.map_err(|e| {
@@ -265,7 +292,7 @@ impl FileService {
         tokio::fs::write(&path, data)
             .await
             .map_err(|e| AppError::Internal(anyhow::anyhow!("writing blob {path:?}: {e}")))?;
-        Ok(())
+        Ok(hash)
     }
 
     /// A fresh temp path for an incoming body (see [`FileService::commit_blob`]).

@@ -114,6 +114,10 @@ Everything is configured via environment variables:
 | `FXCLOUD_MAX_UPLOAD_MB` | `1024`          | Max request body for uploads, in MiB |
 | `FXCLOUD_TRASH_DAYS`    | `30`            | Days a trashed entry is kept before the purge removes it |
 | `FXCLOUD_TRASH_SWEEP_SECS` | `3600`       | Interval of the trash purge sweep, in seconds |
+| `FXCLOUD_BACKUP_DIR`    | `<data>/backups` | Database backup directory - point it at a second disk (see Backups and restore) |
+| `FXCLOUD_BACKUP_SECS`   | `86400`        | Seconds between database backups (`0` keeps only the one at startup) |
+| `FXCLOUD_BACKUP_KEEP`   | `14`           | Backup generations to keep, oldest dropped first |
+| `FXCLOUD_SCRUB_SECS`    | `604800`       | Seconds between blob checksum passes (`0` keeps only the one at startup) |
 | `FXCLOUD_ORIGIN`          | (derived)    | Public origin for WebAuthn passkeys (e.g. `https://cloud.example.com`); defaults to the request's scheme and `Host` |
 | `FXCLOUD_LOGIN_BANNER`    | (empty)      | Notice rendered on the login page and served via `/api/login-banner` for the app (e.g. `test server - data deleted regularly`) |
 | `FXCLOUD_LOGIN_BANNER_EN` / `_DE` / `_FR` / `_IT` / `_ES` / `_TLH` | (empty) | The same notice per language (English, German, French, Italian, Spanish, Klingon); the base `FXCLOUD_LOGIN_BANNER` serves every language without an override - and any language outside the whitelist resolves to English |
@@ -123,6 +127,54 @@ Everything is configured via environment variables:
 ```bash
 FXCLOUD_BIND=0.0.0.0 FXCLOUD_PORT=9000 FXCLOUD_DATA=/srv/fxcloud ./fxcloud
 ```
+
+## Backups and restore
+
+The SQLite database is the one artefact whose loss takes the whole
+service with it: file content can be re-sent by whoever sent it, but the
+rows - owners, shares, every wrapped key - exist exactly once. So fxcloud
+keeps a rolling set of verified snapshots of it, unattended:
+
+- **One at every startup, then one per `FXCLOUD_BACKUP_SECS`** (default:
+  daily) into `FXCLOUD_BACKUP_DIR` (default: `<data>/backups`). The
+  snapshot is SQLite's own `VACUUM INTO`: transactionally consistent,
+  taken online (writers never wait under WAL - the service keeps serving
+  while it runs), and compacted.
+- **Verified before it is named a backup**: every generation is opened
+  and run through `PRAGMA integrity_check`; a copy that fails is deleted
+  and logged, never silently kept.
+- **Rotated**: the newest `FXCLOUD_BACKUP_KEEP` generations (default: 14)
+  stay.
+
+A backup contains the same password hashes and wrapped keys as the
+database - the directory is created `0700`, the files `0600`. Treat
+copies of it like the database itself. **Do copy it off-box**: a backup
+on the same disk as the original only survives the failures the original
+survives - `rsync` it away, mount a NAS as `FXCLOUD_BACKUP_DIR`, or let
+any file-level backup take that directory.
+
+**Restore** (the service stops briefly, the database is replaced):
+
+```bash
+sudo systemctl stop fxcloud
+sudo install -o fxcloud -g fxcloud -m 600 \
+  /path/to/fxcloud-<stamp>.db /home/fxcloud/data/fxcloud.db
+sudo systemctl start fxcloud
+```
+
+The blob store is untouched by a restore. Content uploaded *after* the
+snapshot's moment keeps its bytes but loses its rows - re-upload what
+went missing. Every startup also runs a full **blob scrub**: each file's
+stored SHA-256 is recomputed and compared with the checksum recorded at
+write time, damaged rows are logged at ERROR and marked (`hash_bad`,
+visible on `/api/files/info`); rows older than the checksum feature get
+their hash backfilled along the way. Otherwise the scrub runs per
+`FXCLOUD_SCRUB_SECS` (default: weekly) - a full read of the blob store
+is not a daily job.
+
+Never copy `fxcloud.db` under a running service (WAL - the copy can be
+torn); the built-in snapshots are the safe way. For a manual one-off:
+`sqlite3 <data>/fxcloud.db "VACUUM INTO '/tmp/manual.db'"`.
 
 ## Deployment
 
