@@ -3743,6 +3743,13 @@ grep -q 'Tag::Orientation' "$REPO/src/web/routes/files.rs" \
   && grep -q 'rotate180' "$REPO/src/web/routes/files.rs" \
   && ok "thumbnails carry the camera's orientation (EXIF)" \
   || bad "the thumbnailer ignores EXIF orientation"
+# Tiles are immutable for a year, so the tile URL carries the pipeline's
+# version - without it a browser keeps showing pixels from before a
+# thumbnailer fix (field report: crooked tiles surviving v0.4.13).
+grep -q 'THUMB_V' "$REPO/frontend/assets/app.js" \
+  && grep -q 'THUMB_V' "$REPO/android/app/src/main/java/de/frischux/fxcloud/ApiClient.kt" \
+  && ok "tile URLs carry the thumbnailer's cache version" \
+  || bad "thumb URLs lack the cache buster - stale tiles survive a pipeline fix"
 # The timeline groups photos and videos by the day they were TAKEN, not
 # the day they were uploaded (field report: a camera dump all lands
 # under yesterday's date). The server reads the capture date from EXIF

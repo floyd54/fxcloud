@@ -355,6 +355,13 @@
     return url;
   }
 
+  // The version in every tile URL: the thumbnail answer is immutable
+  // for a year, so a browser that already fetched a tile would never see
+  // a changed pipeline again (field report: crooked tiles surviving the
+  // EXIF-rotation fix, because the URL was identical). Bump this
+  // whenever the thumbnailer changes and every tile refetches once.
+  const THUMB_V = 1;
+
   function buildTile(entry) {
     const tile = document.createElement("button");
     tile.type = "button";
@@ -375,7 +382,7 @@
       img.alt = entry.name;
       img.src =
         "/api/files/thumb?id=" + entry.id +
-        "&max=320&sz=" + entry.size;
+        "&max=320&sz=" + entry.size + "&v=" + THUMB_V;
       tile.appendChild(img);
     } else {
       const icon = document.createElement("div");

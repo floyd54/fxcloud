@@ -22,6 +22,12 @@ class ApiClient(var baseUrl: String) {
     data class Reply(val code: Int, val body: String, val setCookie: String?)
 
     companion object {
+        /** The version in every tile URL: the thumbnail answer is
+         *  immutable for a year, so a client that already fetched a tile
+         *  would never see a changed pipeline again (the web's crooked
+         *  tiles surviving the EXIF-rotation fix). Bump whenever the
+         *  thumbnailer changes. */
+        private const val THUMB_V = 1
         /** Accept a bare host like a browser's address bar: anything
          *  without a scheme becomes https (a scheme-less value would
          *  otherwise become a file: URL and blow up on the connection). */
@@ -427,7 +433,7 @@ class ApiClient(var baseUrl: String) {
      *  (null when the row has no thumbnail: encrypted, non-image,
      *  unreadable - the tile keeps its icon). */
     fun thumb(id: Long, max: Int, size: Long): ByteArray? {
-        val conn = open("/api/files/thumb?id=$id&max=$max&sz=$size", "GET", null)
+        val conn = open("/api/files/thumb?id=$id&max=$max&sz=$size&v=$THUMB_V", "GET", null)
         val code = conn.responseCode
         if (code != 200) {
             conn.disconnect()
