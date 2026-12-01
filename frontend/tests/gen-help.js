@@ -28,6 +28,8 @@ const LANGS = [
   { code: "en", source: "docs/USERGUIDE.md", out: "help-en.html", label: "English" },
   { code: "de", source: "docs/USERGUIDE.de.md", out: "help-de.html", label: "Deutsch" },
   { code: "fr", source: "docs/USERGUIDE.fr.md", out: "help-fr.html", label: "Français" },
+  { code: "it", source: "docs/USERGUIDE.it.md", out: "help-it.html", label: "Italiano" },
+  { code: "es", source: "docs/USERGUIDE.es.md", out: "help-es.html", label: "Español" },
   { code: "tlh", source: "docs/USERGUIDE.tlh.md", out: "help-tlh.html", label: "tlhIngan Hol" },
 ];
 
@@ -35,10 +37,12 @@ const LANGS = [
 // CSP-safe), the back link returns to the app. The footer badge slot is
 // filled server-side, like on every other page.
 const CHROME = {
-  en: { back: "Back to fxcloud", lang: "Language" },
-  de: { back: "Zurück zu fxcloud", lang: "Sprache" },
-  fr: { back: "Retour à fxcloud", lang: "Langue" },
-  tlh: { back: "fxcloud poS", lang: "Hol" },
+  en: { back: "Back to fxcloud", lang: "Language", title: "Help" },
+  de: { back: "Zurück zu fxcloud", lang: "Sprache", title: "Hilfe" },
+  fr: { back: "Retour à fxcloud", lang: "Langue", title: "Aide" },
+  it: { back: "Torna a fxcloud", lang: "Lingua", title: "Guida" },
+  es: { back: "Volver a fxcloud", lang: "Idioma", title: "Ayuda" },
+  tlh: { back: "fxcloud poS", lang: "Hol", title: "paq" },
 };
 
 function esc(s) {
@@ -227,7 +231,7 @@ function page(lang, body) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fxcloud - ${switchLabel === "Sprache" ? "Hilfe" : switchLabel === "Hol" ? "paq" : "Help"}</title>
+<title>fxcloud - ${esc(chrome.title)}</title>
 <link rel="stylesheet" href="/assets/style.css">
 <style>
   body.help { max-width: 46rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; line-height: 1.6; }

@@ -17,10 +17,9 @@ Current languages, in switcher order:
 | it   | Italian          | after French                           |
 | tlh  | Klingon          | last flag; proof the engine is N-ready |
 
-Spanish and Italian ship their UI dictionaries first: their
-`USERGUIDE.es.md` / `USERGUIDE.it.md` follow later, and until then
-`/help?lang=es|it` serves the English guide through the fallback
-below.
+Spanish and Italian ship their UI dictionaries and their guides alike:
+`USERGUIDE.es.md` / `USERGUIDE.it.md` are complete, and `/help` serves
+them like every other language.
 
 English is the default on purpose: without a stored choice the UI starts on
 English and never sniffs the browser language. Whoever wants another
@@ -32,8 +31,8 @@ language chain live in `UI_LANGS` (`src/web/ui.rs`), and a per-language
 login banner is one `FXCLOUD_LOGIN_BANNER_<LANG>` variable next to the
 base `FXCLOUD_LOGIN_BANNER` (INSTALL.md). The help guide joins in
 `gen-help.js` (`LANGS` + `CHROME`): it serves `help-<lang>.html` when
-`USERGUIDE.<lang>.md` exists and falls back to the English guide until
-it does - French is the worked example (`USERGUIDE.fr.md`).
+`USERGUIDE.<lang>.md` exists and falls back to the English guide when
+it does not - every offered language ships one.
 
 ## What a new language needs
 

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fxcloud - Ayuda</title>
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+  body.help { max-width: 46rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; line-height: 1.6; }
+  body.help header { display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; flex-wrap: wrap; padding: .75rem 0; border-bottom: 1px solid var(--border, #ccc); }
+  body.help header a { text-decoration: none; }
+  body.help .langs { font-size: .9rem; opacity: .85; }
+  body.help .langs a.active { font-weight: bold; text-decoration: none; }
+  body.help h1 { font-size: 1.6rem; margin: 1.5rem 0 .5rem; }
+  body.help h2 { font-size: 1.25rem; margin: 2rem 0 .5rem; padding-top: .75rem;
+    border-top: 1px solid var(--border, #ccc); }
+  body.help h3 { font-size: 1.05rem; margin: 1.4rem 0 .4rem; }
+  body.help pre { background: var(--code-bg, #f4f4f4); padding: .75rem; overflow-x: auto;
+    border-radius: .35rem; font-size: .85rem; }
+  body.help code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .9em; background: var(--code-bg, #f4f4f4); padding:0 .25em; border-radius: .25em; }
+  body.help pre code { background: none; padding: 0; }
+  body.help ul, body.help ol { padding-left: 1.4rem; }
+  body.help li { margin: .25rem 0; }
+  body.help a { color: inherit; }
+  body.help footer { margin-top: 3rem; font-size: .8rem; opacity: .7; }
+</style>
+</head>
+<body class="help">
+<header>
+  <a href="/">Volver a fxcloud</a>
+  <nav class="langs" aria-label="Idioma"><a class="lang" href="/help?lang=en">English</a> · <a class="lang" href="/help?lang=de">Deutsch</a> · <a class="lang" href="/help?lang=fr">Français</a> · <a class="lang" href="/help?lang=it">Italiano</a> · <a class="lang active" href="/help?lang=es">Español</a> · <a class="lang" href="/help?lang=tlh">tlhIngan Hol</a></nav>
+</header>
+<main>
+<h1 id="guia-de-usuario-de-fxcloud">Guía de usuario de fxcloud</h1>
+<p>Esta guía es para quienes *usan* una instancia de fxcloud: cómo crear una cuenta, trabajar con tus archivos, compartirlos, cifrarlos y entrar con una passkey. También lleva a un administrador por el único paso de despliegue que importa a las passkeys (HTTPS detrás de un proxy inverso con <code>FXCLOUD_ORIGIN</code>).</p>
+<p>Documentos para desarrolladores:</p>
+<ul><li><a href="https://github.com/floyd54/fxcloud/blob/main/README.md">README.md</a> - la lista de funciones y el mapa de esta documentación</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/INSTALL.md">INSTALL.md</a> - instalación, tabla de configuración, unidad systemd</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/concepts/API.md">API.md</a> - endpoints HTTP y detalles del protocolo</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ENCRYPTION.md">ENCRYPTION.md</a> - el diseño criptográfico completo</li><li><a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ARCHITECTURE.md">ARCHITECTURE.md</a> - estructura del código, almacenamiento, cuotas</li></ul>
+<h2 id="indice">Índice</h2>
+<ol><li><a href="#1-instalacion">Instalación</a></li><li><a href="#2-la-primera-cuenta">La primera cuenta</a></li><li><a href="#3-acceso">Acceso</a></li><li><a href="#4-tus-archivos">Tus archivos</a></li><li><a href="#5-compartir">Compartir</a></li><li><a href="#6-carpetas-de-grupo">Carpetas de grupo</a></li><li><a href="#7-papelera">Papelera</a></li><li><a href="#8-cuotas">Cuotas</a></li><li><a href="#9-administracion-de-usuarios">Administración de usuarios</a></li><li><a href="#10-ajustes-de-tu-cuenta">Ajustes de tu cuenta</a></li><li><a href="#11-cifrado">Cifrado</a></li><li><a href="#12-passkeys">Passkeys</a></li><li><a href="#13-https-detras-de-un-proxy-inverso-ejemplo-completo">HTTPS detrás de un proxy inverso (ejemplo completo)</a></li><li><a href="#14-webdav">WebDAV</a></li><li><a href="#15-solucion-de-problemas">Solución de problemas</a></li></ol>
+<h2 id="1-instalacion">1. Instalación</h2>
+<p>fxcloud es un único binario: SQLite y la interfaz web van dentro, no hay servidor de bases de datos ni dependencias de ejecución.</p>
+<p><strong>Una línea</strong> - instala fxcloud como servicio systemd en cualquier Linux con <code>curl</code> (como root); repetir la misma línea lo actualiza:</p>
+<pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/floyd54/fxcloud/main/install.sh | sh
+</code></pre>
+<p><strong>Binario precompilado</strong> - cada versión publicada en <a href="https://github.com/floyd54/fxcloud/releases">GitHub Releases</a> incluye una compilación Linux x86_64 completamente estática (~6 MB):</p>
+<pre><code class="language-bash">chmod +x fxcloud-&lt;tag&gt;-x86_64-unknown-linux-musl
+FXCLOUD_DATA=/srv/fxcloud ./fxcloud-&lt;tag&gt;-x86_64-unknown-linux-musl
+</code></pre>
+<p><strong>Desde las fuentes</strong>:</p>
+<pre><code class="language-bash">cargo build --release
+./target/release/fxcloud      # crea ./data con la base y los blobs
+</code></pre>
+<p>Abre &lt;http://127.0.0.1:8080&gt;. Para ejecutarlo como servicio en Linux, usa la unidad endurecida de <a href="https://github.com/floyd54/fxcloud/blob/main/deploy/fxcloud.service"><code>deploy/fxcloud.service</code></a> - el <a href="https://github.com/floyd54/fxcloud/blob/main/INSTALL.md#deployment">INSTALL.md</a> tiene el procedimiento paso a paso. Todos los parámetros son variables de entorno (dirección de enlace, puerto, carpeta de datos, límites ligados a cuotas, ...); la tabla completa está en <a href="https://github.com/floyd54/fxcloud/blob/main/INSTALL.md#configuration">INSTALL.md</a>.</p>
+<h2 id="2-la-primera-cuenta">2. La primera cuenta</h2>
+<p>En una instancia nueva, abre la pestaña <strong>Create account</strong>, elige un nombre de usuario (3 caracteres o más), un nombre visible opcional y una contraseña (8 caracteres o más).</p>
+<p>La <strong>primera cuenta</strong> creada en una instancia se activa al instante y se convierte en su administradora. Toda cuenta creada después empieza inactiva: el registro funciona, pero el acceso se rechaza con la indicación de contactar al administrador hasta que una cuenta activa la active (ver <a href="#9-administracion-de-usuarios">Administración de usuarios</a>).</p>
+<h2 id="3-acceso">3. Acceso</h2>
+<p>La página de acceso tiene tres pestañas:</p>
+<ul><li><strong>Sign in</strong> - nombre de usuario y contraseña.</li><li><strong>Passkey</strong> - solo el nombre de usuario; el dispositivo pide luego</li></ul>
+<p>un PIN o datos biométricos (ver <a href="#12-passkeys">Passkeys</a>).</p>
+<ul><li><strong>Create account</strong> - el registro, como arriba.</li></ul>
+<p>Las sesiones duran 7 días por defecto (<code>FXCLOUD_SESSION_TTL</code>, móviles mientras se usan).</p>
+<h3 id="instalacion-como-app">Instalación como app</h3>
+<p>fxcloud se instala como cualquier otra app web: en Chrome/Edge usa <strong>Instalar aplicación</strong> en la barra de direcciones, en iPhone/iPad Safari <strong>Compartir &gt; Añadir a pantalla de inicio</strong>, en Chrome Android el <strong>menú &gt; Añadir a pantalla de inicio</strong>. La app se abre entonces desde su propio icono en una ventana sin chrome del navegador - misma cuenta, misma sesión, nada que configurar.</p>
+<p>Dos notas honestas: la instalación es solo un lanzador (no hay modo sin conexión - fxcloud es un cliente de tu servidor), y el service worker que hace posible la instalación <strong>no guarda nada en caché</strong> por diseño, de modo que una app instalada muestra siempre exactamente lo que el servidor sirve (<a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ENCRYPTION.md">ENCRYPTION.md</a>, sección 11).</p>
+<p>Justo después de instalar, comprueba que JavaScript esté activo para la app: en algunos dispositivos las apps web recién instaladas arrancan con JavaScript <strong>apagado</strong> y el diálogo de instalación no ofrece interruptor (reportado en un Google Pixel). El síntoma es una página de acceso muerta - ver <a href="#15-solucion-de-problemas">Solución de problemas</a>; mantener pulsado el icono &gt; Ajustes &gt; Java Script lo arregla.</p>
+<h2 id="4-tus-archivos">4. Tus archivos</h2>
+<p>El explorador funciona como un gestor de archivos de escritorio, en el navegador:</p>
+<ul><li><strong>New file</strong> / <strong>New folder</strong> crean entradas en la carpeta actual;</li></ul>
+<p>un archivo de texto nuevo se abre directamente en el editor integrado (con vista previa Markdown y <strong>Save</strong>).</p>
+<ul><li><strong>Upload file</strong> / <strong>Upload folder</strong>, o arrastrar y soltar sobre la</li></ul>
+<p>zona, sube archivos o árboles de carpetas enteros (subcarpetas vacías incluidas).</p>
+<ul><li><strong>Show hidden</strong> alterna las entradas cuyo nombre empieza por punto;</li></ul>
+<p>la elección se recuerda en tu navegador.</p>
+<ul><li>Haz clic en un archivo para la vista previa: imágenes, vídeo, audio,</li></ul>
+<p>PDF, HTML y texto se abren en un visor; los archivos de texto se abren en el editor.</p>
+<ul><li>Cerrar el editor con cambios sin guardar - o pasar a otro archivo con</li></ul>
+<p>las flechas de la galería - pregunta antes, con <strong>Save</strong> como predeterminado enfocado (Intro), <strong>Discard</strong> y <strong>Cancel</strong>. Si el guardado falla, el visor permanece abierto y la línea de estado lleva el error: el texto nunca se cierra por encima.</p>
+<ul><li>Las casillas de selección (Mayús+clic extiende sobre un rango) dan</li></ul>
+<p>la barra de acciones: <strong>Download</strong> (toda la selección en un ZIP), <strong>Move to...</strong>, <strong>Copy to...</strong>, <strong>Share</strong>, <strong>Delete</strong> y <strong>Clear</strong>.</p>
+<ul><li>Cada fila tiene también un menú (Download, Share, Move, Copy,</li></ul>
+<p>Rename, Delete).</p>
+<ul><li>Las filas de carpeta muestran su tamaño recursivo; la ruta te lleva</li></ul>
+<p>hacia abajo en el árbol.</p>
+<p>Los ZIP se ensamblan por petición con un límite de 1 GiB sin comprimir; toma menos elementos si el error lo indica.</p>
+<h3 id="historial-de-versiones">Historial de versiones</h3>
+<p>Cada reemplazo de contenido - el <strong>Save</strong> del editor, un <code>PUT</code> WebDAV - conserva los bytes reemplazados como versión restaurable: un mal guardado nunca es el final de un archivo. El menú de fila <strong>Version history</strong> abre el historial del archivo, del más reciente, con hora y tamaño por versión:</p>
+<ul><li><strong>Download</strong> recupera los bytes exactos de esa versión, rangos</li></ul>
+<p>incluidos (un reproductor puede buscar dentro de una versión como en el archivo actual).</p>
+<ul><li><strong>Restore</strong> intercambia: la versión elegida pasa a ser el contenido</li></ul>
+<p>del archivo y lo que era actual pasa a ser la versión más reciente - una restauración es a su vez anulable.</p>
+<ul><li><strong>Delete</strong> elimina una versión junto con sus bytes.</li></ul>
+<p>Un compartir de solo lectura ve el historial y puede descargar versiones; cambiarlo requiere permiso de escritura. Las versiones conservadas cuentan en la cuota, y la papelera guarda el historial de un archivo hasta su purga. Dos límites en <strong>Ajustes</strong> («Version history») mantienen el historial a raya: cuántas versiones conservar por archivo, y una edad en días - <code>0</code> desactiva cualquiera de los dos. Un barrido de fondo aplica el límite de edad con el mismo ritmo que la purga de la papelera; el límite de cantidad se aplica al guardar cada versión.</p>
+<h3 id="documentos-office">Documentos Office</h3>
+<p>Si tu instancia ejecuta un motor Office (ver <a href="https://github.com/floyd54/fxcloud/blob/main/INSTALL.md#office-integration-optional">INSTALL.md</a>), los archivos office - docx, xlsx, pptx, odt, ods, odp - se abren en un editor del navegador en lugar de quedarse inertes: haz clic en el archivo (o <strong>Open in office editor</strong> en el menú de fila), edita, cierra. El guardado vuelve por las mismas puertas que cualquier otra escritura: cuenta en la cuota, aparece en el historial de versiones de arriba, y se rechaza para archivos cifrados (el editor integrado los maneja). Sin un motor configurado nada cambia - las filas se comportan exactamente igual que antes.</p>
+<h2 id="5-compartir">5. Compartir</h2>
+<p>Comparte archivos o carpetas con otras cuentas de la misma instancia:</p>
+<ol><li>Selecciona uno o más elementos y pulsa <strong>Share</strong>.</li><li>Elige al usuario del desplegable.</li><li>Marca los permisos a conceder: <strong>Read</strong>, <strong>Write</strong>, <strong>Create</strong>,</li></ol>
+<p><strong>Delete</strong> (una quinta casilla, Share, queda reservada para volver a compartir y aún no tiene efecto).</p>
+<ol><li>Pulsa <strong>Share</strong>.</li></ol>
+<p>Un compartir aparece en el árbol de archivos de la otra persona, marcado con tu nombre; si el nombre ya está ocupado allí, recibe un sufijo (<code>Proyectos</code> se convierte en <code>Proyectos (alice) 2</code>). Todo lo que creen dentro de una carpeta compartida cae en *tu* árbol y cuenta en *tu* cuota.</p>
+<p>Para revocar, abre de nuevo el diálogo <strong>Share</strong> del elemento y pulsa <strong>Remove</strong> junto a la persona.</p>
+<p>Cuando el <a href="#11-cifrado">cifrado</a> está activo en ambos lados, el compartir lleva también un sobre de clave sellado a la clave pública de la otra persona - su huella de clave se muestra en el diálogo para que puedas compararla fuera de banda antes de confiar en el cambio.</p>
+<h3 id="enlaces-publicos">Enlaces públicos</h3>
+<p>Un enlace público entrega una carpeta o un solo archivo a cualquiera que tenga la URL - sin cuenta, sin acceso. Vive en su propia sección <strong>Public link</strong> del diálogo de <a href="#5-compartir">Compartir</a>:</p>
+<ol><li>Elige qué pueden hacer los visitantes: **Read - view and</li></ol>
+<p>download<strong>, </strong>Add - upload only<strong> o </strong>Full - upload, download and delete**.</p>
+<ol><li>Elige cómo caduca el enlace: <strong>30/90 days after last use</strong></li></ol>
+<p>(rodante, el predeterminado), <strong>30/90 days after creation</strong> (fijo) o <strong>Never</strong>.</p>
+<ol><li>Opcionalmente escribe una <strong>etiqueta</strong> para distinguir tus enlaces</li></ol>
+<p>más tarde.</p>
+<ol><li>Pulsa <strong>Create link</strong>. La URL se muestra una sola vez, con un botón</li></ol>
+<p><strong>Copy link</strong> - cópiala ahora. El servidor guarda solo un hash del token y nunca podrá volver a mostrar la URL.</p>
+<p>Quien abre el enlace ve una página sencilla con el contenido de la carpeta (las carpetas un nivel cada vez, las descargas como adjuntos) - sin acceso, sin referencias, sin indexación. El enlace alcanza exactamente el elemento para el que se creó y todo lo que hay debajo; nada más de tu cuenta queda expuesto.</p>
+<p>La sección lista también cada enlace que creaste: etiqueta, preajuste, vencimiento, última visita y contador de descargas, con <strong>Remove</strong> para revocar uno. La revocación surte efecto de inmediato - la URL responde *not found* desde la siguiente petición.</p>
+<p>Cosas que conviene saber:</p>
+<ul><li><strong>Rodante vs fijo:</strong> un enlace rodante muere solo tras el número</li></ul>
+<p>elegido de días *sin* visita, y cada visita empuja el vencimiento a una ventana completa. Un enlace fijo vence exactamente N días tras crearlo, por mucho que se abra. Un enlace caducado responde primero &quot;gone&quot; y desaparece para siempre después - alguien abriéndolo de nuevo no lo resucita.</p>
+<ul><li><strong>Add y Full son buzones escribibles:</strong> cualquiera con la URL puede</li></ul>
+<p>meter archivos en *tu* árbol (cuentan en *tu* cuota). Un visitante <strong>Add</strong> recibe la caja de subida y nada más - ni listar ni descargar lo que hay dentro, ni siquiera los nombres. Con <strong>Full</strong> también puede recorrer y eliminar dentro de la carpeta compartida - las eliminaciones caen en *tu* papelera, y la carpeta compartida en sí nunca puede eliminarse a través de su propio enlace. Usa <strong>Read</strong> cuando solo quieras entregar algo.</p>
+<ul><li><strong>Solo en claro:</strong> un archivo o carpeta cifrados no pueden ser</li></ul>
+<p>enlazados (la sección lo explica en el sitio), y los archivos cifrados dentro de una carpeta enlazada siguen invisibles para los visitantes.</p>
+<ul><li><strong>Las carpetas de grupo no pueden enlazarse</strong> - es la pertenencia la</li></ul>
+<p>que da acceso allí.</p>
+<h2 id="6-carpetas-de-grupo">6. Carpetas de grupo</h2>
+<p>Una carpeta de grupo pertenece a un *grupo*, no a una persona: un espacio de trabajo compartido con su propia cuota, una adhesión gestionada, y el mismo árbol para cada miembro. Las carpetas de grupo llevan el nombre del grupo como distintivo en tu raíz, para seguir distinguiéndose de una carpeta personal del mismo nombre.</p>
+<p><strong>Crear una.</strong> Un administrador crea el grupo en sí (ver <a href="#9-administracion-de-usuarios">Administración de usuarios</a>: nombre, cuota en MiB, y los miembros con sus roles - el creador se convierte en su primer responsable). Tú creas luego la raíz del grupo con el botón <strong>New group folder...</strong> en lo alto de tu lista de archivos - ofrecido solo en la vista de raíz, y solo mientras pertenezcas a un grupo. Desde entonces cada miembro ve esa carpeta en su raíz y trabaja todo el árbol - subir, renombrar, mover, papelera - sin compartir individuales. Una carpeta de grupo no puede compartirse a una persona: es la pertenencia la que da acceso.</p>
+<p><strong>Cuota.</strong> El almacenamiento del grupo es su propio presupuesto, fijado por el administrador. Las escrituras en una carpeta de grupo cuentan para el grupo, nunca para tu cuota personal; un grupo lleno rechaza las subidas siguientes con <code>507 Insufficient Storage</code> hasta que el presupuesto se amplíe o alguien libere espacio. Los archivos en la papelera siguen contando hasta purgarse.</p>
+<p><strong>Claves.</strong> Con el cifrado activo, un responsable entrega las claves de carpeta: abre el menú de fila de la raíz del grupo (la columna «...») y elige <strong>Distribute folder keys</strong>, luego envuelve y envía a un miembro por vez. Un miembro sin clave ve los nombres de los archivos pero no puede descifrar su contenido, y un miembro que no haya configurado el cifrado de archivos aún no puede recibir una (el botón lo dice). Las claves siguen la pertenencia: quitar a un miembro quita también sus sobres de ese grupo.</p>
+<p><strong>Papelera y eliminación.</strong> Los archivos de grupo van a la papelera como cualquier otro, y cada miembro ve las filas borradas del grupo en su propia papelera - restaurar y purgar están abiertos a cualquier miembro. El grupo en sí lo elimina un administrador una vez vacío: sin miembros, sin carpetas.</p>
+<h2 id="7-papelera">7. Papelera</h2>
+<p>Nada se elimina de inmediato: <strong>Delete</strong> mueve las entradas a tu papelera personal, donde pueden <strong>Restore</strong>rse o <strong>Delete permanently</strong>. <strong>Empty trash</strong> lo vacía de una vez.</p>
+<p>Un barrido de fondo elimina definitivamente las entradas tiradas tras 30 días (<code>FXCLOUD_TRASH_DAYS</code>); la lista de la papelera muestra el vencimiento de cada entrada, y el contenido tirado sigue contando en tu cuota mientras permanezca ahí.</p>
+<h2 id="8-cuotas">8. Cuotas</h2>
+<p>Cada cuenta tiene una cuota de almacenamiento - 1 GiB por defecto, fijada por cuenta por un administrador. Lo que cuenta es todo lo que *tú posees*: los archivos que subiste, las copias que hiciste, y el contenido que otros compartieron *hacia ti* cuenta para el propietario original. Superarla produce un claro error <code>507 Insufficient Storage</code> en la interfaz web y en WebDAV; tu uso actual se muestra en <strong>Ajustes</strong> («Storage: used of quota»).</p>
+<h2 id="9-administracion-de-usuarios">9. Administración de usuarios</h2>
+<p>Los administradores tienen una entrada <strong>User administration</strong> en el menú tras su nombre en la barra superior. El diálogo se abre en la pestaña <strong>Users</strong>; la pestaña <strong>Group folders</strong> de al lado contiene la administración de grupos de la <a href="#6-carpetas-de-grupo">sección 6</a>. En la pestaña Users pueden:</p>
+<ul><li><strong>activar / desactivar</strong> cuentas (efecto inmediato: sesiones y WebDAV</li></ul>
+<p>incluidos; un administrador no puede desactivarse a sí mismo),</p>
+<ul><li><strong>conceder / revocar el rol de administrador</strong> (el último</li></ul>
+<p>administrador activo no puede desactivarse ni degradarse),</p>
+<ul><li><strong>fijar la cuota</strong> por cuenta,</li><li><strong>restablecer una contraseña</strong>, lo que devuelve una contraseña</li></ul>
+<p>temporal generada de un solo uso para el próximo acceso del usuario.</p>
+<p>Las cuentas desactivadas no pueden entrar ni usar WebDAV y reciben un 403 con la indicación de contactar al administrador. Nombre visible, tema y contraseña *no* están en esta lista: cada usuario los cambia él mismo en <strong>Ajustes</strong>.</p>
+<p>Los mismos interruptores siguen disponibles directamente en la base de datos (sin reinicio). En un despliegue systemd el archivo es <code>/home/fxcloud/data/fxcloud.db</code>, en desarrollo <code>./data/fxcloud.db</code>:</p>
+<pre><code class="language-bash">DB=/home/fxcloud/data/fxcloud.db
+
+# panorama
+sqlite3 &quot;$DB&quot; &quot;SELECT id, username, is_active, is_admin, quota_bytes FROM users ORDER BY id;&quot;
+
+# activar / desactivar (efecto inmediato: sesiones + WebDAV incluidos)
+sqlite3 &quot;$DB&quot; &quot;UPDATE users SET is_active = 1 WHERE username = 'max';&quot;
+sqlite3 &quot;$DB&quot; &quot;UPDATE users SET is_active = 0 WHERE username = 'max';&quot;
+
+# rol de administrador
+sqlite3 &quot;$DB&quot; &quot;UPDATE users SET is_admin = 1 WHERE username = 'max';&quot;
+
+# cuota (bytes; 1073741824 = 1 GiB, el predeterminado de cada cuenta)
+sqlite3 &quot;$DB&quot; &quot;UPDATE users SET quota_bytes = 2147483648 WHERE username = 'alice';&quot;
+</code></pre>
+<h2 id="10-ajustes-de-tu-cuenta">10. Ajustes de tu cuenta</h2>
+<p>El menú tras tu nombre en la barra superior abre <strong>Ajustes</strong>:</p>
+<ul><li><strong>Account</strong> - nombre de usuario, miembro desde, almacenamiento usado</li></ul>
+<p>de la cuota.</p>
+<ul><li><strong>Nombre visible</strong> - cambiable por ti, mostrado a los demás.</li><li><strong>Tema</strong> - Claro u Oscuro.</li><li><strong>Contraseña</strong> - cámbiala; primero se pide la contraseña actual.</li><li><strong>Passkeys</strong> - gestiona tus dispositivos de acceso (ver abajo).</li></ul>
+<h2 id="11-cifrado">11. Cifrado</h2>
+<p>fxcloud puede cifrar los archivos <strong>en tu navegador</strong> antes de que salgan de tu dispositivo: el servidor guarda texto cifrado y una clave envuelta, y puede seguir viendo nombres, tamaños y compartir - es lo que necesita un servicio de almacenamiento. El diseño completo (modelo de amenaza, jerarquía de claves, las DECISIONES) está en <a href="https://github.com/floyd54/fxcloud/blob/main/concepts/ENCRYPTION.md">ENCRYPTION.md</a>; esta es la vista del usuario:</p>
+<ul><li>El distintivo en la barra superior muestra el estado: **Encrypt</li></ul>
+<p>uploads<strong> (aún no configurado), </strong>Unencrypted<strong> o </strong>Encrypted**.</p>
+<ul><li>Al activarlo, eliges entre <strong>Use my fxcloud login password</strong> (el</li></ul>
+<p>predeterminado) y <strong>Choose a separate passphrase</strong>.</p>
+<ul><li>Se te muestra entonces una <strong>clave de recuperación</strong> (64 dígitos</li></ul>
+<p>hexadecimales). Guárdala: es la única vuelta a tus archivos si se olvida la frase de paso.</p>
+<ul><li>Las claves viven solo en la memoria de la pestaña actual - una</li></ul>
+<p>recarga te devuelve a <strong>Unencrypted</strong>, y el panel de desbloqueo vuelve a pedir la frase de paso.</p>
+<ul><li>Con el cifrado activo, las subidas se cifran, las descargas y vistas</li></ul>
+<p>previas se descifran en el navegador, y el compartir lleva el sobre de clave descrito arriba. Los clientes de escritorio WebDAV no cifran: los archivos cifrados se ven ahí como texto cifrado y no pueden escribirse a través de ellos.</p>
+<h3 id="desbloqueo-automatico-abrir-sin-la-frase-de-paso">Desbloqueo automático: abrir sin la frase de paso</h3>
+<p><strong>Ajustes &gt; Cuenta &gt; Auto-unlock</strong> es un interruptor que viaja con tu cuenta: una vez que un dispositivo ha desbloqueado una vez, ese navegador guarda una clave de dispositivo aleatoria con tu clave de cuenta envuelta (<code>localStorage</code>, nunca tu contraseña), y cualquier apertura posterior - recarga, pestaña nueva, acceso con contraseña <strong>o passkey</strong> - arranca desbloqueada. La frase de paso se pide solo una vez más por dispositivo, en el momento deliberado: tú cambiando el distintivo de <strong>Unencrypted</strong> a <strong>Encrypted</strong> dentro de una pestaña viva. Un dispositivo nuevo pregunta una vez, luego también él calla. <strong>Off</strong> borra el desbloqueo guardado y vuelve al comportamiento estricto: las claves solo viven en la pestaña actual. El compromiso, con todas las letras: quien pueda leer este perfil de navegador entero obtiene las claves de esta cuenta en este dispositivo - y por eso el interruptor está apagado por defecto (ENCRYPTION.md 5.7, DECISION 7).</p>
+<h3 id="cifrar-archivos-existentes">Cifrar archivos existentes</h3>
+<p><strong>Ajustes &gt; Cuenta &gt; Encrypt existing files</strong> recorre todo el árbol en este navegador, cifra cada archivo en claro que encuentra y tira el historial de versiones de cada archivo - ese historial *es* el claro. El diálogo muestra <code>i of n</code>, puede cancelarse en cualquier momento, y continúa donde se detuvo: volver a ejecutarlo salta todo lo ya cifrado. Cuando la cuota se llena hace una pausa con el mensaje de cuota y ofrece <strong>Continue after freeing space</strong>. El menú de fila de una carpeta tiene la misma acción para solo ese subárbol (<strong>Encrypt folder now...</strong>).</p>
+<h3 id="zonas-de-cifrado">Zonas de cifrado</h3>
+<p>El menú de fila de una carpeta (<strong>Encryption zone: on/off</strong>) la marca como zona: los archivos nuevos y los guardados bajo ella exigen la frase de paso incluso cuando el distintivo dice <strong>Unencrypted</strong>, de modo que esa carpeta siga cifrada mientras el resto de la cuenta sigue siendo compatible con WebDAV. Solo el propietario (o el responsable de un grupo) puede cambiar la marca, los descendientes la heredan automáticamente, y copiar una carpeta no la transporta - vuelve a ponerla en la copia.</p>
+<h3 id="clave-de-recuperacion-mostrarla-de-nuevo-o-emitir-una-nueva">Clave de recuperación: mostrarla de nuevo o emitir una nueva</h3>
+<p><strong>Ajustes &gt; Cuenta</strong> tiene una sección <strong>Recovery key</strong>: introduce la frase de paso de almacenamiento y <strong>Show recovery key</strong> la muestra de nuevo (64 dígitos hexadecimales, con <strong>Download</strong>), o <strong>Issue a new one</strong> genera una clave nueva tras una confirmación - la clave antigua deja de funcionar en el momento en que la nueva se guarda. Una frase de paso incorrecta nunca llega hasta ahí. Las cuentas configuradas antes de esta versión no tienen copia guardada y responden &quot;issue one here&quot;; su primera reemisión activa también la visualización.</p>
+<h2 id="12-passkeys">12. Passkeys</h2>
+<p>Una passkey te hace entrar con un PIN o datos biométricos en lugar de una contraseña. fxcloud usa FIDO2/WebAuthn username-first con ES256 y exige verificación de usuario (un gesto PIN o biométrico, no solo un toque).</p>
+<p><strong>Añadir una:</strong> abre <strong>Ajustes</strong>, <strong>Passkeys</strong>, pulsa <strong>Add passkey</strong>, dale un nombre (por ejemplo &quot;teléfono&quot;, &quot;llave de seguridad&quot;) y confirma con tu dispositivo. La lista muestra tus dispositivos con su último uso; cada uno puede <strong>Rename</strong>rse o <strong>Remove</strong>rse. Quitar el último está permitido - tu contraseña sigue funcionando, y un dispositivo perdido puede cortarse de inmediato.</p>
+<p><strong>Entrar:</strong> cambia a la pestaña <strong>Passkey</strong> en la página de acceso, escribe tu nombre de usuario y confirma con el PIN o la biométrica del dispositivo. Un nombre de usuario desconocido y una cuenta sin passkeys reciben la misma respuesta: el diálogo no revela quién tiene una cuenta.</p>
+<p>Requisitos:</p>
+<ul><li>Un <strong>contexto seguro</strong>: los navegadores solo exponen passkeys sobre</li></ul>
+<p>HTTPS o en <code>localhost</code>. Sobre HTTP plano en una dirección LAN la interfaz dice que el navegador las bloquea.</p>
+<ul><li>La passkey está ligada al origen y al nombre de host bajo el que se</li></ul>
+<p>creó. Si tu instancia se sirve bajo una URL, esa URL debe anunciarse a fxcloud con <code>FXCLOUD_ORIGIN</code> - la siguiente sección muestra cómo, y qué aspecto tiene el error cuando falta.</p>
+<h3 id="dentro-de-una-app-android-nativa-el-muro-esta-app-no-admite-passkeys">Dentro de una app Android nativa: el muro «esta app no admite passkeys»</h3>
+<p>El acceso <strong>en la web</strong> funciona con todo navegador y gestor de contraseñas - WebAuthn puro, nada de lo siguiente aplica. La app fxcloud <strong>no</strong> ofrece acceso con passkey (se construyó y se retiró - la razón es exactamente la trampilla de abajo); cualquier app nativa que lo intente pasa por el Credential Manager de la plataforma, y ese camino tiene una trampilla sobre la que toda la industria tropieza desde noviembre de 2025:</p>
+<ol><li>La app pide al gestor de credenciales del dispositivo (Bitwarden</li></ol>
+<p>contra tu propio Vaultwarden, Google Password Manager, ...) una passkey.</p>
+<ol><li>Antes de soltarla, el gestor debe probar que *la app* tiene derecho</li></ol>
+<p>a usar las passkeys de este dominio. La app Android de Bitwarden lo hace a través de la <strong>Digital Asset Links API de Google</strong> - la comprobación que la propia documentación del gestor de credenciales de Google recomienda. Es una búsqueda sobre un archivo *público*: ninguna clave, ninguna contraseña, ningún material de passkey sale de tu gestor de contraseñas, autoalojado o no.</p>
+<ol><li>Esa API recupera <code>https://&lt;host&gt;/.well-known/assetlinks.json</code> **sin</li></ol>
+<p>seguir redirecciones** y en la práctica con la forma DNS-raíz del host (<code>https://&lt;host&gt;.</code>).</p>
+<ol><li>Responde a cualquiera de las dos peticiones con una redirección o</li></ol>
+<p>un 404 - un vhost que simplemente no conozca el nombre con el punto final basta - y el gestor rechaza con un mensaje genérico:</p>
+<p>&gt; &quot;Diese App unterstützt keine Passkeys&quot; / &quot;Passkeys are not &gt; supported for this app&quot;</p>
+<p>Todo lo demás puede estar perfecto - archivo presente, JSON válido, huellas de certificado correctas - la comprobación falla igual.</p>
+<p><strong>Esto no es tu error ni el de fxcloud.</strong> Revolut vivió con exactamente este error durante meses (bitwarden/android#6164, noviembre de 2025 a julio de 2026), el tracker de Google aún lleva el bug (issue 460172858), y Bitwarden publicó un arreglo y lo retiró otra vez porque la coincidencia estricta es lo que dice la especificación. Nadie debería explicarle a sus usuarios una rareza de una API de Google - esta sección existe para que puedas reenviarla en lugar de escribirla tú mismo.</p>
+<p><strong>Operadores - la lista que mantiene contento a todo gestor:</strong></p>
+<ul><li><code>/.well-known/assetlinks.json</code> responde <strong>directamente</strong> con <code>200</code> y</li></ul>
+<p><code>Content-Type: application/json</code> - ninguna redirección en ninguna parte de la URL <strong>https</strong> (la API DAL se niega a seguirla).</p>
+<ul><li>La misma URL responde con el <strong>punto final</strong> en el host:</li></ul>
+<p><code>https://your.domain./.well-known/assetlinks.json</code>. Con nginx, una línea en el mismo bloque server: <code>server_name your.domain your.domain.;</code> - en una configuración con proxy es casi siempre el proxy delante de fxcloud, no fxcloud mismo.</p>
+<ul><li>El archivo lista **todo certificado que pueda firmar una compilación</li></ul>
+<p>instalada**: clave de depuración local, clave del APK de release, y bajo Play App Signing tanto la clave clásica de Google como la poscuántica. Una declaración por huella: algunos verificadores solo leen la primera entrada.</p>
+<p><strong>Usuarios llegados aquí desde el error:</strong> nada en tu teléfono puede arreglar esto - el operador de tu instancia aplica la lista de arriba. La interfaz web mientras tanto te conecta con la misma passkey. Tras la corrección del operador, deja un momento al veredicto en caché de Google (diez minutos a un día) antes de reintentar en la app.</p>
+<p><strong>Passkeys ligadas al dispositivo («This device»)</strong> las crea y usa el navegador pero el gestor no siempre las ofrece a las apps nativas - observado con Google Password Manager, donde tales claves nunca aparecen en la lista de passkeys y a la app se le dice &quot;no sign-in available&quot;. Si la hoja de creación tampoco ofrece almacenamiento de cuenta (solo &quot;this device&quot;, &quot;otro dispositivo&quot;, NFC/USB), las passkeys de app nativa simplemente no están disponibles en ese dispositivo: usa la interfaz web, que maneja toda passkey que el dispositivo pueda guardar.</p>
+<p><strong>Sobre funcionar sin Google:</strong> el camino Bitwarden/Vaultwarden envía a Google solo la búsqueda de archivo público descrita arriba - tus claves se quedan en tu servidor. Los gestores que recuperan el archivo ellos mismos (Google Password Manager lo hace) funcionan incluso sin el punto final, pero entonces las passkeys viven en el almacén de ese gestor. Si tu postura es &quot;mis datos se quedan conmigo&quot; - y si lees fxcloud, lo es - corrige más bien la línea del proxy: una línea, y todo lo demás sigue siendo tuyo.</p>
+<h2 id="13-https-detras-de-un-proxy-inverso-ejemplo-completo">13. HTTPS detrás de un proxy inverso (ejemplo completo)</h2>
+<p>fxcloud habla HTTP plano, un proxy inverso termina TLS delante de él. Las passkeys son la razón de un ajuste extra: WebAuthn liga cada passkey al <code>scheme://host[:port]</code> exacto bajo el que se creó, y el navegador envía su <code>Origin</code> en cada petición de passkey. fxcloud compara esa cabecera con el origen que deduce del scheme reenviado y de <code>Host</code> - y, tras un proxy que reescribe <code>Host</code> o no reenvía el scheme, los dos discrepan.</p>
+<p>El síntoma es este error, al añadir o usar una passkey:</p>
+<pre><code>bad request: Origin does not match this server's address - set
+FXCLOUD_ORIGIN to the URL users open it under
+</code></pre>
+<p>La corrección es una sola variable de entorno: dile a fxcloud la URL bajo la que los usuarios lo abren de verdad. Ejemplo completo con nginx en <code>cloud.example.com</code> y fxcloud en el mismo host, puerto 8080:</p>
+<p><strong>1. fxcloud</strong> (unidad systemd, o el shell para una prueba rápida):</p>
+<pre><code class="language-bash">FXCLOUD_BIND=127.0.0.1 FXCLOUD_PORT=8080 \
+FXCLOUD_SECURE_COOKIE=1 \
+FXCLOUD_ORIGIN=https://cloud.example.com \
+./fxcloud
+</code></pre>
+<p>En el archivo de unidad provisto (<code>deploy/fxcloud.service</code>) las mismas dos líneas, comentadas, esperan en la sección environment:</p>
+<pre><code class="language-ini"># Activar al servir en HTTPS tras un proxy inverso que termina el TLS:
+# Environment=FXCLOUD_SECURE_COOKIE=1
+# La URL exacta bajo la que los usuarios abren fxcloud - requerido para
+# passkeys cuando un proxy reescribe Host o termina el TLS (p. ej. https://cloud.example.com):
+# Environment=FXCLOUD_ORIGIN=https://cloud.example.com
+</code></pre>
+<p><strong>2. nginx</strong> termina el TLS y reenvía:</p>
+<pre><code class="language-nginx">server {
+    listen 443 ssl;
+    server_name cloud.example.com;
+
+    client_max_body_size 10G;   # mantener en línea con FXCLOUD_MAX_UPLOAD_MB
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        proxy_buffering off;
+    }
+}
+</code></pre>
+<p><strong>3. Reinicia fxcloud</strong> (tras cambiar la unidad: <code>sudo systemctl daemon-reload &amp;&amp; sudo systemctl restart fxcloud</code>).</p>
+<p>Reglas para el valor de <code>FXCLOUD_ORIGIN</code>:</p>
+<ul><li>Debe igualar lo que la barra de direcciones muestra como origen:</li></ul>
+<p>scheme, host, y puerto si no es el predeterminado del scheme (443 para https, 80 para http) - y <strong>sin barra diagonal final</strong>, sin ruta.</p>
+<ul><li>Si los usuarios alcanzan la instancia bajo varios nombres, las</li></ul>
+<p>passkeys funcionan bajo el configurado aquí; elige la URL canónica.</p>
+<ul><li>Solo afecta a WebAuthn. Todo lo demás sigue funcionando con las</li></ul>
+<p>cabeceras de proxy del bloque nginx de arriba, y ponerlo es inocuo cuando no hay proxy de por medio.</p>
+<p>Sin <code>FXCLOUD_ORIGIN</code>, fxcloud deduce el origen por petición de <code>X-Forwarded-Proto</code> (o <code>FXCLOUD_SECURE_COOKIE</code>) más <code>Host</code>, lo cual es correcto cuando el proxy los pasa ambos sin tocar - y erróneo en el momento en que no lo hace.</p>
+<h2 id="14-webdav">14. WebDAV</h2>
+<p>fxcloud habla WebDAV en <strong><code>/dav/</code></strong> con autenticación HTTP Basic (tu nombre de usuario fxcloud + contraseña; las passkeys son solo web). La ruta tras <code>/dav/</code> es relativa a tu carpeta personal:</p>
+<pre><code class="language-bash">rclone config    # tipo: webdav, url: https://tu-host/dav/, user/pass
+rclone lsd remote:
+
+# Windows &quot;Conectar unidad de red&quot; / macOS Finder &quot;Conectar con el servidor&quot; -&gt; /dav/
+</code></pre>
+<p>Las cuentas desactivadas reciben 403, las violaciones de cuota 507. Los archivos cifrados aparecen como texto cifrado y no pueden escribirse desde un cliente de escritorio (ver <a href="#11-cifrado">Cifrado</a>); la interfaz web es la puerta de entrada y salida para esos.</p>
+<h2 id="15-solucion-de-problemas">15. Solución de problemas</h2>
+<p><strong>«Diese App unterstützt keine Passkeys» / «Passkeys are not supported for this app»</strong> al entrar desde la app Android: el gestor de credenciales del dispositivo no pudo verificar la app contra el archivo assetlinks de tu dominio (la API DAL de Google, las redirecciones y los puntos finales - la <a href="#12-passkeys">sección 12</a> tiene toda la historia y la lista para el operador). Hasta que se corrija, la interfaz web te conecta con la misma passkey.</p>
+<p><strong>«Origin does not match this server's address - set FXCLOUD_ORIGIN ...»</strong> al añadir o usar una passkey: la URL bajo la que los usuarios abren fxcloud difiere de lo que fxcloud deduce de las cabeceras de proxy. Pon <code>FXCLOUD_ORIGIN</code> como en la <a href="#13-https-detras-de-un-proxy-inverso-ejemplo-completo">sección 13</a> y reinicia.</p>
+<p><strong>La interfaz de passkeys dice que el navegador bloquea las passkeys</strong>: estás en HTTP plano (o en una dirección IP) en lugar de HTTPS o localhost - los navegadores solo exponen passkeys en un contexto seguro. Sirve fxcloud en HTTPS.</p>
+<p><strong>«Account created. It has to be activated before you can sign in»</strong>: esperado para toda cuenta tras la primera - un administrador la activa en <strong>User administration</strong>.</p>
+<p><strong>«account is not activated yet - ask an administrator to activate it»</strong> al entrar o por WebDAV: misma causa, esta vez sobre una cuenta existente.</p>
+<p><strong>507 «storage quota exceeded: X of Y used»</strong>: tu cuota está llena - vacía la papelera (sigue contando), elimina archivos, o pide a un administrador que suba la cuota.</p>
+<p><strong>Los archivos cifrados no se abren</strong>: la frase de paso de almacenamiento no está desbloqueada en esta pestaña (las claves solo viven en la memoria de la pestaña) - usa el panel de desbloqueo; si la frase de paso se olvidó, la clave de recuperación de la configuración la recupera.</p>
+<p><strong>Las escrituras de clientes de sincronización fallan en archivos cifrados</strong>: los clientes de escritorio no cifran; WebDAV sirve esos archivos como texto cifrado, de solo lectura. Usa la interfaz web para el contenido cifrado.</p>
+<p><strong>La página de acceso está muerta: las pestañas Passkey / Create account no reaccionan, la página muestra inglés pese a que tu navegador está en español, y enviar simplemente devuelve el formulario sin error</strong>: JavaScript está apagado para fxcloud. En algunos dispositivos este es el predeterminado para apps web recién instaladas y el diálogo de instalación no ofrece interruptor (reportado en un Google Pixel; un Samsung no ofrecía el ajuste en absoluto) - el script de la página es lo que conecta las pestañas e intercepta el formulario, sin él el navegador cae a una simple recarga. Solución: mantener pulsado el icono de fxcloud, abrir <strong>Ajustes</strong>, activar <strong>JavaScript</strong> (o Chrome &gt; Ajustes &gt; Configuración de sitios &gt; JavaScript), reabrir la app. Otra causa con solapamiento parcial: si las pestañas reaccionan y la página está en tu idioma pero el acceso sigue rebotando al formulario, es la cookie de sesión la que se descarta - comprueba que la barra de direcciones diga <code>https://</code> y borra los datos del sitio en los ajustes del navegador.</p>
+</main>
+<footer>fxcloud {{version}}</footer>
+</body>
+</html>

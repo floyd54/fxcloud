@@ -2891,7 +2891,7 @@ fi
 # ---- language switch (i18n.js) ----
 # English stays the default; German is the first flag in the switcher. The
 # dictionaries have to agree key for key and every marked key has to exist
-# in all four, or a translated page falls back to English mid-sentence - the
+# in all six, or a translated page falls back to English mid-sentence - the
 # failure no parser above would notice.
 note "language switch: English default, German first, dictionaries in step"
 I18N_JS="$REPO/frontend/assets/i18n.js"
@@ -4535,13 +4535,19 @@ grep -q 'curl -fsSL https://raw.githubusercontent.com/.*/install.sh | sh' "$READ
   && ok "README, USERGUIDE and INSTALL.md carry the install one-liner" \
   || bad "the one-liner is missing from README, USERGUIDE or INSTALL.md"
 # The guide as a page (phase6 follow-up): /help serves the same content
-# in the three languages the UI offers, no session and no script needed.
+# in the six languages the UI offers, no session and no script needed.
 curl -s "$BASE/help" | grep -q "fxcloud User Guide" \
   && ok "GET /help serves the guide in the default language" \
   || bad "help page (default) missing or wrong"
 curl -s "$BASE/help?lang=de" | grep -q "fxcloud Nutzerhandbuch" \
   && ok "GET /help?lang=de serves the German guide" \
   || bad "help page (de) missing or wrong"
+curl -s "$BASE/help?lang=it" | grep -q "Guida utente fxcloud" \
+  && ok "GET /help?lang=it serves the Italian guide" \
+  || bad "help page (it) missing or wrong"
+curl -s "$BASE/help?lang=es" | grep -q "Guía de usuario de fxcloud" \
+  && ok "GET /help?lang=es serves the Spanish guide" \
+  || bad "help page (es) missing or wrong"
 curl -s "$BASE/help?lang=tlh" | grep -q "lutmeywIj" \
   && ok "GET /help?lang=tlh serves the Klingon guide" \
   || bad "help page (tlh) missing or wrong"
@@ -4697,11 +4703,11 @@ done
   && ok "every committed key vector opens (or rejects) exactly as committed" \
   || bad "fx-keys-vectors.json drifted from fxcrypto.js - regenerate it deliberately"
 # The help pages are build products of the guides (gen-help.js): the
-# committed HTML must match what the markdown converts to, in all four
-# languages, or an edit to USERGUIDE(.de/.fr/.tlh).md silently never
+# committed HTML must match what the markdown converts to, in all six
+# languages, or an edit to USERGUIDE(.de/.fr/.it/.es/.tlh).md silently never
 # reaches /help.
 "$NODE" "$REPO/frontend/tests/gen-help.js" --check \
-  && ok "help pages match USERGUIDE(.de/.fr/.tlh).md" \
+  && ok "help pages match USERGUIDE(.de/.fr/.it/.es/.tlh).md" \
   || bad "help pages drifted from the guides - run gen-help.js"
 # The C ABI itself (phase 5 slice 3): compile c/smoke.c against the
 # SHIPPED header and the built static library with -Werror, then run it -
