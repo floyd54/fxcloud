@@ -513,6 +513,10 @@ fn row_to_entry_for_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<FileEntry>
         // (concepts/names.md N11), so the flag has to be read here.
         name_enc: row.get("name_enc")?,
         names_enc: row.get("names_enc")?,
+        // Capture dates are a review affordance of the owner's own
+        // timeline; the visitor surface stays at the modification stamp.
+        taken_at: None,
+        date_checked: false,
     })
 }
 

@@ -44,6 +44,15 @@ fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<FileEntry> {
         enc_zone: row.get("enc_zone")?,
         name_enc: row.get("name_enc")?,
         names_enc: row.get("names_enc")?,
+        taken_at: row.get::<_, Option<String>>("taken_at").unwrap_or(None),
+        // Probed-once bookkeeping; queries without the column read as
+        // "unchecked" (like `group_name` above, the lookup of a missing
+        // column is an error, which reads as absent here).
+        date_checked: row
+            .get::<_, Option<i64>>("date_checked")
+            .unwrap_or(None)
+            .unwrap_or(0)
+            != 0,
         deleted_at: deleted_at.as_deref().map(|s| parse_ts(s, 9)).transpose()?,
         purge_at: None,
     })
@@ -166,7 +175,7 @@ fn ensure_quota(conn: &Connection, principal: TreeOwner, additional: i64) -> Res
 
 const ENTRY_COLS: &str = "id, owner_id, owner_group_id, parent_id, name, is_dir, size, mime, \
                          created_at, modified_at, deleted_at, enc_version, enc_key, enc_zone, \
-                         name_enc, names_enc";
+                         name_enc, names_enc, taken_at, date_checked";
 
 /// One breadcrumb step's columns as [`Db::breadcrumbs`] reads them:
 /// (name, parent_id, owner_id, owner_group_id, enc_key, enc_zone, name_enc,
@@ -548,6 +557,22 @@ impl Db {
             }
             let entry = get_entry_by_id(conn, id)?;
             Ok(entry)
+        })
+        .await
+    }
+
+    /// Record what the media-date probe found for one row (a real capture
+    /// date, or the fact that the file carries none): every row is probed
+    /// once (`date_checked`), and later content saves do not re-open the
+    /// question - a capture date is a property of the photo, not of the
+    /// last edit.
+    pub async fn set_taken_at(&self, id: i64, taken_at: Option<String>) -> Result<(), AppError> {
+        self.run(move |conn| {
+            conn.execute(
+                "UPDATE files SET taken_at = ?2, date_checked = 1 WHERE id = ?1",
+                params![id, taken_at],
+            )?;
+            Ok(())
         })
         .await
     }
@@ -2286,7 +2311,8 @@ fn incoming_mounts(conn: &Connection, user_id: i64) -> Result<Vec<FileEntry>, Ap
     let mut stmt = conn.prepare(
         "SELECT f.id, f.owner_id, f.parent_id, s.display_name, f.is_dir, f.size, f.mime,
                 f.created_at, f.modified_at, u.username, s.permissions,
-                f.enc_version, f.enc_key, f.name_enc, f.names_enc
+                f.enc_version, f.enc_key, f.name_enc, f.names_enc,
+                f.taken_at, f.date_checked
          FROM shares s
          JOIN files f ON f.id = s.source_id
          JOIN users  u ON u.id = s.owner_id
@@ -2323,6 +2349,10 @@ fn incoming_mounts(conn: &Connection, user_id: i64) -> Result<Vec<FileEntry>, Ap
                 enc_zone: 0,
                 name_enc: r.get(13)?,
                 names_enc: r.get(14)?,
+                // Same row, same capture date (media_date): a mount is the
+                // source entry, so the probe books its answer on the row.
+                taken_at: r.get(15)?,
+                date_checked: r.get::<_, i64>(16)? != 0,
                 deleted_at: None,
                 purge_at: None,
             })
@@ -2699,6 +2729,8 @@ mod tests {
             enc_zone: 0,
             name_enc: 0,
             names_enc: 0,
+            taken_at: None,
+            date_checked: false,
         };
 
         let mut entries = vec![

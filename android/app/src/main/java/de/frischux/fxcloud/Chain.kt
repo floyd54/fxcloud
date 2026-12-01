@@ -19,6 +19,10 @@ data class Row(
     /** The row's last change as the server sends it (ISO) - the
      *  date sort orders by it, lexicographic = chronological. */
     val modifiedAt: String? = null,
+    /** When a photo was taken or a video filmed (its EXIF/container
+     *  date: "2026-06-14T18:23:05", the camera's wall time). The
+     *  timeline groups by it and falls back to modifiedAt. */
+    val takenAt: String? = null,
     /** The group this row belongs to when the listing joined it -
      *  the root's badge (groups.md section6). */
     val groupName: String? = null
@@ -37,6 +41,7 @@ data class Row(
             mime = if (o.isNull("mime")) null else o.getString("mime"),
             modifiedAt = if (o.isNull("modified_at")) null
             else o.getString("modified_at"),
+            takenAt = if (o.isNull("taken_at")) null else o.getString("taken_at"),
             groupName = if (o.isNull("group_name")) null else o.getString("group_name")
         )
     }

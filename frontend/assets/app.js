@@ -424,12 +424,28 @@
     return tile;
   }
 
-  // The day a photo belongs to, in the reader's own timezone (the
-  // server's timestamps are UTC) - the timeline's grouping key.
+  // When a tile happened: the day a photo was taken or a video filmed
+  // (its EXIF/container date, `taken_at`), falling back to the server's
+  // change stamp. The capture date is the camera's zone-less wall time
+  // and groups as recorded; the server stamp is UTC and converts to the
+  // reader's timezone below.
+  function whenOf(entry) {
+    return entry.taken_at || entry.modified_at || "";
+  }
+
+  // The day a tile belongs to - the timeline's grouping key. Padded, so
+  // the day keys also sort chronologically (the ordering is day first,
+  // timestamp second - two clocks meet in one timeline).
   function dayKeyOf(iso) {
     const d = new Date(iso || "");
     if (isNaN(d)) return "";
-    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+    return (
+      d.getFullYear() +
+      "-" +
+      String(d.getMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(d.getDate()).padStart(2, "0")
+    );
   }
 
   function formatDaySafe(iso) {
@@ -480,19 +496,21 @@
         renderGrid(lastEntries);
       });
       grid.appendChild(order);
+      const timelineKeyOf = (e) => dayKeyOf(whenOf(e)) + " " + whenOf(e);
       const list = entries.slice().sort((a, b) => {
-        const ta = Date.parse(a.modified_at || "") || 0;
-        const tb = Date.parse(b.modified_at || "") || 0;
-        return timelineDesc ? tb - ta : ta - tb;
+        const ka = timelineKeyOf(a);
+        const kb = timelineKeyOf(b);
+        return timelineDesc ? (ka < kb ? 1 : ka > kb ? -1 : 0) : ka < kb ? -1 : ka > kb ? 1 : 0;
       });
       let lastDay = null;
       for (const entry of list) {
-        const day = dayKeyOf(entry.modified_at);
+        const when = whenOf(entry);
+        const day = dayKeyOf(when);
         if (day !== lastDay) {
           lastDay = day;
           const h = document.createElement("div");
           h.className = "tile-day";
-          h.textContent = formatDaySafe(entry.modified_at) || "-";
+          h.textContent = formatDaySafe(when) || "-";
           grid.appendChild(h);
         }
         grid.appendChild(buildTile(entry));

@@ -256,6 +256,26 @@ impl Db {
                      WHERE name = 'name_enc'",
                 ),
             ),
+            // The timeline's capture date (media_date.rs): photos and
+            // videos group by when they were taken, not when they were
+            // uploaded. Both columns carry their own guard, like every
+            // column addition here.
+            (
+                "023_taken_at",
+                include_str!("../../migrations/023_taken_at.sql"),
+                Some(
+                    "SELECT COUNT(*) FROM pragma_table_info('files')
+                     WHERE name = 'taken_at'",
+                ),
+            ),
+            (
+                "024_date_checked",
+                include_str!("../../migrations/024_date_checked.sql"),
+                Some(
+                    "SELECT COUNT(*) FROM pragma_table_info('files')
+                     WHERE name = 'date_checked'",
+                ),
+            ),
         ];
         let conn = self.pool.get()?;
         for (name, sql, guard) in MIGRATIONS {

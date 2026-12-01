@@ -3743,6 +3743,32 @@ grep -q 'Tag::Orientation' "$REPO/src/web/routes/files.rs" \
   && grep -q 'rotate180' "$REPO/src/web/routes/files.rs" \
   && ok "thumbnails carry the camera's orientation (EXIF)" \
   || bad "the thumbnailer ignores EXIF orientation"
+# The timeline groups photos and videos by the day they were TAKEN, not
+# the day they were uploaded (field report: a camera dump all lands
+# under yesterday's date). The server reads the capture date from EXIF
+# (or the MP4/MOV metadata) once per row and remembers the probe.
+printf '\xff\xd8\xff\xe1\x00\x36Exif\x00\x00II*\x00\x08\x00\x00\x00\x01\x00\x32\x01\x02\x00\x14\x00\x00\x00\x1a\x00\x00\x00\x00\x00\x00\x002026:06:14 18:23:05\x00\xff\xd9' \
+  > "$ROOT/src/photo.jpg"
+PHID=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"photo.jpg\"}")" entry.id)
+curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: image/jpeg' \
+  --data-binary "@$ROOT/src/photo.jpg" "$BASE/api/files/content?id=$PHID"
+reqsave GET "/api/files?parent=$DOC" "$JA" "$ROOT/taken.json" >/dev/null
+grep -q '"taken_at":"2026-06-14T18:23:05"' "$ROOT/taken.json" \
+  && ok "the timeline date of a photo comes from EXIF" \
+  || bad "photo taken_at: $(grep -o '"taken_at":"[^"]*"' "$ROOT/taken.json" | head -1)"
+[ "$(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$PHID;")" = "2026-06-14T18:23:05|1" ] \
+  && ok "the capture-date probe is remembered on the row" \
+  || bad "date bookkeeping: $(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$PHID;")"
+[ "$(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$TID;")" = "-|1" ] \
+  && ok "an image without a capture date is probed once, then left alone" \
+  || bad "tile.png bookkeeping: $(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$TID;")"
+[ "$(sqlite3 "$DATA/fxcloud.db" "SELECT date_checked FROM files WHERE id=$NID;")" = "0" ] \
+  && ok "non-media rows are never probed for a capture date" \
+  || bad "tile.txt was probed although it is not media"
+grep -q 'entry.taken_at || entry.modified_at' "$REPO/frontend/assets/app.js" \
+  && grep -q 'timelineDayOf' "$REPO/android/app/src/main/java/de/frischux/fxcloud/MainActivity.kt" \
+  && ok "web and app group the timeline by the capture date" \
+  || bad "a timeline still groups by upload date"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot

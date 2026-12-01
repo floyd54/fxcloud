@@ -3,6 +3,7 @@ mod config;
 mod db;
 mod error;
 mod files;
+mod media_date;
 mod models;
 mod sharing;
 mod web;

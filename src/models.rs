@@ -173,6 +173,17 @@ pub struct FileEntry {
     /// state is `name_enc` above.
     #[serde(default)]
     pub names_enc: i64,
+    /// When a photo was taken or a video filmed ("2026-06-14T18:23:05" -
+    /// the camera's local wall time, zone-less on purpose so its date
+    /// part is the day the timeline groups under; see `media_date`).
+    /// `None` when the file carries no capture date, then the timeline
+    /// falls back to `modified_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_at: Option<String>,
+    /// Whether the capture date has been probed (media_date). Bookkeeping
+    /// for the listing's one-time probe, not part of the API.
+    #[serde(skip, default)]
+    pub date_checked: bool,
 }
 
 /// One account's encryption key material (ENCRYPTION.md section 6).

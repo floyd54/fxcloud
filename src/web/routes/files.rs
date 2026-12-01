@@ -39,8 +39,68 @@ pub async fn list(
     user: AuthUser,
     Query(q): Query<ListQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let entries = state.db.list_children(user.id(), q.parent).await?;
+    let mut entries = state.db.list_children(user.id(), q.parent).await?;
+    fill_taken_dates(&state, &mut entries).await;
     Ok(Json(json!({ "entries": entries })))
+}
+
+/// Probe capture dates for listed media rows the first time they are
+/// seen: photos say when they were taken in EXIF, MP4/MOV in their
+/// container metadata (media_date), and the timeline groups by that
+/// instead of the upload day. At most `PROBE_BATCH` rows per listing,
+/// and every probe is remembered (`date_checked`) - a file without a
+/// capture date is a fact, not an invitation to read it again next
+/// listing. Failures are swallowed here on purpose: a missing date just
+/// falls back to `modified_at`, while a failed listing would be felt
+/// immediately.
+async fn fill_taken_dates(state: &SharedState, entries: &mut [FileEntry]) {
+    const PROBE_BATCH: usize = 256;
+    let mut pending: Vec<(usize, PathBuf, PathBuf)> = Vec::new();
+    for (i, entry) in entries.iter().enumerate() {
+        if pending.len() >= PROBE_BATCH {
+            break;
+        }
+        if entry.is_dir || entry.enc_version > 0 || entry.date_checked || entry.taken_at.is_some() {
+            continue;
+        }
+        let Some(ct) = preview_content_type(entry) else {
+            continue;
+        };
+        let media = (ct.starts_with("image/") && ct != "image/svg+xml") || ct.starts_with("video/");
+        if !media {
+            continue;
+        }
+        pending.push((
+            i,
+            state.files.blob_path(BlobRef::from(entry)),
+            state.files.legacy_blob_path(entry.id),
+        ));
+    }
+    if pending.is_empty() {
+        return;
+    }
+    let probed = tokio::task::spawn_blocking(move || {
+        pending
+            .into_iter()
+            .map(|(i, path, legacy)| {
+                let date = std::fs::File::open(&path)
+                    .or_else(|_| std::fs::File::open(&legacy))
+                    .ok()
+                    .and_then(|mut f| crate::media_date::capture_date(&mut f));
+                (i, date)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await;
+    let Ok(probed) = probed else {
+        return;
+    };
+    for (i, date) in probed {
+        let entry = &mut entries[i];
+        entry.taken_at = date.clone();
+        entry.date_checked = true;
+        let _ = state.db.set_taken_at(entry.id, date).await;
+    }
 }
 
 /// GET /api/files/breadcrumb?id=<id> – breadcrumb trail to the given folder.

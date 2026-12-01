@@ -3431,6 +3431,13 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** The day a tile belongs to in the timeline: the media's own
+     *  capture date when it has one (EXIF - the camera's wall time, so
+     *  its date part exactly as recorded, no zone conversion), else the
+     *  server stamp's local day. */
+    private fun timelineDayOf(row: Row): String =
+        row.takenAt?.takeIf { it.length >= 10 }?.substring(0, 10) ?: localDayOf(row.modifiedAt)
+
     /** ISO timestamp -> "2026-11-20 09:15" (UTC as stored). */
     private fun formatDate(iso: String): String =
         if (iso.length >= 16) iso.replace('T', ' ').take(16) else iso
@@ -4860,7 +4867,12 @@ class MainActivity : FragmentActivity() {
                 else rows.filter { !it.name.startsWith(".") }
             if (viewMode != "list" && visible.isNotEmpty()) {
                 if (viewMode == "timeline") {
-                    val ordered = visible.sortedBy { it.modifiedAt ?: "" }
+                    // Day first, timestamp second: capture dates and
+                    // server stamps meet here, and only the day key
+                    // keeps one day's tiles under one heading.
+                    val ordered = visible.sortedWith(
+                        compareBy({ timelineDayOf(it) }, { it.takenAt ?: it.modifiedAt ?: "" })
+                    )
                     val byDate = if (timelineDesc) ordered.reversed() else ordered
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 104.dp),
@@ -4880,7 +4892,7 @@ class MainActivity : FragmentActivity() {
                         }
                         var lastDay: String? = null
                         byDate.forEach { row ->
-                            val day = localDayOf(row.modifiedAt)
+                            val day = timelineDayOf(row)
                             if (day != lastDay) {
                                 lastDay = day
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "h$day") {
