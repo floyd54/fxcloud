@@ -316,6 +316,15 @@ impl Db {
                      WHERE name = 'content_hash'",
                 ),
             ),
+            // The same for version-history blobs (Db::version_scrub_candidates).
+            (
+                "026_version_hash",
+                include_str!("../../migrations/026_version_hash.sql"),
+                Some(
+                    "SELECT COUNT(*) FROM pragma_table_info('file_versions')
+                     WHERE name = 'content_hash'",
+                ),
+            ),
         ];
         let conn = self.pool.get()?;
         for (name, sql, guard) in MIGRATIONS {

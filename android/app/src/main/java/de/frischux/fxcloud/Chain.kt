@@ -23,6 +23,9 @@ data class Row(
      *  date: "2026-06-14T18:23:05", the camera's wall time). The
      *  timeline groups by it and falls back to modifiedAt. */
     val takenAt: String? = null,
+    /** `1` = the blob scrub found this row's content damaged
+     *  (migrations/025) - shown as a warning, never hidden. */
+    val hashBad: Int = 0,
     /** The group this row belongs to when the listing joined it -
      *  the root's badge (groups.md section6). */
     val groupName: String? = null
@@ -42,6 +45,7 @@ data class Row(
             modifiedAt = if (o.isNull("modified_at")) null
             else o.getString("modified_at"),
             takenAt = if (o.isNull("taken_at")) null else o.getString("taken_at"),
+            hashBad = o.optInt("hash_bad", 0),
             groupName = if (o.isNull("group_name")) null else o.getString("group_name")
         )
     }

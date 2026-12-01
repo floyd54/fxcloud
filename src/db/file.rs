@@ -233,7 +233,8 @@ fn prune_versions(conn: &Connection, file_id: i64, keep: i64) -> Result<Vec<Blob
 /// and the single-version lookup (permission checks happen in the callers).
 fn read_versions(conn: &Connection, file_id: i64) -> Result<Vec<FileVersion>, AppError> {
     let mut stmt = conn.prepare(
-        "SELECT id, size, enc_version, created_at, blob_created_at FROM file_versions
+        "SELECT id, size, enc_version, created_at, blob_created_at, content_hash, hash_bad
+           FROM file_versions
           WHERE file_id = ?1
           ORDER BY created_at DESC, id DESC",
     )?;
@@ -245,6 +246,8 @@ fn read_versions(conn: &Connection, file_id: i64) -> Result<Vec<FileVersion>, Ap
                 size: r.get(1)?,
                 enc_version: r.get(2)?,
                 created_at: parse_ts(&created_at, 5)?,
+                content_hash: r.get(5)?,
+                hash_bad: r.get(6)?,
                 blob_key: r.get(4)?,
             })
         })?
@@ -639,6 +642,55 @@ impl Db {
                 )?,
                 Some(rec) => conn.execute(
                     "UPDATE files SET hash_checked_at = ?2, hash_bad = (content_hash != ?3)
+                      WHERE id = ?1 AND content_hash = ?4",
+                    params![id, now, computed, rec],
+                )?,
+            };
+            Ok(touched > 0 && recorded.is_some() && recorded.as_deref() != Some(computed.as_str()))
+        })
+        .await
+    }
+
+    /// The version-history rows one scrub pass walks: least recently
+    /// checked first (NULL = never), same round-robin as the content
+    /// rows. Returns (version id, file id, blob key, recorded checksum).
+    pub async fn version_scrub_candidates(
+        &self,
+    ) -> Result<Vec<(i64, i64, String, Option<String>)>, AppError> {
+        self.run(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, file_id, blob_created_at, content_hash FROM file_versions
+                  ORDER BY COALESCE(hash_checked_at, '') ASC, id ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+        .await
+    }
+
+    /// Record one scrub verdict for a version row - the same
+    /// compare-and-set contract as [`Db::scrub_record`]. Returns whether
+    /// the version blob is damaged.
+    pub async fn version_scrub_record(
+        &self,
+        id: i64,
+        recorded: Option<String>,
+        computed: String,
+    ) -> Result<bool, AppError> {
+        self.run(move |conn| {
+            let now = Utc::now().to_rfc3339();
+            let touched = match &recorded {
+                None => conn.execute(
+                    "UPDATE file_versions SET content_hash = ?2, hash_checked_at = ?3,
+                            hash_bad = 0
+                      WHERE id = ?1 AND content_hash IS NULL",
+                    params![id, computed, now],
+                )?,
+                Some(rec) => conn.execute(
+                    "UPDATE file_versions SET hash_checked_at = ?2,
+                            hash_bad = (content_hash != ?3)
                       WHERE id = ?1 AND content_hash = ?4",
                     params![id, now, computed, rec],
                 )?,
@@ -1498,6 +1550,7 @@ impl Db {
         size: i64,
         enc_version: i64,
         blob_key: String,
+        content_hash: Option<String>,
     ) -> Result<Vec<BlobRef>, AppError> {
         self.run(move |conn| {
             // Fixed-width fraction (9 digits): the listing and retention
@@ -1507,9 +1560,17 @@ impl Db {
             let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, false);
             conn.execute(
                 "INSERT INTO file_versions (file_id, size, enc_version, author_id,
-                                            blob_created_at, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![file_id, size, enc_version, acting_user, blob_key, now],
+                                            blob_created_at, created_at, content_hash)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    file_id,
+                    size,
+                    enc_version,
+                    acting_user,
+                    blob_key,
+                    now,
+                    content_hash
+                ],
             )?;
             let keep: i64 = conn.query_row(
                 "SELECT version_keep_n FROM users WHERE id = ?1",
@@ -1571,20 +1632,38 @@ impl Db {
     ) -> Result<(), AppError> {
         self.run(move |conn| {
             update_target(conn, acting_user, file_id, crate::sharing::PERM_UPDATE)?;
-            let (size, enc_version): (i64, i64) = conn
+            // The chosen version's row carries the checksum state of the
+            // bytes about to become content (migrations/026) - it travels
+            // with them, like every other property of the swap.
+            let (size, enc_version, content_hash, hash_checked_at, hash_bad): (
+                i64,
+                i64,
+                Option<String>,
+                Option<String>,
+                i64,
+            ) = conn
                 .query_row(
-                    "SELECT size, enc_version FROM file_versions
-                      WHERE id = ?1 AND file_id = ?2",
+                    "SELECT size, enc_version, content_hash, hash_checked_at, hash_bad
+                       FROM file_versions WHERE id = ?1 AND file_id = ?2",
                     params![vid, file_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?
                 .ok_or(AppError::NotFound)?;
             let now = Utc::now().to_rfc3339();
             let changed = conn.execute(
-                "UPDATE files SET size = ?1, enc_version = ?2, modified_at = ?3
-                  WHERE id = ?4 AND is_dir = 0",
-                params![size, enc_version, now, file_id],
+                "UPDATE files SET size = ?1, enc_version = ?2, modified_at = ?3,
+                        content_hash = ?4, hash_checked_at = ?5, hash_bad = ?6
+                  WHERE id = ?7 AND is_dir = 0",
+                params![
+                    size,
+                    enc_version,
+                    now,
+                    content_hash,
+                    hash_checked_at,
+                    hash_bad,
+                    file_id
+                ],
             )?;
             if changed == 0 {
                 return Err(AppError::NotFound);
@@ -2836,7 +2915,7 @@ mod tests {
         let mut pruned = 0;
         for n in 0..4i64 {
             let out =
-                s.db.insert_version(owner, file_id, 5 + n, 0, format!("key{n}"))
+                s.db.insert_version(owner, file_id, 5 + n, 0, format!("key{n}"), None)
                     .await
                     .expect("insert version");
             pruned += out.len();
@@ -2861,7 +2940,7 @@ mod tests {
 
         for n in 0..3i64 {
             let out =
-                s.db.insert_version(owner, file_id, n, 0, format!("key{n}"))
+                s.db.insert_version(owner, file_id, n, 0, format!("key{n}"), None)
                     .await
                     .expect("insert version");
             assert!(out.is_empty(), "nothing is pruned with the bound off");
@@ -2882,7 +2961,7 @@ mod tests {
             .await
             .expect("disable the count bound");
         for n in 0..3i64 {
-            s.db.insert_version(owner, file_id, 5 + n, 0, format!("key{n}"))
+            s.db.insert_version(owner, file_id, 5 + n, 0, format!("key{n}"), None)
                 .await
                 .expect("insert version");
         }
@@ -2945,7 +3024,7 @@ mod tests {
         let s = scratch();
         let (owner, file_id) = seed_file(&s, "old.txt", 10, 1_000_000);
         let out =
-            s.db.insert_version(owner, file_id, 5, 0, "oldkey".into())
+            s.db.insert_version(owner, file_id, 5, 0, "oldkey".into(), None)
                 .await
                 .expect("insert version");
         assert!(out.is_empty());
@@ -2983,7 +3062,7 @@ mod tests {
         let (owner, file_id) = seed_file(&s, "big.txt", 60, 1000);
         assert_eq!(s.db.owner_usage(owner).await.unwrap(), 60);
 
-        s.db.insert_version(owner, file_id, 40, 0, "history".into())
+        s.db.insert_version(owner, file_id, 40, 0, "history".into(), None)
             .await
             .expect("insert version");
         assert_eq!(
@@ -3009,7 +3088,7 @@ mod tests {
     async fn finish_restore_swaps_the_row_to_the_chosen_version() {
         let s = scratch();
         let (owner, file_id) = seed_file(&s, "doc.txt", 10, 1_000_000);
-        s.db.insert_version(owner, file_id, 7, 0, "v7".into())
+        s.db.insert_version(owner, file_id, 7, 0, "v7".into(), None)
             .await
             .expect("insert version");
         let rows = s.db.list_versions(owner, file_id).await.unwrap();

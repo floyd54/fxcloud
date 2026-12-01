@@ -441,7 +441,16 @@ impl FileService {
         }
         let pruned = self
             .db
-            .insert_version(acting_user, entry.id, entry.size, entry.enc_version, key)
+            .insert_version(
+                acting_user,
+                entry.id,
+                entry.size,
+                entry.enc_version,
+                key,
+                // The version IS the outgoing bytes, so it carries their
+                // checksum (migrations/026).
+                entry.content_hash.clone(),
+            )
             .await?;
         self.delete_blobs(&pruned).await;
         Ok(true)

@@ -3816,6 +3816,30 @@ sleep 4
 [ "$(jget "$(req GET "/api/files/info?id=$HID" "$JA")" entry.content_hash)" = "$CORRUPT" ] \
   && ok "rows without a checksum get backfilled by the scrub" \
   || bad "no backfilled content_hash: $(req GET "/api/files/info?id=$HID" "$JA" | head -c 160)"
+# The version history carries checksums too (migrations/026): the pinned
+# row records what the kept bytes hash to, and the scrub watches them.
+VFILE=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"vhist.txt\"}")" entry.id)
+curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: text/plain' \
+  --data-binary 'version one' "$BASE/api/files/content?id=$VFILE"
+curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: text/plain' \
+  --data-binary 'version two' "$BASE/api/files/content?id=$VFILE"
+V1=$(printf 'version one' | sha256sum | cut -d' ' -f1)
+req GET "/api/files/versions?id=$VFILE" "$JA" | grep -q "\"content_hash\":\"$V1\"" \
+  && ok "a pinned version records the checksum of the bytes it kept" \
+  || bad "version hash: $(req GET "/api/files/versions?id=$VFILE" "$JA" | head -c 160)"
+VBLOB=$(find "$DATA/blobs" -path "*_versions/$VFILE/*" -type f | head -1)
+printf 'X' | dd of="$VBLOB" bs=1 seek=0 conv=notrunc 2>/dev/null
+sleep 4
+[ "$(sqlite3 "$DATA/fxcloud.db" "SELECT hash_bad FROM file_versions WHERE file_id=$VFILE;")" = "1" ] \
+  && ok "the scrub notices a damaged version blob" \
+  || bad "version hash_bad: $(sqlite3 "$DATA/fxcloud.db" "SELECT hash_bad FROM file_versions WHERE file_id=$VFILE;")"
+# Damaged content is badged where it is shown - web and app, and the
+# i18n parity pass above already pins the key in every dictionary.
+grep -q 'tile-broken' "$REPO/frontend/assets/app.js" \
+  && grep -q '"row.damaged"' "$REPO/frontend/assets/i18n.js" \
+  && grep -q 'file_damaged' "$REPO/android/app/src/main/res/values-tlh/strings.xml" \
+  && ok "damaged content wears a warning in web and app" \
+  || bad "no integrity badge"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot

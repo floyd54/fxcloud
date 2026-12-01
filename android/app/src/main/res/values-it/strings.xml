@@ -225,4 +225,5 @@
     <string name="view_timeline">Cronologia</string>
     <string name="timeline_newest">I più recenti prima</string>
     <string name="timeline_oldest">I più vecchi prima</string>
+    <string name="file_damaged">Contenuto danneggiato (checksum errato)</string>
 </resources>

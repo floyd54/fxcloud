@@ -365,6 +365,13 @@ pub struct FileVersion {
     pub size: i64,
     pub enc_version: i64,
     pub created_at: DateTime<Utc>,
+    /// SHA-256 (hex) of the version blob - the checksum the outgoing
+    /// content carried when this version was pinned (migrations/026).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
+    /// `1` = the scrub found this version blob damaged.
+    #[serde(default)]
+    pub hash_bad: i64,
     /// The version blob's on-disk key (`BlobRef::Version`).
     #[serde(skip)]
     pub blob_key: String,

@@ -92,6 +92,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -4585,28 +4587,44 @@ class MainActivity : FragmentActivity() {
                 }
         ) {
             val b = bmp
-            if (isImage && b != null) {
-                Image(
-                    bitmap = b.asImageBitmap(),
-                    contentDescription = row.name,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .background(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(8.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
+            Box(Modifier.fillMaxWidth()) {
+                if (isImage && b != null) {
+                    Image(
+                        bitmap = b.asImageBitmap(),
+                        contentDescription = row.name,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(8.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (row.isDir) "📁"
+                            else if (row.encVersion > 0) "🔒" else "📄",
+                            fontSize = 34.sp
+                        )
+                    }
+                }
+                // migrations/025: a blob whose checksum failed wears a
+                // warning - corruption is shown, not quietly served.
+                if (row.hashBad != 0) {
                     Text(
-                        if (row.isDir) "📁"
-                        else if (row.encVersion > 0) "🔒" else "📄",
-                        fontSize = 34.sp
+                        "⚠",
+                        fontSize = 15.sp,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .semantics {
+                                contentDescription = getString(R.string.file_damaged)
+                            }
                     )
                 }
             }
@@ -4979,6 +4997,21 @@ class MainActivity : FragmentActivity() {
                                     maxLines = 2,
                                     modifier = Modifier.weight(1f)
                                 )
+                                if (row.hashBad != 0) {
+                                    // migrations/025: damaged content is
+                                    // badged where it is listed.
+                                    Text(
+                                        "⚠",
+                                        fontSize = 13.sp,
+                                        color = Color(0xFFC62828),
+                                        modifier = Modifier
+                                            .padding(start = 6.dp)
+                                            .semantics {
+                                                contentDescription =
+                                                    getString(R.string.file_damaged)
+                                            }
+                                    )
+                                }
                                 row.groupName?.let { g ->
                                     // The web's .group-badge: the group's
                                     // name in a pill - a personal and a

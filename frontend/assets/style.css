@@ -383,6 +383,16 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
   font: inherit;
   color: var(--text);
   text-align: left;
+  position: relative;
+}
+/* Integrity (migrations/025): a blob whose checksum failed wears a
+   warning on its tile - corruption is shown, not quietly served. */
+.file-grid .tile-broken {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 15px;
+  filter: drop-shadow(0 0 2px var(--panel));
 }
 .file-grid .tile:hover { border-color: var(--accent); }
 .file-grid .tile img {

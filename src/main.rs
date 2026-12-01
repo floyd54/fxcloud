@@ -302,5 +302,56 @@ async fn scrub_pass(state: &AppState) -> anyhow::Result<(usize, usize)> {
             }
         }
     }
+    // Version-history blobs are bytes like any other and rot the same way
+    // (migrations/026): same pass, same verdict bookkeeping.
+    let versions = state
+        .db
+        .version_scrub_candidates()
+        .await
+        .map_err(|e| anyhow::anyhow!("version scrub candidates: {e}"))?;
+    for chunk in versions.chunks(64) {
+        let work: Vec<(i64, Option<String>, std::path::PathBuf)> = chunk
+            .iter()
+            .map(|(id, file_id, key, recorded)| {
+                (
+                    *id,
+                    recorded.clone(),
+                    state.files.blob_path(BlobRef::Version {
+                        file_id: *file_id,
+                        version_key: key.clone(),
+                    }),
+                )
+            })
+            .collect();
+        let hashes = tokio::task::spawn_blocking(move || {
+            work.into_iter()
+                .map(|(id, recorded, path)| {
+                    let computed = std::fs::File::open(&path)
+                        .ok()
+                        .and_then(|mut f| crate::files::sha256_hex(&mut f).ok());
+                    (id, recorded, computed)
+                })
+                .collect::<Vec<_>>()
+        })
+        .await?;
+        for (id, recorded, computed) in hashes {
+            let Some(computed) = computed else {
+                continue;
+            };
+            let bad = state
+                .db
+                .version_scrub_record(id, recorded, computed)
+                .await
+                .map_err(|e| anyhow::anyhow!("version scrub record: {e}"))?;
+            checked += 1;
+            if bad {
+                damaged += 1;
+                tracing::error!(
+                    version_id = id,
+                    "version blob failed its checksum - content is damaged"
+                );
+            }
+        }
+    }
     Ok((checked, damaged))
 }

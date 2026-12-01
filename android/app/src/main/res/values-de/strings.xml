@@ -225,4 +225,5 @@
     <string name="view_timeline">Zeitleiste</string>
     <string name="timeline_newest">Neueste zuerst</string>
     <string name="timeline_oldest">Älteste zuerst</string>
+    <string name="file_damaged">Beschädigter Inhalt (Prüfsumme fehlgeschlagen)</string>
 </resources>

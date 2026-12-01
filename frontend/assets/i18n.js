@@ -114,6 +114,7 @@
     "row.select": "Ausw\u00e4hlen",
     "row.actions": "Aktionen",
     "row.folder": "Ordner",
+    "row.damaged": "Besch\u00e4digter Inhalt (Pr\u00fcfsumme fehlgeschlagen)",
     "row.purgeOn": "Wird am {date} automatisch gel\u00f6scht",
     "row.encTitle":
       "im Browser verschl\u00fcsselt - der Server speichert nur Chiffretext",
@@ -730,6 +731,7 @@
     "row.select": "Select",
     "row.actions": "Actions",
     "row.folder": "Folder",
+    "row.damaged": "Damaged content (checksum failed)",
     "row.purgeOn": "Deleted automatically on {date}",
     "row.encTitle":
       "encrypted in the browser - the server only stores ciphertext",
@@ -1349,6 +1351,7 @@
     "row.select": "S\u00e9lectionner",
     "row.actions": "Actions",
     "row.folder": "Dossier",
+    "row.damaged": "Contenu endommag\u00e9 (somme de contr\u00f4le incorrecte)",
     "row.purgeOn": "Suppression automatique le {date}",
     "row.encTitle":
       "chiffr\u00e9 dans le navigateur - le serveur ne stocke que le texte chiffr\u00e9",
@@ -1974,6 +1977,7 @@
     "row.select": "Seleziona",
     "row.actions": "Azioni",
     "row.folder": "Cartella",
+    "row.damaged": "Contenuto danneggiato (checksum errato)",
     "row.purgeOn": "Eliminazione automatica il {date}",
     "row.encTitle":
       "crittato nel browser - il server memorizza solo testo cifrato",
@@ -2602,6 +2606,7 @@
     "row.select": "Seleccionar",
     "row.actions": "Acciones",
     "row.folder": "Carpeta",
+    "row.damaged": "Contenido da\u00f1ado (suma de verificaci\u00f3n incorrecta)",
     "row.purgeOn": "Eliminaci\u00f3n autom\u00e1tica el {date}",
     "row.encTitle":
       "cifrado en el navegador - el servidor solo almacena texto cifrado",
@@ -3239,6 +3244,7 @@
     "row.select": "wIv",
     "row.actions": "Qap",
     "row.folder": "bIQroq",
+    "row.damaged": "De' Qal",
     "row.purgeOn": "{date} chIj yIQaw",
     "row.encTitle":
       "buS yIchuSQang - qanwI' chay' puS",

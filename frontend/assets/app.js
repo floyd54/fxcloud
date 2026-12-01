@@ -410,6 +410,15 @@
         else tile.__thumbLoad();
       }
     }
+    // migrations/025: a blob whose checksum failed wears a warning -
+    // corruption is shown, not quietly served.
+    if (entry.hash_bad) {
+      const bad = document.createElement("span");
+      bad.className = "tile-broken";
+      bad.title = t("row.damaged");
+      bad.textContent = "\u26A0";
+      tile.appendChild(bad);
+    }
     const name = document.createElement("div");
     name.className = "tile-name";
     name.textContent = entry.name;
@@ -597,6 +606,10 @@
         (entry.enc_version > 0
           ? ' <span class="enc-mark" title="' + escapeHtml(t("row.encTitle")) +
             '">&#128274;</span>'
+          : "") +
+        (entry.hash_bad
+          ? ' <span class="enc-mark broken-mark" title="' +
+            escapeHtml(t("row.damaged")) + '">⚠️</span>'
           : "") +
         '<div class="meta-mobile">' +
         (entry.is_dir ? t("row.folder") : formatSize(entry.size)) + " · " +
