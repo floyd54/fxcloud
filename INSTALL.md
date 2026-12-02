@@ -123,7 +123,7 @@ Everything is configured via environment variables:
 | `FXCLOUD_SMTP_PORT`     | `587`          | Relay port |
 | `FXCLOUD_SMTP_USER` / `FXCLOUD_SMTP_PASS` | (empty) | Optional relay credentials |
 | `FXCLOUD_SMTP_TLS`      | `starttls`     | `starttls`, `implicit` (port 465) or `none` (loopback relays) |
-| `FXCLOUD_MAIL_FROM`     | `fxcloud@<origin host>` | Sender address of the administrator emails |
+| `FXCLOUD_MAIL_FROM`     | the SMTP user | Sender address of the administrator emails (relays enforce the authenticated identity - `fxcloud@<origin>` only works where that is allowed) |
 | `FXCLOUD_ORIGIN`          | (derived)    | Public origin for WebAuthn passkeys (e.g. `https://cloud.example.com`); defaults to the request's scheme and `Host` |
 | `FXCLOUD_LOGIN_BANNER`    | (empty)      | Notice rendered on the login page and served via `/api/login-banner` for the app (e.g. `test server - data deleted regularly`) |
 | `FXCLOUD_LOGIN_BANNER_EN` / `_DE` / `_FR` / `_IT` / `_ES` / `_TLH` | (empty) | The same notice per language (English, German, French, Italian, Spanish, Klingon); the base `FXCLOUD_LOGIN_BANNER` serves every language without an override - and any language outside the whitelist resolves to English |

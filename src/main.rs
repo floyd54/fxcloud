@@ -48,7 +48,7 @@ environment variables:
   FXCLOUD_SMTP_PORT        relay port (default 587)
   FXCLOUD_SMTP_USER/_PASS  optional relay credentials
   FXCLOUD_SMTP_TLS         starttls (default) | implicit | none
-  FXCLOUD_MAIL_FROM        sender address (default fxcloud@<FXCLOUD_ORIGIN host>)
+  FXCLOUD_MAIL_FROM        sender address (default: the SMTP user)
   FXCLOUD_ORIGIN           public origin for passkeys (e.g. https://cloud.example.com)
   RUST_LOG                 log filter (default fxcloud=info)
 ";

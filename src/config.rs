@@ -411,6 +411,13 @@ impl Config {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| {
+                // The authenticated identity is the one sender a relay is
+                // guaranteed to accept (field report: "553 sender address
+                // rejected: not owned by ..." on an address derived from
+                // the origin instead). It wins over the origin-host guess.
+                if let Some(user) = smtp_user.as_deref() {
+                    return user.to_string();
+                }
                 let host = webauthn_origin
                     .as_deref()
                     .and_then(|o| o.split("://").nth(1))
@@ -420,6 +427,14 @@ impl Config {
                     .unwrap_or("localhost");
                 format!("fxcloud@{host}")
             });
+        if smtp_user.is_some() && smtp_user.as_deref() != Some(mail_from.as_str()) {
+            tracing::warn!(
+                mail_from = %mail_from,
+                smtp_user = %smtp_user.as_deref().unwrap_or_default(),
+                "FXCLOUD_MAIL_FROM differs from FXCLOUD_SMTP_USER - relays that \
+                 enforce the authenticated identity reject such mail (553)"
+            );
+        }
 
         let cfg = Self {
             bind,
