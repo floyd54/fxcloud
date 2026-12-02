@@ -68,7 +68,7 @@ fn exif_datetime(s: &str) -> Option<String> {
 /// An ISO 8601 stamp (the `©day` format: local wall time with its
 /// offset) as a naive wall time. The offset is dropped on purpose - see
 /// the module docs.
-fn iso_naive(s: &str) -> Option<String> {
+pub fn iso_naive(s: &str) -> Option<String> {
     let s = s.trim().trim_end_matches('\0').trim();
     if let Ok(dt) = s.parse::<DateTime<chrono::FixedOffset>>() {
         return Some(dt.naive_local().format("%Y-%m-%dT%H:%M:%S").to_string());

@@ -425,6 +425,19 @@ pub struct CreateFileRequest {
     /// See [`CreateFolderRequest::group`].
     #[serde(default)]
     pub group: Option<i64>,
+    /// The capture date the client learned from plaintext the server
+    /// never sees (encrypted uploads): naive wall time, as the probe
+    /// stores it. Ignored for plaintext - the probe reads the real EXIF.
+    #[serde(default)]
+    pub taken_at: Option<String>,
+}
+
+/// Payload for recording a capture date learned client-side (a
+/// decrypted image's EXIF) on a row that has none yet.
+#[derive(Debug, Deserialize)]
+pub struct TakenRequest {
+    pub id: i64,
+    pub taken_at: String,
 }
 
 /// Payload for renaming an entry.

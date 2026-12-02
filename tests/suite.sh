@@ -75,6 +75,7 @@ stop_server() {
 cleanup() {
   local rc=$1
   stop_server
+  [ -f "$ROOT/sink.pid" ] && kill "$(cat "$ROOT/sink.pid")" 2>/dev/null
   if [ "$rc" -ne 0 ] || [ "${FXCLOUD_TEST_KEEP:-0}" = "1" ]; then
     echo "scratch kept: $ROOT"
   else
@@ -192,6 +193,9 @@ blobpath() { # blobpath <file-id> -> on-disk blob path (owner/year from the DB r
 start_server() {
   FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=2 \
     FXCLOUD_BACKUP_SECS=1 FXCLOUD_BACKUP_KEEP=2 FXCLOUD_SCRUB_SECS=2 \
+    FXCLOUD_ADMIN_EMAIL="ops@example.test" FXCLOUD_SMTP_HOST=127.0.0.1 \
+    FXCLOUD_SMTP_PORT=$((PORT + 42)) FXCLOUD_SMTP_TLS=none \
+    FXCLOUD_MAIL_FROM=fxcloud@example.test \
     FXCLOUD_WEBAUTHN_ANDROID_ORIGIN=android:apk-key-hash:SUITETEST \
     FXCLOUD_LOGIN_BANNER="Demonstration server - files here are deleted regularly without warning" \
     FXCLOUD_LOGIN_BANNER_DE="Demonstrationsserver - Dateien hier werden regelmäßig ohne Vorwarnung gelöscht" \
@@ -209,13 +213,22 @@ start_server() {
 }
 
 restart_server() {
-  kill "$(cat "$ROOT/server.pid")" 2>/dev/null
-  wait 2>/dev/null
+  local pid
+  pid=$(cat "$ROOT/server.pid" 2>/dev/null)
+  [ -n "$pid" ] && kill "$pid" 2>/dev/null
+  # Wait for *this* pid only - a bare `wait` would wait for every
+  # background job, the SMTP sink among them (it never exits).
+  [ -n "$pid" ] && wait "$pid" 2>/dev/null
   sleep 0.3
   start_server
 }
 
 # ---- readiness ----
+# The administrator-mail tripwire first: a dumb SMTP sink on loopback, so
+# the registration/scrub/backup mails can be read instead of sent
+# (tests/smtp-sink.js accepts anything and keeps the DATA).
+"$NODE" "$REPO/tests/smtp-sink.js" $((PORT + 42)) "$ROOT/smtp.out" >/dev/null 2>&1 &
+echo $! > "$ROOT/sink.pid"
 start_server || { bad "server did not start"; cat "$ROOT/server.log"; exit 1; }
 ok "server up (GET /api/me -> $(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/me"))"
 
@@ -1971,7 +1984,7 @@ note "public links: expiry answers 410, the sweep turns it into 404"
 # row the 410 check is about; park it (3600s) for the lazy-answer checks,
 # then restart with the normal cadence to prove the deletion itself.
 kill "$(cat "$ROOT/server.pid")" 2>/dev/null
-wait 2>/dev/null
+wait "$(cat "$ROOT/server.pid")" 2>/dev/null
 FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=3600 \
   FXCLOUD_WEBAUTHN_ANDROID_ORIGIN=android:apk-key-hash:SUITETEST \
   FXCLOUD_LOGIN_BANNER="Demonstration server - files here are deleted regularly without warning" \
@@ -3840,6 +3853,51 @@ grep -q 'tile-broken' "$REPO/frontend/assets/app.js" \
   && grep -q 'file_damaged' "$REPO/android/app/src/main/res/values-tlh/strings.xml" \
   && ok "damaged content wears a warning in web and app" \
   || bad "no integrity badge"
+# Administrator emails (src/mailer.rs): the three events where silence
+# costs something reach the configured address - caught by the sink the
+# suite runs instead of a real relay.
+req POST /api/register "$ROOT/mail.jar" \
+  '{"username":"mailer","password":"correct-horse"}' >/dev/null
+sleep 2
+grep -q "new account awaits activation: mailer" "$ROOT/smtp.out" \
+  && ok "the administrator hears about a registration awaiting activation" \
+  || bad "no admin mail for a pending registration: $(tail -c 200 "$ROOT/smtp.out" 2>/dev/null | tr '\n' ' ')"
+# The damaged content above has been through a scrub pass by now.
+grep -q "integrity: damaged blobs found" "$ROOT/smtp.out" \
+  && ok "the administrator hears about damaged content" \
+  || bad "no admin mail for the scrub verdict"
+# And a failed backup is not silent: a file where the backup directory
+# must be fails the next run loudly - then put the directory back.
+rm -rf "$DATA/backups" && : > "$DATA/backups"
+sleep 3
+grep -q "database backup failed" "$ROOT/smtp.out" \
+  && ok "the administrator hears about a failed backup" \
+  || bad "no admin mail for the backup failure"
+rm -f "$DATA/backups" && mkdir -p "$DATA/backups"
+# The capture date of encrypted media (field report: the timeline fell
+# back to upload days for encrypted folders): the client reads it from
+# plaintext the server never sees, and both halves of the hand-off land
+# on the row. An offset is dropped - the camera's day is the group's day.
+LTID=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"learned.jpg\"}")" entry.id)
+req POST /api/files/taken "$JA" "{\"id\":$LTID,\"taken_at\":\"2026-06-14T18:23:05+02:00\"}" >/dev/null
+[ "$(jget "$(req GET "/api/files/info?id=$LTID" "$JA")" entry.taken_at)" = "2026-06-14T18:23:05" ] \
+  && ok "a client-learned capture date lands on the row (offset dropped)" \
+  || bad "learned taken_at: $(req GET "/api/files/info?id=$LTID" "$JA" | head -c 160)"
+req POST /api/files/taken "$JA" "{\"id\":$LTID,\"taken_at\":\"2020-01-01T00:00:00\"}" >/dev/null
+[ "$(jget "$(req GET "/api/files/info?id=$LTID" "$JA")" entry.taken_at)" = "2026-06-14T18:23:05" ] \
+  && ok "a learned date never overwrites one the row has" \
+  || bad "learned date overwrote"
+[ "$(reqcode POST /api/files/taken "$JA" "{\"id\":$LTID,\"taken_at\":\"gestern\"}")" = "400" ] \
+  && ok "a malformed capture date is answered as a client bug" \
+  || bad "bad taken_at not refused"
+CTID=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"taken.jpg\",\"taken_at\":\"2026-11-14T14:25:51\"}")" entry.id)
+[ "$(jget "$(req GET "/api/files/info?id=$CTID" "$JA")" entry.taken_at)" = "2026-11-14T14:25:51" ] \
+  && ok "an encrypted upload's capture date is stored at create" \
+  || bad "create taken_at missing"
+grep -q 'learnCaptureDate' "$REPO/frontend/assets/app.js" \
+  && grep -q 'captureDateOf' "$REPO/android/app/src/main/java/de/frischux/fxcloud/MediaDates.kt" \
+  && ok "web and app learn capture dates while decrypting" \
+  || bad "no capture-date hand-off in the clients"
 
 # The ceremony kind is re-checked at redemption, in both directions: a
 # registration challenge cannot open a session and a login challenge cannot
@@ -3998,7 +4056,7 @@ grep -q 'STRICT_TRANSPORT_SECURITY' "$REPO/src/web/mod.rs" \
 # The knob that flips Secure cookies also has to flip HSTS; over plain HTTP
 # the suite restarts once with it set, then returns to the default server.
 kill "$(cat "$ROOT/server.pid")" 2>/dev/null
-wait 2>/dev/null
+wait "$(cat "$ROOT/server.pid")" 2>/dev/null
 FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=2 \
   FXCLOUD_SECURE_COOKIE=1 "$BIN" >>"$ROOT/server.log" 2>&1 &
 echo $! > "$ROOT/server.pid"
@@ -4429,7 +4487,7 @@ BRIEF=$(idof "$(req GET "/api/files?parent=$DOC" "$JA")" brief.docx)
 # Restart with the office config - the same one-shot pattern the HSTS test
 # uses; restart_server afterwards returns the suite to plain mode.
 kill "$(cat "$ROOT/server.pid")" 2>/dev/null
-wait 2>/dev/null
+wait "$(cat "$ROOT/server.pid")" 2>/dev/null
 FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=2 \
   FXCLOUD_OFFICE_URL=http://office.example:9980 \
   FXCLOUD_OFFICE_SECRET=unit-secret-0123456789 \
@@ -4565,7 +4623,7 @@ VN=$(req GET "/api/files/versions?id=$BRIEF" "$JA" | grep -o '"id"' | wc -l)
 
 # The second embed flow (Collabora's), same one-shot restart pattern.
 kill "$(cat "$ROOT/server.pid")" 2>/dev/null
-wait 2>/dev/null
+wait "$(cat "$ROOT/server.pid")" 2>/dev/null
 FXCLOUD_DATA="$DATA" FXCLOUD_PORT=$PORT FXCLOUD_TRASH_DAYS=30 FXCLOUD_TRASH_SWEEP_SECS=2 \
   FXCLOUD_OFFICE_URL=http://office.example:9980 \
   FXCLOUD_OFFICE_SECRET=unit-secret-0123456789 \

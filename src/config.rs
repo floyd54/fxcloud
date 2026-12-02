@@ -98,6 +98,34 @@ pub struct Config {
     /// host page - the OnlyOffice/Euro-Office flow) or a plain iframe GET
     /// (Collabora's flow). `FXCLOUD_OFFICE_EMBED`, default `form`.
     pub office_embed: OfficeEmbed,
+    /// Recipients of the administrator emails (comma-separated,
+    /// `FXCLOUD_ADMIN_EMAIL`): a registration awaiting activation, damaged
+    /// blobs, a failed backup. Empty = the feature is off (src/mailer.rs).
+    pub admin_email: Vec<String>,
+    /// SMTP relay for those mails (`FXCLOUD_SMTP_HOST`); `None` = off.
+    pub smtp_host: Option<String>,
+    /// Relay port (`FXCLOUD_SMTP_PORT`, default 587).
+    pub smtp_port: u16,
+    /// Optional relay credentials (`FXCLOUD_SMTP_USER` / `_PASS`).
+    pub smtp_user: Option<String>,
+    pub smtp_pass: Option<String>,
+    /// How to reach the relay (`FXCLOUD_SMTP_TLS`).
+    pub smtp_tls: SmtpTls,
+    /// Sender address (`FXCLOUD_MAIL_FROM`); defaults to
+    /// `fxcloud@<FXCLOUD_ORIGIN host>`.
+    pub mail_from: String,
+}
+
+/// How the SMTP relay is reached (`FXCLOUD_SMTP_TLS`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SmtpTls {
+    /// STARTTLS after the greeting (port 587) - the default.
+    #[default]
+    Starttls,
+    /// Implicit TLS from the first byte (port 465).
+    Implicit,
+    /// A plain hop - only honest for a relay on loopback or a socket.
+    None,
 }
 
 /// The two embed flows of the office editor (concepts/office.md section 5).
@@ -315,6 +343,84 @@ impl Config {
             None => (None, None, None, None),
         };
 
+        // Administrator emails (src/mailer.rs): the events that need a
+        // human - a registration awaiting activation, damaged blobs, a
+        // failed backup. The knobs belong together: either side alone is
+        // a config mistake and fails loudly instead of silently staying
+        // off, like the office block above.
+        let admin_email = std::env::var("FXCLOUD_ADMIN_EMAIL")
+            .map(|v| {
+                v.split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let smtp_host = std::env::var("FXCLOUD_SMTP_HOST")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        if admin_email.is_empty() && smtp_host.is_some() {
+            anyhow::bail!(
+                "FXCLOUD_SMTP_HOST is set but FXCLOUD_ADMIN_EMAIL is not - \
+                 administrator emails have nowhere to go"
+            );
+        }
+        if !admin_email.is_empty() && smtp_host.is_none() {
+            anyhow::bail!(
+                "FXCLOUD_ADMIN_EMAIL is set but FXCLOUD_SMTP_HOST is not - \
+                 administrator emails stay off without a relay"
+            );
+        }
+        // 465 is the implicit-TLS port by convention: forgetting
+        // FXCLOUD_SMTP_TLS=implicit there is THE misconfiguration, and a
+        // silent one - the handshake fails every time and only the warn
+        // log shows it. A relay doing STARTTLS on 465 exists, so this is
+        // a warning and not a hard error.
+        if smtp_host.is_some() && std::env::var("FXCLOUD_SMTP_PORT").ok().as_deref() == Some("465")
+        {
+            tracing::warn!(
+                "FXCLOUD_SMTP_PORT=465 with the default TLS mode starttls - if the relay \
+                 expects implicit TLS (the usual on 465), set FXCLOUD_SMTP_TLS=implicit"
+            );
+        }
+        let smtp_port = std::env::var("FXCLOUD_SMTP_PORT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(587);
+        let smtp_user = std::env::var("FXCLOUD_SMTP_USER")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let smtp_pass = std::env::var("FXCLOUD_SMTP_PASS")
+            .ok()
+            .filter(|v| !v.is_empty());
+        let smtp_tls = match std::env::var("FXCLOUD_SMTP_TLS") {
+            Err(_) => SmtpTls::Starttls,
+            Ok(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+                "" | "starttls" => SmtpTls::Starttls,
+                "implicit" => SmtpTls::Implicit,
+                "none" => SmtpTls::None,
+                other => anyhow::bail!(
+                    "FXCLOUD_SMTP_TLS must be \"starttls\", \"implicit\" or \"none\", got {other:?}"
+                ),
+            },
+        };
+        let mail_from = std::env::var("FXCLOUD_MAIL_FROM")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| {
+                let host = webauthn_origin
+                    .as_deref()
+                    .and_then(|o| o.split("://").nth(1))
+                    .map(|h| h.split('/').next().unwrap_or(h))
+                    .map(|h| h.split(':').next().unwrap_or(h))
+                    .or(smtp_host.as_deref())
+                    .unwrap_or("localhost");
+                format!("fxcloud@{host}")
+            });
+
         let cfg = Self {
             bind,
             port,
@@ -338,6 +444,13 @@ impl Config {
             office_secret,
             office_wopi_base,
             office_embed,
+            admin_email,
+            smtp_host,
+            smtp_port,
+            smtp_user,
+            smtp_pass,
+            smtp_tls,
+            mail_from,
         };
         cfg.ensure_dirs().context("creating data directories")?;
         Ok(cfg)

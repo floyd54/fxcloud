@@ -589,6 +589,31 @@ impl Db {
         .await
     }
 
+    /// Record a capture date the client learned from content the server
+    /// cannot read (encrypted rows - the EXIF travels inside the FXE1
+    /// container). Fills only: a row that already has a date keeps it, so
+    /// a stale tab cannot overwrite what a later decrypt corrected.
+    pub async fn learn_taken_at(
+        &self,
+        user_id: i64,
+        id: i64,
+        taken_at: String,
+    ) -> Result<bool, AppError> {
+        self.run(move |conn| {
+            let principal = update_target(conn, user_id, id, crate::sharing::PERM_UPDATE)?;
+            let (user, group) = principal_params(principal);
+            let changed = conn.execute(
+                &format!(
+                    "UPDATE files SET taken_at = ?1, date_checked = 1
+                      WHERE id = ?2 AND {PRINCIPAL_GUARD} AND taken_at IS NULL"
+                ),
+                params![taken_at, id, user, group],
+            )?;
+            Ok(changed > 0)
+        })
+        .await
+    }
+
     /// Record the checksum of a freshly written blob (migrations/025):
     /// what was written is what the scrub later compares against, and the
     /// stamp starts the row's verification clock.

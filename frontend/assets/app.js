@@ -342,6 +342,7 @@
     const key = entry.id + ":" + entry.size;
     if (encThumbs.has(key)) return encThumbs.get(key);
     const blob = await FXEnc.previewBlob(entry);
+    learnCaptureDate(entry, blob);
     const bmp = await createImageBitmap(blob);
     const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
     const canvas = document.createElement("canvas");
@@ -353,6 +354,43 @@
     const url = URL.createObjectURL(out);
     encThumbs.set(key, url);
     return url;
+  }
+
+  // A tile that met the vault locked keeps its lock - and must pick its
+  // thumbnail up the moment the vault opens (field report: a whole
+  // encrypted folder of locks after the passphrase went in, while the
+  // opened photo decrypted fine - the lightbox asks at click time, the
+  // tile fired before the unlock). Re-rendering is cheap: the little
+  // JPEGs are cached per page, only tiles that never loaded go looking
+  // again.
+  FXEnc.onChange((status) => {
+    if (status === "unlocked" && viewMode !== "list" && lastEntries.length) {
+      renderGrid(lastEntries);
+    }
+  });
+
+  // What the decrypting side learns, it teaches: an encrypted row's
+  // capture date exists only in the plaintext at hand, and once known it
+  // belongs on the row - the timeline groups by it, here and in every
+  // other browser. Fills only: a row that has a date keeps it.
+  let learnTimer = 0;
+  function learnCaptureDate(entry, blob) {
+    if (entry.taken_at || entry.is_dir || !entry.enc_version) return;
+    FXEnc.captureDateFromBlob(blob).then((date) => {
+      if (!date) return;
+      entry.taken_at = date;
+      api("/api/files/taken", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: entry.id, taken_at: date }),
+      }).catch(() => {});
+      // One regroup per burst of learned dates - the tiles sort
+      // themselves under their days as the review goes along.
+      if (viewMode === "timeline") {
+        clearTimeout(learnTimer);
+        learnTimer = setTimeout(() => renderGrid(lastEntries), 500);
+      }
+    });
   }
 
   // The version in every tile URL: the thumbnail answer is immutable

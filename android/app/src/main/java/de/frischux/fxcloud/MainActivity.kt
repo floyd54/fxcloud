@@ -4553,6 +4553,21 @@ class MainActivity : FragmentActivity() {
                                 if (isEncrypted) {
                                     val raw = c.download(row.id)
                                     val plain = decryptBody(c, row, raw)
+                                    // What the decrypting side learns, it
+                                    // teaches: the capture date exists only
+                                    // in this plaintext - fill it onto the
+                                    // row (once), so the timeline groups by
+                                    // the day the photo was taken.
+                                    val taken = captureDateOf(plain)
+                                    if (taken != null && row.takenAt == null) {
+                                        c.taken(row.id, taken)
+                                        runOnUiThread {
+                                            rows = rows.map {
+                                                if (it.id == row.id) it.copy(takenAt = taken)
+                                                else it
+                                            }
+                                        }
+                                    }
                                     decodeImage(plain, 420)
                                 } else {
                                     c.thumb(row.id, 320, row.size)?.let {

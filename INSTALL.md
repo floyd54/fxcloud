@@ -118,6 +118,12 @@ Everything is configured via environment variables:
 | `FXCLOUD_BACKUP_SECS`   | `86400`        | Seconds between database backups (`0` keeps only the one at startup) |
 | `FXCLOUD_BACKUP_KEEP`   | `14`           | Backup generations to keep, oldest dropped first |
 | `FXCLOUD_SCRUB_SECS`    | `604800`       | Seconds between blob checksum passes (`0` keeps only the one at startup) |
+| `FXCLOUD_ADMIN_EMAIL`   | (empty)        | Recipients of the administrator emails, comma-separated (off when empty) |
+| `FXCLOUD_SMTP_HOST`     | (empty)        | SMTP relay for those mails (required with `FXCLOUD_ADMIN_EMAIL`) |
+| `FXCLOUD_SMTP_PORT`     | `587`          | Relay port |
+| `FXCLOUD_SMTP_USER` / `FXCLOUD_SMTP_PASS` | (empty) | Optional relay credentials |
+| `FXCLOUD_SMTP_TLS`      | `starttls`     | `starttls`, `implicit` (port 465) or `none` (loopback relays) |
+| `FXCLOUD_MAIL_FROM`     | `fxcloud@<origin host>` | Sender address of the administrator emails |
 | `FXCLOUD_ORIGIN`          | (derived)    | Public origin for WebAuthn passkeys (e.g. `https://cloud.example.com`); defaults to the request's scheme and `Host` |
 | `FXCLOUD_LOGIN_BANNER`    | (empty)      | Notice rendered on the login page and served via `/api/login-banner` for the app (e.g. `test server - data deleted regularly`) |
 | `FXCLOUD_LOGIN_BANNER_EN` / `_DE` / `_FR` / `_IT` / `_ES` / `_TLH` | (empty) | The same notice per language (English, German, French, Italian, Spanish, Klingon); the base `FXCLOUD_LOGIN_BANNER` serves every language without an override - and any language outside the whitelist resolves to English |
@@ -175,6 +181,42 @@ is not a daily job.
 Never copy `fxcloud.db` under a running service (WAL - the copy can be
 torn); the built-in snapshots are the safe way. For a manual one-off:
 `sqlite3 <data>/fxcloud.db "VACUUM INTO '/tmp/manual.db'"`.
+
+## Administrator emails
+
+One configured address hears about the events where silence costs
+something - the ones that need a human or at least a human's attention:
+
+- **A new account awaits activation.** It cannot sign in before an
+  administrator activates it; the mail carries the name, the display
+  name and the source address. The first account (which self-activates)
+  does not mail.
+- **The blob scrub found damaged content.** One mail per pass, naming
+  the rows - also marked `hash_bad` and badged with a warning in web
+  and app.
+- **A database backup failed.** Previous generations stay untouched;
+  the mail names the error.
+
+Off until configured. `FXCLOUD_ADMIN_EMAIL` (comma-separated
+recipients) and `FXCLOUD_SMTP_HOST` go together - either one alone is a
+config error and the server says so at startup:
+
+```bash
+FXCLOUD_ADMIN_EMAIL=admin@example.com \
+FXCLOUD_SMTP_HOST=mail.example.com \
+FXCLOUD_SMTP_PORT=587 \
+FXCLOUD_SMTP_USER=fxcloud@example.com \
+FXCLOUD_SMTP_PASS=... \
+FXCLOUD_MAIL_FROM=fxcloud@example.com \
+./fxcloud
+```
+
+`FXCLOUD_SMTP_TLS` is `starttls` (default, port 587), `implicit` (port
+465) or `none` - `none` is only honest for a relay on loopback. TLS is
+rustls with webpki-roots, so the static binary needs no system CA
+store. Sending is best-effort: a dead relay is logged and never blocks
+a registration or hides a verdict - the journal stays the source of
+truth, the mail is the tap on the shoulder.
 
 ## Deployment
 

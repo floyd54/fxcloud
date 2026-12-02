@@ -4,6 +4,7 @@ mod config;
 mod db;
 mod error;
 mod files;
+mod mailer;
 mod media_date;
 mod models;
 mod sharing;
@@ -42,6 +43,12 @@ environment variables:
   FXCLOUD_BACKUP_SECS      seconds between database backups (default 86400, 0 = startup only)
   FXCLOUD_BACKUP_KEEP      backup generations to keep (default 14)
   FXCLOUD_SCRUB_SECS       seconds between blob checksum passes (default 604800 = weekly)
+  FXCLOUD_ADMIN_EMAIL      recipients of admin mails, comma-separated (off when empty)
+  FXCLOUD_SMTP_HOST        SMTP relay for those mails (required with FXCLOUD_ADMIN_EMAIL)
+  FXCLOUD_SMTP_PORT        relay port (default 587)
+  FXCLOUD_SMTP_USER/_PASS  optional relay credentials
+  FXCLOUD_SMTP_TLS         starttls (default) | implicit | none
+  FXCLOUD_MAIL_FROM        sender address (default fxcloud@<FXCLOUD_ORIGIN host>)
   FXCLOUD_ORIGIN           public origin for passkeys (e.g. https://cloud.example.com)
   RUST_LOG                 log filter (default fxcloud=info)
 ";
@@ -170,7 +177,7 @@ async fn main() -> anyhow::Result<()> {
     // takes the whole service with it - blobs can be re-sent by whoever
     // sent them, the rows cannot.
     {
-        let db = state.db.clone();
+        let state = state.clone();
         let dir = config.backup_dir.clone();
         let keep = config.backup_keep;
         let secs = config.backup_secs;
@@ -184,11 +191,30 @@ async fn main() -> anyhow::Result<()> {
                     tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
                 }
                 first = false;
-                match backup::run_backup(&db, &dir, keep).await {
+                match backup::run_backup(&state.db, &dir, keep).await {
                     Ok(path) => {
                         tracing::info!(backup = %path.display(), "database backup written")
                     }
-                    Err(e) => tracing::warn!(error = %e, "database backup failed"),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "database backup failed");
+                        // The admin mail exists for exactly this: a backup
+                        // that silently stopped happening is the failure
+                        // mode worse than the disk error behind it.
+                        if let Some(mailer) = state.mailer.clone() {
+                            mailer
+                                .notify(
+                                    "database backup failed",
+                                    &format!(
+                                        "The automatic database backup failed.\n\n\
+                                         error: {e}\n\n\
+                                         Previous generations are untouched. The failure is in\n\
+                                         the journal (\"database backup failed\"); check disk space\n\
+                                         and the backup directory before the next run."
+                                    ),
+                                )
+                                .await;
+                        }
+                    }
                 }
             }
         });
@@ -211,8 +237,38 @@ async fn main() -> anyhow::Result<()> {
                 }
                 first = false;
                 match scrub_pass(&state).await {
-                    Ok((checked, damaged)) if damaged > 0 => {
-                        tracing::error!(checked, damaged, "blob scrub found damaged content")
+                    Ok((checked, damaged)) if !damaged.is_empty() => {
+                        tracing::error!(
+                            checked,
+                            damaged = damaged.len(),
+                            "blob scrub found damaged content"
+                        );
+                        if let Some(mailer) = state.mailer.clone() {
+                            let shown = damaged
+                                .iter()
+                                .take(10)
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            let note = match damaged.len().saturating_sub(10) {
+                                0 => String::new(),
+                                more => format!(" (and {more} more)"),
+                            };
+                            let count = damaged.len();
+                            mailer
+                                .notify(
+                                    "integrity: damaged blobs found",
+                                    &format!(
+                                        "The blob scrub found damaged content.\n\n\
+                                         {count} blob(s) failed their checksum: {shown}{note}\n\n\
+                                         Each is marked in the API (hash_bad) and wears a warning\n\
+                                         badge in web and app. The journal (\"failed its checksum\")\n\
+                                         names every one. Restore the bytes from a good copy or\n\
+                                         accept the loss - the database itself is unaffected."
+                                    ),
+                                )
+                                .await;
+                        }
                     }
                     Ok((checked, _)) => tracing::info!(checked, "blob scrub pass clean"),
                     Err(e) => tracing::warn!(error = %e, "blob scrub pass failed"),
@@ -241,12 +297,12 @@ async fn main() -> anyhow::Result<()> {
 
 /// One blob-integrity pass: walk every file row, re-read its blob and
 /// compare with the stored checksum - backfilling rows that predate the
-/// checksum feature (migrations/025). Returns `(checked, damaged)`; a
-/// damaged blob is logged loudly and marked on its row (`hash_bad`).
-/// Every step is failure-tolerant: a missing blob is not a checksum
-/// verdict (the row's problem is bigger), and one row's error never ends
-/// the pass.
-async fn scrub_pass(state: &AppState) -> anyhow::Result<(usize, usize)> {
+/// checksum feature (migrations/025). Returns `(checked, damaged)` with
+/// one label per damaged blob; a damaged blob is logged loudly and
+/// marked on its row (`hash_bad`). Every step is failure-tolerant: a
+/// missing blob is not a checksum verdict (the row's problem is bigger),
+/// and one row's error never ends the pass.
+async fn scrub_pass(state: &AppState) -> anyhow::Result<(usize, Vec<String>)> {
     use crate::models::BlobRef;
 
     let entries = state
@@ -255,7 +311,7 @@ async fn scrub_pass(state: &AppState) -> anyhow::Result<(usize, usize)> {
         .await
         .map_err(|e| anyhow::anyhow!("scrub candidates: {e}"))?;
     let mut checked = 0usize;
-    let mut damaged = 0usize;
+    let mut damaged: Vec<String> = Vec::new();
     for chunk in entries.chunks(64) {
         let work: Vec<(i64, Option<String>, std::path::PathBuf, std::path::PathBuf)> = chunk
             .iter()
@@ -294,11 +350,11 @@ async fn scrub_pass(state: &AppState) -> anyhow::Result<(usize, usize)> {
                 .map_err(|e| anyhow::anyhow!("scrub record: {e}"))?;
             checked += 1;
             if bad {
-                damaged += 1;
                 tracing::error!(
                     file_id = id,
                     "blob failed its checksum - content is damaged"
                 );
+                damaged.push(format!("file {id}"));
             }
         }
     }
@@ -345,11 +401,11 @@ async fn scrub_pass(state: &AppState) -> anyhow::Result<(usize, usize)> {
                 .map_err(|e| anyhow::anyhow!("version scrub record: {e}"))?;
             checked += 1;
             if bad {
-                damaged += 1;
                 tracing::error!(
                     version_id = id,
                     "version blob failed its checksum - content is damaged"
                 );
+                damaged.push(format!("version {id}"));
             }
         }
     }

@@ -181,15 +181,22 @@ pub struct AppState {
     /// pre-session state and foreign writes (WebDAV, built-in editor) land
     /// in history, the session's own autosaves do not accumulate.
     office_writes: Mutex<HashMap<(i64, i64), DateTime<Utc>>>,
+    /// Administrator emails (src/mailer.rs) - `None` when unconfigured.
+    pub mailer: Option<Arc<crate::mailer::Mailer>>,
 }
 
 impl AppState {
     pub fn new(db: Db, config: Config) -> Self {
         let files = FileService::new(db.clone(), &config);
+        // A configured-but-unusable mail block is already a startup error
+        // in `Mailer::from_config`; here anything unparsable would be a
+        // programming mistake, hence the expect.
+        let mailer = crate::mailer::Mailer::from_config(&config).expect("mail configuration");
         Self {
             db,
             files,
             config,
+            mailer,
             zip_jobs: Mutex::new(HashMap::new()),
             ceremonies: Mutex::new(HashMap::new()),
             auth: Mutex::new(AuthLimiter {
@@ -693,6 +700,13 @@ mod tests {
             backup_secs: 0,
             backup_keep: 2,
             scrub_secs: 0,
+            admin_email: Vec::new(),
+            smtp_host: None,
+            smtp_port: 587,
+            smtp_user: None,
+            smtp_pass: None,
+            smtp_tls: crate::config::SmtpTls::Starttls,
+            mail_from: "fxcloud@localhost".to_string(),
             webauthn_origin: None,
             webauthn_android_origins: Vec::new(),
             login_banner: String::new(),

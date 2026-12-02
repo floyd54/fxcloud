@@ -213,7 +213,7 @@ object SyncEngine {
         } else {
             null
         }
-        val id = c.createFile(target, temp ?: name)
+        val id = c.createFile(target, temp ?: name, captureDateOf(bytes))
         try {
             if (temp != null && parentKey != null) {
                 val wrapped = FxCore.wrapChild(

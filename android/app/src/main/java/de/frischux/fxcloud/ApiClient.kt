@@ -489,8 +489,11 @@ class ApiClient(var baseUrl: String) {
     }
 
     /** POST /api/files/file - a new empty row (blob included); parent
-     *  null = root. The id comes back for the two-phase write. */
-    fun createFile(parentId: Long?, name: String): Long {
+     *  null = root. The id comes back for the two-phase write. A
+     *  `takenAt` (naive "YYYY-MM-DDTHH:MM:SS") is the capture date the
+     *  client read from plaintext the server never sees (encrypted
+     *  uploads) - the timeline groups by it. */
+    fun createFile(parentId: Long?, name: String, takenAt: String? = null): Long {
         val body = JSONObject()
         if (parentId == null) {
             body.put("parent_id", JSONObject.NULL)
@@ -498,9 +501,21 @@ class ApiClient(var baseUrl: String) {
             body.put("parent_id", parentId)
         }
         body.put("name", name)
+        if (takenAt != null) body.put("taken_at", takenAt)
         val reply = post("/api/files/file", body)
         if (reply.code != 200) serverError(reply, "Create")
         return JSONObject(reply.body).getJSONObject("entry").getLong("id")
+    }
+
+    /** POST /api/files/taken - a capture date learned from decrypted
+     *  content the server cannot read. Fills a row that has none; best-
+     *  effort by design (the date rides the row or it does not). */
+    fun taken(id: Long, takenAt: String) {
+        try {
+            post("/api/files/taken", JSONObject().put("id", id).put("taken_at", takenAt))
+        } catch (_: Throwable) {
+            /* the timeline falls back to the modification date */
+        }
     }
 
     /** POST /api/files/rename - phase two of a name-at-rest upload. */

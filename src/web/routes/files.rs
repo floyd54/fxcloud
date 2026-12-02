@@ -20,7 +20,8 @@ use crate::error::AppError;
 use crate::files::FileService;
 use crate::models::{
     BatchIdsRequest, BatchOutcome, BatchTransferRequest, BlobRef, CreateFileRequest,
-    CreateFolderRequest, FileEntry, RenameRequest, SetKeyRequest, TransferRequest, ZipRequest,
+    CreateFolderRequest, FileEntry, RenameRequest, SetKeyRequest, TakenRequest, TransferRequest,
+    ZipRequest,
 };
 use crate::web::state::SharedState;
 
@@ -152,6 +153,8 @@ pub async fn create_file(
     user: AuthUser,
     Json(req): Json<CreateFileRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    // Before the row exists, so a malformed date costs nothing.
+    let taken_at = req.taken_at.as_deref().map(parse_taken_at).transpose()?;
     let entry = state
         .db
         // An empty file is always created plaintext: only a client-side
@@ -176,7 +179,34 @@ pub async fn create_file(
             return Err(e);
         }
     }
+    if let Some(taken_at) = taken_at {
+        state.db.set_taken_at(entry.id, Some(taken_at)).await?;
+    }
     Ok(Json(json!({ "entry": entry })))
+}
+
+/// POST /api/files/taken – record a capture date the client learned from
+/// content the server cannot read (encrypted rows: their EXIF lives
+/// inside the FXE1 container, and the decrypting side sees it).
+/// Fills a row that has no date yet - nothing else changes, and a
+/// learned date never overwrites one the row already has.
+pub async fn taken(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Json(req): Json<TakenRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let taken_at = parse_taken_at(&req.taken_at)?;
+    let filled = state.db.learn_taken_at(user.id(), req.id, taken_at).await?;
+    Ok(Json(json!({ "filled": filled })))
+}
+
+/// A capture date as the timeline groups by it: the naive wall time the
+/// probe stores ("2026-06-14T18:23:05" - an offset is dropped, like
+/// everywhere else in media_date). Anything else is a client bug and is
+/// answered as one.
+fn parse_taken_at(raw: &str) -> Result<String, AppError> {
+    crate::media_date::iso_naive(raw)
+        .ok_or_else(|| AppError::BadRequest("taken_at must look like 2026-06-14T18:23:05".into()))
 }
 
 /// POST /api/files/folder/ensure – get-or-create a folder by name.
@@ -309,6 +339,7 @@ async fn upload_parts(
     let mut sample: Vec<u8> = Vec::new();
     let mut size: i64 = 0;
     let mut content_hash = String::new();
+    let mut taken_at: Option<String> = None;
 
     while let Some(mut field) = multipart
         .next_field()
@@ -348,6 +379,16 @@ async fn upload_parts(
                             AppError::BadRequest("enc_key is not valid base64".into())
                         })?);
                 }
+            }
+            "taken" => {
+                // The capture date the client read from plaintext the
+                // server never sees (encrypted uploads) - same shape the
+                // probe stores, so the timeline groups it the same way.
+                let text = field
+                    .text()
+                    .await
+                    .map_err(|e| AppError::BadRequest(format!("bad taken: {e}")))?;
+                taken_at = Some(parse_taken_at(text.trim())?);
             }
             "file" => {
                 filename = field.file_name().map(|s| s.to_string());
@@ -422,6 +463,10 @@ async fn upload_parts(
     }
     // The checksum of what was just written (migrations/025).
     state.db.set_content_hash(entry.id, content_hash).await?;
+    // A capture date the client read from plaintext (encrypted uploads).
+    if let Some(taken_at) = taken_at {
+        state.db.set_taken_at(entry.id, Some(taken_at)).await?;
+    }
 
     Ok(Json(json!({ "entry": entry })))
 }

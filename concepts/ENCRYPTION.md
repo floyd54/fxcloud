@@ -716,6 +716,14 @@ else is `403 only the row's owner may change its key record`.
 - user names, display names, quota, activation state
 - full folder structure: names, sizes, mime *hint* for plaintext files,
   modified/deleted times, parent relations
+- the **capture date** of encrypted media, when the uploading client
+  sends it (`taken_at`): the timeline groups photos by the day they were
+  taken, and for ciphertext only the encrypting side can read the EXIF -
+  so it travels with the upload, like the timestamp it refines. The
+  alternatives were worse (4 MiB chunks to re-derive it client-side, or
+  a timeline stuck on upload days). A row without one falls back to its
+  modification date, and a later decrypt may fill it in
+  (`POST /api/files/taken`)
 - ciphertext sizes (leaking approximate plaintext size: within one chunk)
 - that a file is encrypted (`enc_version`), and its opaque wrapped key
   record (`enc_key`) - both meaningless without the passphrase, and handed

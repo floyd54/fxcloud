@@ -73,7 +73,33 @@ pub async fn register(
     let user = state.db.create_user(username, hash, display_name).await?;
 
     if !user.is_active {
-        // No cookie: an inactive account cannot be used yet.
+        // No cookie: an inactive account cannot be used yet. And the
+        // admin hears about it: the account cannot be used before
+        // somebody activates it, so silence here is the difference
+        // between "a tester" and "a tester who waits" (src/mailer.rs).
+        if let Some(mailer) = state.mailer.clone() {
+            let name = user.username.clone();
+            let display = user.display_name.clone();
+            let source = addr.ip().to_string();
+            let now = chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string();
+            tokio::spawn(async move {
+                mailer
+                    .notify(
+                        &format!("new account awaits activation: {name}"),
+                        &format!(
+                            "A new account registered and awaits activation.\n\n\
+                             user:         {name}\n\
+                             display name: {display}\n\
+                             registered:   {now} from {source}\n\n\
+                             It cannot sign in until an administrator activates it\n\
+                             (User administration). If you expected nothing here,\n\
+                             the row can simply be left inactive - or removed in\n\
+                             User administration once it shows up there."
+                        ),
+                    )
+                    .await;
+            });
+        }
         return Ok((
             StatusCode::ACCEPTED,
             Json(json!({ "user": user, "pending_activation": true })),

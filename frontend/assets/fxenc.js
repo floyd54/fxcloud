@@ -1042,13 +1042,22 @@
   async function encryptUpload(file, parentId, fileName) {
     if (!(await requestKeys())) throw new Error(t("enc.err.uploadCancelled"));
 
+    // The capture date the server can no longer read (it is about to be
+    // encrypted): read it from the plaintext here and hand it along, or
+    // the timeline would group this photo under its upload day forever.
+    const taken = await captureDateFromBlob(file);
+
     // Names at rest (N3): two-phase under a flag - the AAD needs the row
     // id, so the row is reserved under a random temp and renamed to the
     // id-bound blob before anything is written into it.
     const temp = await newRowName(parentId);
     const created = await http(
       "/api/files/file",
-      jsonCall("POST", { parent_id: parentId, name: temp || fileName })
+      jsonCall("POST", {
+        parent_id: parentId,
+        name: temp || fileName,
+        taken_at: taken || undefined,
+      })
     ).then((r) => r.json());
     const id = created.entry.id;
     if (temp) {
@@ -1791,6 +1800,89 @@
   }
 
   /**
+   * The capture date of a photo, read from plaintext bytes - the caller
+   * has them either before encrypting (the upload) or just after
+   * decrypting (a thumbnail): EXIF DateTimeOriginal, falling back to
+   * DateTime, as the naive wall time the timeline groups by
+   * ("2026-06-14T18:23:05", camera-local). Best-effort: a file without a
+   * readable date returns null and stays on its modification date.
+   * JPEG only; a video's container date waits its turn.
+   */
+  function captureDateOf(bytes) {
+    try {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      if (view.byteLength < 4 || view.getUint16(0) !== 0xffd8) return null;
+      let pos = 2;
+      while (pos + 4 <= view.byteLength) {
+        if (view.getUint8(pos) !== 0xff) return null;
+        const marker = view.getUint8(pos + 1);
+        if (marker === 0xda || marker === 0xd9) return null; // past the EXIF
+        const len = view.getUint16(pos + 2);
+        if (len < 2) return null;
+        // APP1 with the "Exif\0\0" header: the TIFF block behind it.
+        if (marker === 0xe1 && view.getUint32(pos + 4) === 0x45786966) {
+          return exifDate(view, pos + 10, Math.min(pos + 2 + len, view.byteLength));
+        }
+        pos += 2 + len;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** The EXIF dates of one TIFF block: DateTimeOriginal over DateTime. */
+  function exifDate(view, tiff, end) {
+    const le = view.getUint16(tiff) === 0x4949;
+    const u16 = (o) => view.getUint16(o, le);
+    const u32 = (o) => view.getUint32(o, le);
+    if (u16(tiff + 2) !== 42) return null;
+    const asciiAt = (e) => {
+      const n = u32(e + 4);
+      const off = n > 4 ? u32(e + 8) + tiff : e + 8;
+      if (n < 1 || off + n > end) return null;
+      let s = "";
+      for (let k = 0; k < n - 1; k++) s += String.fromCharCode(view.getUint8(off + k));
+      return s;
+    };
+    const scan = (at, tags) => {
+      const out = {};
+      if (at + 2 > end) return out;
+      const count = u16(at);
+      for (let i = 0; i < count; i++) {
+        const e = at + 2 + i * 12;
+        if (e + 12 > end) break;
+        const tag = u16(e);
+        if (tags.indexOf(tag) < 0) continue;
+        out[tag] = tag === 0x8769 ? u32(e + 8) : asciiAt(e);
+      }
+      return out;
+    };
+    const ifd0 = scan(tiff + u32(tiff + 4), [0x0132, 0x8769]);
+    let raw = null;
+    if (typeof ifd0[0x8769] === "number") raw = scan(tiff + ifd0[0x8769], [0x9003])[0x9003];
+    return naiveStamp(raw || ifd0[0x0132]);
+  }
+
+  /** EXIF's "2026:06:14 18:23:05" as the timeline's naive stamp. */
+  function naiveStamp(raw) {
+    if (typeof raw !== "string") return null;
+    const m = raw.trim().match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+    return m ? m[1] + "-" + m[2] + "-" + m[3] + "T" + m[4] + ":" + m[5] + ":" + m[6] : null;
+  }
+
+  /** [`captureDateOf`] for a blob: only the head is read (EXIF lives
+   *  there), so a 4K video costs a kilobyte. */
+  async function captureDateFromBlob(blob) {
+    try {
+      const head = new Uint8Array(await blob.slice(0, 262144).arrayBuffer());
+      return captureDateOf(head);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
    * Fetch, decrypt and hand back the plaintext as a Blob - the phase 2
    * preview (ENCRYPTION.md 12): images, video, audio, PDF and HTML open in
    * the lightbox instead of being refused. The walk is `download`'s - the
@@ -2058,6 +2150,10 @@
     writeText: writeText,
     download: download,
     previewBlob: previewBlob,
+    // capture dates of decrypted/uploaded plaintext (the timeline's
+    // taken_at for encrypted rows)
+    captureDateOf: captureDateOf,
+    captureDateFromBlob: captureDateFromBlob,
     // key hierarchy + sharing (5.2 / 5.5), used by the share dialog and the
     // move path in app.js
     shareEnvelope: shareEnvelope,

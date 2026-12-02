@@ -35,6 +35,18 @@ image = "0.25"
 exif = { package = "kamadak-exif", version = "0.6" }
 serde_json = "1"
 
+# Administrator emails (registrations awaiting activation, damaged
+# blobs, failed backups). TLS via rustls with webpki-roots - pure Rust,
+# so the musl static build keeps working unchanged (no OpenSSL).
+lettre = { version = "0.11", default-features = false, features = [
+    "builder",
+    "hostname",
+    "pool",
+    "smtp-transport",
+    "tokio1",
+    "tokio1-rustls-tls",
+] }
+
 # Frontend embedding
 rust-embed = "8"
 mime_guess = "2"
