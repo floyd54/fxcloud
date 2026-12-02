@@ -11,7 +11,8 @@ use crate::auth::{
 use crate::db::session::cap_user_agent;
 use crate::error::AppError;
 use crate::models::{
-    ChangePasswordRequest, LoginRequest, RegisterRequest, UpdateMeRequest, User, UserOption,
+    ChangePasswordRequest, LoginRequest, RegisterRequest, SetEmailRequest, TokenRequest,
+    UpdateMeRequest, User, UserOption,
 };
 use crate::web::state::SharedState;
 use crate::web::ui::{banner_for_request, LangQuery};
@@ -71,6 +72,21 @@ pub async fn register(
 
     let hash = hash_password(&req.password)?;
     let user = state.db.create_user(username, hash, display_name).await?;
+
+    // The recovery mailbox (optional at sign-up): stored unverified and
+    // proven by a mailed link - until then it is decoration, trusted
+    // with nothing (migration 027).
+    let user = match req.email.filter(|e| !e.trim().is_empty()) {
+        Some(email) => {
+            let email = normalize_email(&email)?;
+            let updated = state.db.set_email(user.id, email).await?;
+            if let Err(e) = send_verification(&state, &updated).await {
+                tracing::warn!(error = %e, user = %updated.username, "verification mail not sent");
+            }
+            updated
+        }
+        None => user,
+    };
 
     if !user.is_active {
         // No cookie: an inactive account cannot be used yet. And the
@@ -231,6 +247,142 @@ pub async fn me(
         .map_err(|e| AppError::Internal(anyhow::anyhow!("serializing user: {e}")))?;
     me["used_bytes"] = json!(used_bytes);
     Ok(Json(me))
+}
+
+/// The instance's public origin, as a mailed link needs it.
+fn instance_origin(config: &crate::config::Config) -> String {
+    config.webauthn_origin.clone().unwrap_or_else(|| {
+        format!(
+            "{}://{}:{}",
+            if config.secure_cookie {
+                "https"
+            } else {
+                "http"
+            },
+            config.bind,
+            config.port
+        )
+    })
+}
+
+/// The address as the mailbox knows it: trimmed, bare (no display name)
+/// and something lettre can actually deliver to. The length cap is RFC
+/// 5321's.
+fn normalize_email(raw: &str) -> Result<String, AppError> {
+    let raw = raw.trim();
+    if raw.len() > 254 {
+        return Err(AppError::BadRequest("email address is too long".into()));
+    }
+    let parsed: lettre::message::Mailbox = raw
+        .parse()
+        .map_err(|_| AppError::BadRequest("email address is not a valid address".into()))?;
+    // A `Name <addr>` input normalizes to the bare address.
+    Ok(parsed.email.to_string())
+}
+
+/// Mint the token and put the confirmation link in the mailbox's mail -
+/// the mechanics behind all three doors (sign-up, settings, resend).
+async fn send_verification(state: &SharedState, user: &User) -> Result<(), AppError> {
+    let Some(mailer) = state.mailer.clone() else {
+        return Err(AppError::BadRequest(
+            "this instance has no mail relay configured - ask its administrator".into(),
+        ));
+    };
+    let Some(email) = user.email.clone() else {
+        return Err(AppError::BadRequest("no email address on file".into()));
+    };
+    let token = state
+        .db
+        .mint_token(user.id, "verify_email".into(), 24 * 3600, 60)
+        .await?;
+    let link = format!(
+        "{}/verify-email?token={}",
+        instance_origin(&state.config),
+        token
+    );
+    let name = user.username.clone();
+    tokio::spawn(async move {
+        mailer
+            .notify_address(
+                &email,
+                "confirm your email address",
+                &format!(
+                    "Confirm the email address of your fxcloud account \"{name}\".\n\n\
+                     Open this link to confirm it:\n\n  {link}\n\n\
+                     The link works once and expires in 24 hours. Until the address\n\
+                     is confirmed it cannot recover a password - and if you did not\n\
+                     ask for this, nothing is lost: simply ignore this mail, the\n\
+                     address stays unconfirmed and inert."
+                ),
+            )
+            .await;
+    });
+    Ok(())
+}
+
+/// PUT /api/me/email – set or change the recovery mailbox.
+///
+/// The account's password comes first (401 when it does not match): a
+/// hijacked session must not be able to redirect the password-reset path
+/// to a mailbox it controls. The address starts *unverified* - it is
+/// trusted exactly when its owner opens the mailed link, and every
+/// earlier link dies with it.
+pub async fn set_email(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Json(req): Json<SetEmailRequest>,
+) -> Result<Json<User>, AppError> {
+    let found = state
+        .db
+        .find_user_by_username(user.0.username.clone())
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+    if !verify_password(&req.password, &found.password_hash) {
+        return Err(AppError::Unauthorized);
+    }
+    let email = normalize_email(&req.email)?;
+    let updated = state.db.set_email(user.id(), email).await?;
+    send_verification(&state, &updated).await?;
+    Ok(Json(updated))
+}
+
+/// POST /api/me/email/resend – the confirmation mail again (the token
+/// mint enforces one per minute, so the button cannot become a cannon).
+pub async fn resend_email(
+    State(state): State<SharedState>,
+    user: AuthUser,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let found = state
+        .db
+        .find_user_by_id(user.id())
+        .await?
+        .ok_or(AppError::Unauthorized)?;
+    if found.email.is_none() {
+        return Err(AppError::BadRequest("no email address on file".into()));
+    }
+    if found.email_verified {
+        return Err(AppError::Conflict(
+            "this address is already confirmed".into(),
+        ));
+    }
+    send_verification(&state, &found).await?;
+    Ok(Json(json!({ "sent": true })))
+}
+
+/// POST /api/verify-email – redeem the mailed confirmation link.
+/// No session: the token *is* the proof of the mailbox. Invalid, expired
+/// and already-used links are one deliberately indistinguishable answer.
+pub async fn verify_email(
+    State(state): State<SharedState>,
+    Json(req): Json<TokenRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let user = state
+        .db
+        .redeem_token("verify_email".into(), req.token)
+        .await?
+        .ok_or_else(|| AppError::BadRequest("this link is invalid or has expired".into()))?;
+    state.db.mark_email_verified(user.id).await?;
+    Ok(Json(json!({ "verified": true, "username": user.username })))
 }
 
 /// PUT /api/me – save the settings from the user menu (display name, theme,

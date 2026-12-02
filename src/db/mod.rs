@@ -325,6 +325,22 @@ impl Db {
                      WHERE name = 'content_hash'",
                 ),
             ),
+            // The recovery mailbox + its proof (migration 027).
+            (
+                "027_user_email",
+                include_str!("../../migrations/027_user_email.sql"),
+                Some(
+                    "SELECT COUNT(*) FROM pragma_table_info('users')
+                     WHERE name = 'email'",
+                ),
+            ),
+            // Single-use mailed tokens: `CREATE TABLE IF NOT EXISTS`
+            // needs no guard.
+            (
+                "028_user_tokens",
+                include_str!("../../migrations/028_user_tokens.sql"),
+                None,
+            ),
         ];
         let conn = self.pool.get()?;
         for (name, sql, guard) in MIGRATIONS {

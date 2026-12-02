@@ -3783,9 +3783,9 @@ grep -q '"taken_at":"2026-06-14T18:23:05"' "$ROOT/taken.json" \
 [ "$(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$TID;")" = "-|1" ] \
   && ok "an image without a capture date is probed once, then left alone" \
   || bad "tile.png bookkeeping: $(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$TID;")"
-[ "$(sqlite3 "$DATA/fxcloud.db" "SELECT date_checked FROM files WHERE id=$NID;")" = "0" ] \
-  && ok "non-media rows are never probed for a capture date" \
-  || bad "tile.txt was probed although it is not media"
+[ "$(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$NID;")" = "-|1" ] \
+  && ok "a name without a date leaves the row on its modification date" \
+  || bad "tile.txt bookkeeping: $(sqlite3 "$DATA/fxcloud.db" "SELECT IFNULL(taken_at,'-') || '|' || date_checked FROM files WHERE id=$NID;")"
 grep -q 'entry.taken_at || entry.modified_at' "$REPO/frontend/assets/app.js" \
   && grep -q 'timelineDayOf' "$REPO/android/app/src/main/java/de/frischux/fxcloud/MainActivity.kt" \
   && ok "web and app group the timeline by the capture date" \
@@ -3874,6 +3874,30 @@ grep -q "database backup failed" "$ROOT/smtp.out" \
   && ok "the administrator hears about a failed backup" \
   || bad "no admin mail for the backup failure"
 rm -f "$DATA/backups" && mkdir -p "$DATA/backups"
+# The recovery mailbox (migration 027): only a *verified* address can
+# ever recover a password - and the proof is the mailed link, single-use
+# ("not every stray address may reset a password").
+curl -s -o /dev/null -X POST "$BASE/api/register" -H 'Content-Type: application/json' \
+  -d '{"username":"mbox","password":"correct-horse","email":"mbox@example.test"}'
+sleep 2
+# Quoted-printable is the mail body's transfer encoding: unfold the soft
+# breaks and decode the escapes before reading the link (mail clients do
+# the same - the link itself arrives intact).
+TOKEN=$(perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROOT/smtp.out" \
+  | grep -o 'verify-email?token=[A-Za-z0-9_-]*' | tail -1 | cut -d= -f2)
+[ -n "$TOKEN" ] \
+  && ok "the confirmation link is in the mailbox's mail" \
+  || bad "no verification token in the sink"
+[ "$(reqcode POST /api/verify-email "$JA" "{\"token\":\"$TOKEN\"}")" = "200" ] \
+  && [ "$(sqlite3 "$DATA/fxcloud.db" "SELECT email_verified_at IS NOT NULL FROM users WHERE username='mbox';")" = "1" ] \
+  && ok "the mailed link confirms the address" \
+  || bad "verification failed"
+[ "$(reqcode POST /api/verify-email "$JA" "{\"token\":\"$TOKEN\"}")" != "200" ] \
+  && ok "a confirmation link works exactly once" \
+  || bad "token replayed"
+[ "$(reqcode PUT /api/me/email "$JA" '{"email":"evil@example.test","password":"wrong"}')" = "401" ] \
+  && ok "changing the recovery address needs the password" \
+  || bad "email change without password accepted"
 # The capture date of encrypted media (field report: the timeline fell
 # back to upload days for encrypted folders): the client reads it from
 # plaintext the server never sees, and both halves of the hand-off land
@@ -3894,6 +3918,23 @@ CTID=$(jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"ta
 [ "$(jget "$(req GET "/api/files/info?id=$CTID" "$JA")" entry.taken_at)" = "2026-11-14T14:25:51" ] \
   && ok "an encrypted upload's capture date is stored at create" \
   || bad "create taken_at missing"
+# The name is the fallback for every row - videos especially (field
+# report: a folder where every video sat under its upload day, and the
+# names all carried YYYYMMDD_HHMMSS).
+jget "$(req POST /api/files/file "$JA" "{\"parent_id\":$DOC,\"name\":\"20261111_151330.mp4\"}")" entry.id >/dev/null
+reqsave GET "/api/files?parent=$DOC" "$JA" "$ROOT/named.json" >/dev/null
+grep -q '"taken_at":"2026-11-11T15:13:30"' "$ROOT/named.json" \
+  && ok "a date-shaped file name dates the row (videos too)" \
+  || bad "name date: $(grep -o '"name":"20261111_151330.mp4"[^}]*' "$ROOT/named.json" | head -c 120)"
+# And for a row whose content the server cannot read: the name is the
+# one date outside the ciphertext.
+curl -s -o /dev/null -b "$JA" -F "parent=$DOC" -F "enc_version=1" -F "enc_key=AAAA" \
+  -F "file=@$ROOT/src/hashme.txt;filename=20261112_090000.mp4" \
+  "$BASE/api/files/upload"
+reqsave GET "/api/files?parent=$DOC" "$JA" "$ROOT/named2.json" >/dev/null
+grep -q '"taken_at":"2026-11-12T09:00:00"' "$ROOT/named2.json" \
+  && ok "an encrypted row is dated by its name" \
+  || bad "encrypted name date missing"
 grep -q 'learnCaptureDate' "$REPO/frontend/assets/app.js" \
   && grep -q 'captureDateOf' "$REPO/android/app/src/main/java/de/frischux/fxcloud/MediaDates.kt" \
   && ok "web and app learn capture dates while decrypting" \

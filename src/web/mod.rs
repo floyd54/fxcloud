@@ -176,6 +176,9 @@ pub fn build_router(state: SharedState) -> Router {
         .route("/me", get(routes::auth::me))
         .route("/me", put(routes::auth::update_me))
         .route("/me/password", put(routes::auth::change_password))
+        .route("/me/email", put(routes::auth::set_email))
+        .route("/me/email/resend", post(routes::auth::resend_email))
+        .route("/verify-email", post(routes::auth::verify_email))
         .route(
             "/me/sessions",
             get(routes::auth::list_sessions).delete(routes::auth::revoke_other_sessions),
@@ -370,6 +373,10 @@ pub fn build_router(state: SharedState) -> Router {
         // UI pages & embedded assets
         .route("/", get(ui::index))
         .route("/login", get(ui::login_page))
+        .route(
+            "/verify-email",
+            get(ui::verify_email_page).post(ui::verify_email_submit),
+        )
         // The user guide, in the reader's language (no session needed:
         // documentation a locked-out reader can still reach).
         .route("/help", get(ui::help_page))

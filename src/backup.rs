@@ -79,6 +79,29 @@ pub async fn run_backup(db: &Db, dir: &Path, keep: usize) -> anyhow::Result<Path
     Ok(final_path)
 }
 
+/// The age of the newest generation in seconds, or `None` when there is
+/// none. What the schedule counts its interval against: the clock runs
+/// from the last *backup*, not from the last service start - restarts
+/// must never postpone a due one (field report: a service restarted more
+/// often than the interval would otherwise never make an automatic
+/// backup at all, and "daily" would mean "whenever nobody restarts").
+pub fn newest_age_secs(dir: &Path) -> Option<u64> {
+    let newest = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("fxcloud-") && name.ends_with(".db")
+        })
+        .filter_map(|e| e.metadata().ok().and_then(|m| m.modified().ok()))
+        .max()?;
+    std::time::SystemTime::now()
+        .duration_since(newest)
+        .ok()
+        .map(|d| d.as_secs())
+}
+
 /// Open a finished copy and run SQLite's own integrity walk over it: a
 /// snapshot that cannot be opened and checked is not a backup yet.
 fn verify(path: &Path) -> anyhow::Result<()> {
@@ -129,6 +152,30 @@ mod tests {
         let pruned = backups_to_prune(&mut names, 2);
         assert_eq!(pruned, vec!["fxcloud-20260101-000000.db".to_string()]);
         assert_eq!(names.len(), 2);
+    }
+
+    #[test]
+    fn the_schedule_counts_from_the_last_backup() {
+        let dir = std::env::temp_dir().join(format!(
+            "fxcloud-age-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .subsec_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        // An empty directory: nothing to count the interval against.
+        assert!(newest_age_secs(&dir).is_none());
+        // One generation "now": the age is ~0, so a restart a second
+        // later does not make the next backup due for a day.
+        std::fs::write(dir.join("fxcloud-20261202-000000-000000.db"), b"x").unwrap();
+        assert!(newest_age_secs(&dir).unwrap() < 5);
+        // Something that is not a generation does not count.
+        std::fs::remove_file(dir.join("fxcloud-20261202-000000-000000.db")).unwrap();
+        std::fs::write(dir.join("notes.txt"), b"x").unwrap();
+        assert!(newest_age_secs(&dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

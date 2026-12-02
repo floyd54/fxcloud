@@ -16,6 +16,7 @@
   const submitBtn = document.getElementById("submit-btn");
   const displayField = document.getElementById("display-field");
   const displayInput = document.getElementById("display_name");
+  const emailInput = document.getElementById("email");
   const passkeyForm = document.getElementById("passkey-form");
   const passkeyBtn = document.getElementById("passkey-btn");
 
@@ -134,6 +135,11 @@
     };
     if (mode === "register" && displayInput.value.trim()) {
       payload.display_name = displayInput.value.trim();
+    }
+    if (mode === "register" && emailInput.value.trim()) {
+      // Optional, proven by a mailed link - until then it recovers
+      // nothing (migration 027).
+      payload.email = emailInput.value.trim();
     }
 
     const endpoint = mode === "register" ? "/api/register" : "/api/login";

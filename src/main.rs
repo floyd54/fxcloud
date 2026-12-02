@@ -40,7 +40,7 @@ environment variables:
   FXCLOUD_TRASH_DAYS       days a trashed entry is kept (default 30)
   FXCLOUD_TRASH_SWEEP_SECS trash purge sweep interval in seconds (default 3600)
   FXCLOUD_BACKUP_DIR       database backup directory (default <data>/backups)
-  FXCLOUD_BACKUP_SECS      seconds between database backups (default 86400, 0 = startup only)
+  FXCLOUD_BACKUP_SECS      max age of the newest backup in seconds (default 86400 = daily, 0 = at startup only)
   FXCLOUD_BACKUP_KEEP      backup generations to keep (default 14)
   FXCLOUD_SCRUB_SECS       seconds between blob checksum passes (default 604800 = weekly)
   FXCLOUD_ADMIN_EMAIL      recipients of admin mails, comma-separated (off when empty)
@@ -182,40 +182,52 @@ async fn main() -> anyhow::Result<()> {
         let keep = config.backup_keep;
         let secs = config.backup_secs;
         tokio::spawn(async move {
-            let mut first = true;
             loop {
-                if !first {
-                    if secs == 0 {
-                        return;
-                    }
-                    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
-                }
-                first = false;
-                match backup::run_backup(&state.db, &dir, keep).await {
-                    Ok(path) => {
-                        tracing::info!(backup = %path.display(), "database backup written")
-                    }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "database backup failed");
-                        // The admin mail exists for exactly this: a backup
-                        // that silently stopped happening is the failure
-                        // mode worse than the disk error behind it.
-                        if let Some(mailer) = state.mailer.clone() {
-                            mailer
-                                .notify(
-                                    "database backup failed",
-                                    &format!(
-                                        "The automatic database backup failed.\n\n\
-                                         error: {e}\n\n\
-                                         Previous generations are untouched. The failure is in\n\
-                                         the journal (\"database backup failed\"); check disk space\n\
-                                         and the backup directory before the next run."
-                                    ),
-                                )
-                                .await;
+                // The schedule's promise: the newest backup is never
+                // older than `secs`. The clock counts from the last
+                // backup, not from this start (field report: restarts
+                // postponed the "daily" backup indefinitely - and the
+                // startup one alone is not what a human means by daily).
+                // `secs == 0` keeps exactly the run at startup.
+                let due = match backup::newest_age_secs(&dir) {
+                    None => true,
+                    Some(age) => age >= secs,
+                };
+                if due {
+                    match backup::run_backup(&state.db, &dir, keep).await {
+                        Ok(path) => {
+                            tracing::info!(backup = %path.display(), "database backup written")
+                        }
+                        Err(e) => {
+                            tracing::warn!(error = %e, "database backup failed");
+                            // The admin mail exists for exactly this: a backup
+                            // that silently stopped happening is the failure
+                            // mode worse than the disk error behind it.
+                            if let Some(mailer) = state.mailer.clone() {
+                                mailer
+                                    .notify(
+                                        "database backup failed",
+                                        &format!(
+                                            "The automatic database backup failed.\n\n\
+                                             error: {e}\n\n\
+                                             Previous generations are untouched. The failure is in\n\
+                                             the journal (\"database backup failed\"); check disk space\n\
+                                             and the backup directory before the next run."
+                                        ),
+                                    )
+                                    .await;
+                            }
                         }
                     }
                 }
+                if secs == 0 {
+                    return;
+                }
+                let rest = secs
+                    .saturating_sub(backup::newest_age_secs(&dir).unwrap_or(0))
+                    .max(1);
+                tracing::info!(in_secs = rest, "next database backup");
+                tokio::time::sleep(std::time::Duration::from_secs(rest)).await;
             }
         });
     }

@@ -282,6 +282,10 @@ class MainActivity : FragmentActivity() {
     /** Tiles' decoded thumbnails: a small LRU keyed by the endpoint's
      *  identity (id:size), so a rewritten row misses naturally and the
      *  grid never keeps megabytes of decoded photos around. */
+    /** Decrypt slots for the grid's thumbnails (see GridTile): the cap
+     *  is the difference between a busy gallery and a queue that starves
+     *  the previews. */
+    private val thumbSlots = java.util.concurrent.Semaphore(3)
     private val thumbCache = object {
         private val map = LinkedHashMap<String, Bitmap>(32, 0.75f, true)
 
@@ -4544,42 +4548,52 @@ class MainActivity : FragmentActivity() {
                     val c = api
                     if (c != null) {
                         Thread {
-                            // The server is key-blind: an encrypted row's
-                            // thumbnail is downloaded, decrypted and sampled
-                            // right here - the same bytes a review opens one
-                            // by one, only lazy and cached. decodeImage also
-                            // honours the camera's EXIF orientation.
-                            val decoded = try {
-                                if (isEncrypted) {
-                                    val raw = c.download(row.id)
-                                    val plain = decryptBody(c, row, raw)
-                                    // What the decrypting side learns, it
-                                    // teaches: the capture date exists only
-                                    // in this plaintext - fill it onto the
-                                    // row (once), so the timeline groups by
-                                    // the day the photo was taken.
-                                    val taken = captureDateOf(plain)
-                                    if (taken != null && row.takenAt == null) {
-                                        c.taken(row.id, taken)
-                                        runOnUiThread {
-                                            rows = rows.map {
-                                                if (it.id == row.id) it.copy(takenAt = taken)
-                                                else it
+                            // A folder's worth of parallel full-file
+                            // decrypts starves the previews (field report:
+                            // thumbnails trickling, an opened photo waiting
+                            // behind the pile) - three slots keep the grid
+                            // busy without the flood.
+                            thumbSlots.acquire()
+                            try {
+                                // The server is key-blind: an encrypted row's
+                                // thumbnail is downloaded, decrypted and sampled
+                                // right here - the same bytes a review opens one
+                                // by one, only lazy and cached. decodeImage also
+                                // honours the camera's EXIF orientation.
+                                val decoded = try {
+                                    if (isEncrypted) {
+                                        val raw = c.download(row.id)
+                                        val plain = decryptBody(c, row, raw)
+                                        // What the decrypting side learns, it
+                                        // teaches: the capture date exists only
+                                        // in this plaintext - fill it onto the
+                                        // row (once), so the timeline groups by
+                                        // the day the photo was taken.
+                                        val taken = captureDateOf(plain)
+                                        if (taken != null && row.takenAt == null) {
+                                            c.taken(row.id, taken)
+                                            runOnUiThread {
+                                                rows = rows.map {
+                                                    if (it.id == row.id) it.copy(takenAt = taken)
+                                                    else it
+                                                }
                                             }
                                         }
+                                        decodeImage(plain, 420)
+                                    } else {
+                                        c.thumb(row.id, 320, row.size)?.let {
+                                            BitmapFactory.decodeByteArray(it, 0, it.size)
+                                        }
                                     }
-                                    decodeImage(plain, 420)
-                                } else {
-                                    c.thumb(row.id, 320, row.size)?.let {
-                                        BitmapFactory.decodeByteArray(it, 0, it.size)
-                                    }
+                                } catch (e: Throwable) {
+                                    null
                                 }
-                            } catch (e: Throwable) {
-                                null
-                            }
-                            if (decoded != null) {
-                                thumbCache.put(key, decoded)
-                                runOnUiThread { bmp = decoded }
+                                if (decoded != null) {
+                                    thumbCache.put(key, decoded)
+                                    runOnUiThread { bmp = decoded }
+                                }
+                            } finally {
+                                thumbSlots.release()
                             }
                         }.start()
                     }

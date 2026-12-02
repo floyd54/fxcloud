@@ -101,6 +101,99 @@ pub const UI_LANGS: &[&str] = &["en", "de", "tlh", "fr", "it", "es"];
 /// The language cookie the UI writes on every apply (`i18n.js`), so the
 /// server can serve the guide in the language the reader is already
 /// using without any script on the page itself.
+// ---- the mailed links' landing pages (email verification) ------------
+
+#[derive(Deserialize)]
+pub struct VerifyPageQuery {
+    pub token: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct VerifyForm {
+    pub token: String,
+}
+
+/// HTML-escape one attribute/text value.
+fn esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("\u{0026}amp;"),
+            '<' => out.push_str("\u{0026}lt;"),
+            '>' => out.push_str("\u{0026}gt;"),
+            '"' => out.push_str("\u{0026}quot;"),
+            '\'' => out.push_str("\u{0026}#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The little shell the mailed links land on: static HTML with the app's
+/// stylesheet, no script required.
+fn verify_shell(title: &str, body: &str) -> String {
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+<title>fxcloud - {title}</title>\n<link rel=\"stylesheet\" href=\"/assets/style.css\">\n\
+</head>\n<body class=\"verify-page\">\n<main class=\"verify-card\">\n\
+<h1>{title}</h1>\n{body}\n</main>\n</body>\n</html>\n"
+    )
+}
+
+/// GET /verify-email?token=... – the confirmation link's landing page.
+/// A plain form redeems the token: mail clients and their built-in
+/// browsers are exactly where scripts are least welcome.
+pub async fn verify_email_page(Query(q): Query<VerifyPageQuery>) -> Response {
+    let token = q.token.unwrap_or_default();
+    let body = if token.is_empty() {
+        "<p>This link is missing its token - open the link from the mail \
+         again.</p>"
+            .to_string()
+    } else {
+        format!(
+            "<p>Confirm the email address of your fxcloud account.</p>\
+<form method=\"post\" action=\"/verify-email\">\
+<input type=\"hidden\" name=\"token\" value=\"{token}\">\
+<button type=\"submit\">Confirm my email address</button></form>",
+            token = esc(&token)
+        )
+    };
+    verify_shell("Confirm your email address", &body).into_response()
+}
+
+/// POST /verify-email – the form's redemption. The answer is a page
+/// either way; the JSON twin for clients is `POST /api/verify-email`.
+pub async fn verify_email_submit(
+    State(state): State<SharedState>,
+    axum::extract::Form(form): axum::extract::Form<VerifyForm>,
+) -> Response {
+    let verified = match state
+        .db
+        .redeem_token("verify_email".into(), form.token)
+        .await
+    {
+        Ok(Some(user)) => state.db.mark_email_verified(user.id).await.is_ok(),
+        _ => false,
+    };
+    let (title, body) = if verified {
+        (
+            "Email confirmed",
+            "<p>Your email address is confirmed - it can now recover your \
+             password. You can close this page.</p>\
+             <p><a href=\"/login\">Back to fxcloud</a></p>",
+        )
+    } else {
+        (
+            "Link invalid",
+            "<p>This link is invalid, already used or expired. Ask for a \
+             new one from Settings once you are signed in.</p>\
+             <p><a href=\"/login\">Back to fxcloud</a></p>",
+        )
+    };
+    verify_shell(title, body).into_response()
+}
+
 fn lang_cookie(headers: &header::HeaderMap) -> Option<String> {
     let raw = headers.get(header::COOKIE)?.to_str().ok()?;
     raw.split(';').find_map(|pair| {

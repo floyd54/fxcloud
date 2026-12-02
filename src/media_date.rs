@@ -65,6 +65,66 @@ fn exif_datetime(s: &str) -> Option<String> {
         .map(|d| d.format("%Y-%m-%dT%H:%M:%S").to_string())
 }
 
+/// The capture date a file *name* carries. Many cameras and phones name
+/// their media after the moment of capture (`20261111_151330.mp4`,
+/// `IMG_20261111_151330.jpg`, `VID_...`), and for an encrypted row that
+/// name is the one date hint outside the ciphertext: videos especially
+/// reach the timeline with no EXIF at all (field report: a folder where
+/// every video sat under its upload day). Less trustworthy than EXIF or
+/// a container date, so it is their fallback - the same naive wall time
+/// shape the timeline groups by. A date-shaped number that is not a
+/// date (month 56 in a serial number) validates away.
+pub fn name_date(name: &str) -> Option<String> {
+    let bytes = name.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        // Exactly eight digits: a date, not a number that happens to
+        // contain one.
+        if i - start != 8 {
+            continue;
+        }
+        let date = &name[start..i];
+        let (y, mo, d): (i32, u32, u32) =
+            match (date[0..4].parse(), date[4..6].parse(), date[6..8].parse()) {
+                (Ok(y), Ok(mo), Ok(d)) => (y, mo, d),
+                _ => continue,
+            };
+        // The time may follow as `[_-]HHMMSS` - a burst shot's
+        // `IMG_20261111_151330_2.jpg` still reads its second.
+        let (mut h, mut mi, mut s) = (0u32, 0u32, 0u32);
+        if i + 7 <= bytes.len() && (bytes[i] == b'_' || bytes[i] == b'-') {
+            let t = &name[i + 1..i + 7];
+            if t.bytes().all(|b| b.is_ascii_digit()) {
+                if let (Ok(th), Ok(tm), Ok(ts)) =
+                    (t[0..2].parse(), t[2..4].parse(), t[4..6].parse())
+                {
+                    if th < 24 && tm < 60 && ts < 60 {
+                        h = th;
+                        mi = tm;
+                        s = ts;
+                    }
+                }
+                i += 7;
+            }
+        }
+        if let (Some(date), Some(time)) = (
+            chrono::NaiveDate::from_ymd_opt(y, mo, d),
+            chrono::NaiveTime::from_hms_opt(h, mi, s),
+        ) {
+            return Some(date.and_time(time).format("%Y-%m-%dT%H:%M:%S").to_string());
+        }
+    }
+    None
+}
+
 /// An ISO 8601 stamp (the `©day` format: local wall time with its
 /// offset) as a naive wall time. The offset is dropped on purpose - see
 /// the module docs.
@@ -305,6 +365,44 @@ mod tests {
 
     fn capture(bytes: &[u8]) -> Option<String> {
         capture_date(&mut Cursor::new(bytes))
+    }
+
+    #[test]
+    fn file_names_carry_their_moment() {
+        assert_eq!(
+            name_date("20261111_151330.mp4"),
+            Some("2026-11-11T15:13:30".to_string())
+        );
+        assert_eq!(
+            name_date("IMG_20261111_151330.jpg"),
+            Some("2026-11-11T15:13:30".to_string())
+        );
+        assert_eq!(
+            name_date("VID_20260614-182305.mp4"),
+            Some("2026-06-14T18:23:05".to_string())
+        );
+        // A burst shot's suffix keeps the second.
+        assert_eq!(
+            name_date("IMG_20261111_151330_2.jpg"),
+            Some("2026-11-11T15:13:30".to_string())
+        );
+        // Date only: midnight of that day.
+        assert_eq!(
+            name_date("20261111.jpg"),
+            Some("2026-11-11T00:00:00".to_string())
+        );
+    }
+
+    #[test]
+    fn names_without_a_real_date_stay_silent() {
+        assert_eq!(name_date("report.pdf"), None);
+        assert_eq!(name_date("12345678.txt"), None); // month 56
+        assert_eq!(name_date("20261301_120000.mp4"), None); // month 13
+        assert_eq!(name_date("SN12345678X.jpg"), None); // not a date
+        assert_eq!(
+            name_date("20261111_151330.mp4.bak-tmp"),
+            name_date("20261111_151330.mp4")
+        );
     }
 
     #[test]

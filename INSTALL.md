@@ -115,7 +115,7 @@ Everything is configured via environment variables:
 | `FXCLOUD_TRASH_DAYS`    | `30`            | Days a trashed entry is kept before the purge removes it |
 | `FXCLOUD_TRASH_SWEEP_SECS` | `3600`       | Interval of the trash purge sweep, in seconds |
 | `FXCLOUD_BACKUP_DIR`    | `<data>/backups` | Database backup directory - point it at a second disk (see Backups and restore) |
-| `FXCLOUD_BACKUP_SECS`   | `86400`        | Seconds between database backups (`0` keeps only the one at startup) |
+| `FXCLOUD_BACKUP_SECS`   | `86400`        | The newest backup is never older than this (default: a day) - counted from the last backup, so restarts never postpone one (`0` keeps only the run at startup) |
 | `FXCLOUD_BACKUP_KEEP`   | `14`           | Backup generations to keep, oldest dropped first |
 | `FXCLOUD_SCRUB_SECS`    | `604800`       | Seconds between blob checksum passes (`0` keeps only the one at startup) |
 | `FXCLOUD_ADMIN_EMAIL`   | (empty)        | Recipients of the administrator emails, comma-separated (off when empty) |
@@ -141,11 +141,15 @@ service with it: file content can be re-sent by whoever sent it, but the
 rows - owners, shares, every wrapped key - exist exactly once. So fxcloud
 keeps a rolling set of verified snapshots of it, unattended:
 
-- **One at every startup, then one per `FXCLOUD_BACKUP_SECS`** (default:
-  daily) into `FXCLOUD_BACKUP_DIR` (default: `<data>/backups`). The
-  snapshot is SQLite's own `VACUUM INTO`: transactionally consistent,
-  taken online (writers never wait under WAL - the service keeps serving
-  while it runs), and compacted.
+- **The newest backup is never older than `FXCLOUD_BACKUP_SECS`**
+  (default: a day) into `FXCLOUD_BACKUP_DIR` (default: `<data>/backups`)
+  - one at startup when the newest is stale, then on the interval,
+  counted from the *last backup* and not from the last service start
+  (a service restarted more often than the interval must never
+  postpone a due one). The snapshot is SQLite's own `VACUUM INTO`:
+  transactionally consistent, taken online (writers never wait under
+  WAL - the service keeps serving while it runs), and compacted. The
+  journal names every run and the next one's countdown.
 - **Verified before it is named a backup**: every generation is opened
   and run through `PRAGMA integrity_check`; a copy that fails is deleted
   and logged, never silently kept.

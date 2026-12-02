@@ -88,12 +88,30 @@ impl Mailer {
     /// (a registration answered, a scrub verdict logged) never depends
     /// on the relay being reachable.
     pub async fn notify(&self, subject: &str, body: &str) {
+        for rcpt in &self.to {
+            self.send_to(rcpt.clone(), subject, body).await;
+        }
+    }
+
+    /// One plain-text mail to a single address - the account mails
+    /// (email verification, later the password reset) where the
+    /// recipient is the event's subject, not the configured admin.
+    pub async fn notify_address(&self, to: &str, subject: &str, body: &str) {
+        let rcpt: Mailbox = match to.parse() {
+            Ok(rcpt) => rcpt,
+            Err(e) => {
+                tracing::warn!(error = %e, to, "admin mail address unparseable");
+                return;
+            }
+        };
+        self.send_to(rcpt, subject, body).await;
+    }
+
+    async fn send_to(&self, to: Mailbox, subject: &str, body: &str) {
         let mut builder = Message::builder()
             .from(self.from.clone())
             .subject(format!("[fxcloud] {subject}"));
-        for rcpt in &self.to {
-            builder = builder.to(rcpt.clone());
-        }
+        builder = builder.to(to);
         let text = format!("{body}\n\n-- \ninstance: {}\n", self.instance);
         let message = match builder.body(text) {
             Ok(m) => m,

@@ -48,6 +48,13 @@ pub struct User {
     /// passphrase stays a decision the user makes per device.
     #[serde(default)]
     pub auto_unlock: bool,
+    /// The recovery mailbox (migration 027): `None` = none on file. Only
+    /// a *verified* address ever receives a password-reset link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Whether the mailbox was proven by opening the mailed link.
+    #[serde(default)]
+    pub email_verified: bool,
 }
 
 fn default_theme() -> String {
@@ -454,6 +461,26 @@ pub struct RegisterRequest {
     pub password: String,
     #[serde(default)]
     pub display_name: Option<String>,
+    /// The recovery mailbox - optional at sign-up, proven by a mailed
+    /// link before it is trusted with anything (migration 027).
+    #[serde(default)]
+    pub email: Option<String>,
+}
+
+/// Setting (or changing) the recovery mailbox. The account's password
+/// comes along: a hijacked session must not be able to redirect the
+/// password-reset path to a mailbox it controls.
+#[derive(Debug, Deserialize)]
+pub struct SetEmailRequest {
+    pub email: String,
+    pub password: String,
+}
+
+/// Redeeming a mailed single-use token (email verification now, the
+/// password reset later).
+#[derive(Debug, Deserialize)]
+pub struct TokenRequest {
+    pub token: String,
 }
 
 /// Login payload.

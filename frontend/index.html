@@ -94,6 +94,16 @@
       <button class="btn secondary" id="bulk-clear" type="button" data-i18n="bulk.clear">Clear</button>
     </div>
 
+    <!-- The recovery-mail nudge: an account without an email cannot
+         recover a forgotten password - say so once, and stop saying it
+         the moment an address is on file (or the user dismisses). -->
+    <div class="readme" id="email-nudge" hidden>
+      <div class="readme-body" id="email-nudge-body"></div>
+      <button class="readme-head" id="email-nudge-dismiss" type="button">
+        <span data-i18n="nudge.dismiss">Dismiss</span>
+      </button>
+    </div>
+
     <!-- The folder's README as a banner (Nextcloud style): the body
          fills from loadFiles, collapsed until the footer's tap. The
          name is not repeated as a heading - the content is the
@@ -246,6 +256,25 @@
               <input type="text" id="set-name-input" maxlength="100" autocomplete="name" />
               <button class="btn" type="submit" data-i18n="act.save">Save</button>
             </form>
+            <h4 data-i18n="settings.emailTitle">Email (password recovery)</h4>
+            <p class="settings-hint" data-i18n="settings.emailHint">
+              A confirmed address can recover a forgotten password; an
+              unconfirmed one recovers nothing.
+            </p>
+            <div class="settings-info">
+              <div><span class="label" data-i18n="settings.emailLabel">Address</span><span id="set-email">-</span></div>
+              <div><span class="label" data-i18n="settings.emailStatus">Status</span><span id="set-email-status">-</span></div>
+            </div>
+            <form id="set-email-form" class="settings-form">
+              <label class="label" for="set-email-input" data-i18n="settings.emailLabel">Address</label>
+              <input type="email" id="set-email-input" autocomplete="email" />
+              <label class="label" for="set-email-pw" data-i18n="settings.emailPassword">Current password</label>
+              <input type="password" id="set-email-pw" autocomplete="current-password" />
+              <button class="btn" type="submit" data-i18n="act.save">Save</button>
+            </form>
+            <button class="btn secondary" id="set-email-resend" type="button"
+                    data-i18n="settings.emailResend">Resend confirmation mail</button>
+
             <h4 data-i18n="settings.versioning">Version history</h4>
             <p class="settings-hint" data-i18n="settings.versioningHint">
               How many versions of each file are kept. 0 disables the respective bound.

@@ -115,6 +115,23 @@
     "row.actions": "Aktionen",
     "row.folder": "Ordner",
     "row.damaged": "Besch\u00e4digter Inhalt (Pr\u00fcfsumme fehlgeschlagen)",
+    // the recovery mailbox (settings + the login nudge)
+    "login.email": "Email (optional, f\u00fcr die Passwort-Wiederherstellung)",
+    "settings.emailTitle": "Email (Passwort-Wiederherstellung)",
+    "settings.emailHint":
+      "Eine best\u00e4tigte Adresse kann ein vergessenes Passwort wiederherstellen; eine unbest\u00e4tigte stellt nichts wieder her.",
+    "settings.emailLabel": "Adresse",
+    "settings.emailStatus": "Status",
+    "settings.emailPassword": "Aktuelles Passwort",
+    "settings.emailResend": "Best\u00e4tigungsmail erneut senden",
+    "settings.emailNone": "keine hinterlegt",
+    "settings.emailVerified": "best\u00e4tigt",
+    "settings.emailPending": "unbest\u00e4tigt - den Link in der Mail \u00f6ffnen",
+    "settings.emailSaved": "Eine Best\u00e4tigungsmail ist unterwegs.",
+    "settings.emailFailed": "Speichern fehlgeschlagen - Adresse und Passwort pr\u00fcfen.",
+    "nudge.email":
+      "Hinterlege in den Einstellungen eine Wiederherstellungs-Email - sonst ist ein vergessenes Passwort das Ende.",
+    "nudge.dismiss": "Sp\u00e4ter",
     "row.purgeOn": "Wird am {date} automatisch gel\u00f6scht",
     "row.encTitle":
       "im Browser verschl\u00fcsselt - der Server speichert nur Chiffretext",
@@ -732,6 +749,23 @@
     "row.actions": "Actions",
     "row.folder": "Folder",
     "row.damaged": "Damaged content (checksum failed)",
+    // the recovery mailbox (settings + the login nudge)
+    "login.email": "Email (optional, for password recovery)",
+    "settings.emailTitle": "Email (password recovery)",
+    "settings.emailHint":
+      "A confirmed address can recover a forgotten password; an unconfirmed one recovers nothing.",
+    "settings.emailLabel": "Address",
+    "settings.emailStatus": "Status",
+    "settings.emailPassword": "Current password",
+    "settings.emailResend": "Resend confirmation mail",
+    "settings.emailNone": "none on file",
+    "settings.emailVerified": "confirmed",
+    "settings.emailPending": "unconfirmed - open the link in the mail",
+    "settings.emailSaved": "A confirmation mail is on its way.",
+    "settings.emailFailed": "Could not save - check the address and the password.",
+    "nudge.email":
+      "Set a recovery email in Settings - a forgotten password is otherwise the end of the road.",
+    "nudge.dismiss": "Later",
     "row.purgeOn": "Deleted automatically on {date}",
     "row.encTitle":
       "encrypted in the browser - the server only stores ciphertext",
@@ -1352,6 +1386,23 @@
     "row.actions": "Actions",
     "row.folder": "Dossier",
     "row.damaged": "Contenu endommag\u00e9 (somme de contr\u00f4le incorrecte)",
+    // the recovery mailbox (settings + the login nudge)
+    "login.email": "Email (facultatif, pour la r\u00e9cup\u00e9ration du mot de passe)",
+    "settings.emailTitle": "Email (r\u00e9cup\u00e9ration du mot de passe)",
+    "settings.emailHint":
+      "Une adresse confirm\u00e9e peut r\u00e9cup\u00e9rer un mot de passe oubli\u00e9 ; une adresse non confirm\u00e9e ne r\u00e9cup\u00e8re rien.",
+    "settings.emailLabel": "Adresse",
+    "settings.emailStatus": "\u00c9tat",
+    "settings.emailPassword": "Mot de passe actuel",
+    "settings.emailResend": "Renvoyer le mail de confirmation",
+    "settings.emailNone": "aucune",
+    "settings.emailVerified": "confirm\u00e9e",
+    "settings.emailPending": "non confirm\u00e9e - ouvrez le lien du mail",
+    "settings.emailSaved": "Un mail de confirmation est en route.",
+    "settings.emailFailed": "\u00c9chec - v\u00e9rifiez l'adresse et le mot de passe.",
+    "nudge.email":
+      "D\u00e9finissez une email de r\u00e9cup\u00e9ration dans les r\u00e9glages - sinon un mot de passe oubli\u00e9 est la fin.",
+    "nudge.dismiss": "Plus tard",
     "row.purgeOn": "Suppression automatique le {date}",
     "row.encTitle":
       "chiffr\u00e9 dans le navigateur - le serveur ne stocke que le texte chiffr\u00e9",
@@ -1978,6 +2029,23 @@
     "row.actions": "Azioni",
     "row.folder": "Cartella",
     "row.damaged": "Contenuto danneggiato (checksum errato)",
+    // the recovery mailbox (settings + the login nudge)
+    "login.email": "Email (facoltativa, per il recupero della password)",
+    "settings.emailTitle": "Email (recupero della password)",
+    "settings.emailHint":
+      "Un indirizzo confermato pu\u00f2 recuperare una password dimenticata; uno non confermato non recupera nulla.",
+    "settings.emailLabel": "Indirizzo",
+    "settings.emailStatus": "Stato",
+    "settings.emailPassword": "Password attuale",
+    "settings.emailResend": "Reinvia la mail di conferma",
+    "settings.emailNone": "nessuno",
+    "settings.emailVerified": "confermato",
+    "settings.emailPending": "non confermato - apri il link nella mail",
+    "settings.emailSaved": "Una mail di conferma \u00e8 in arrivo.",
+    "settings.emailFailed": "Salvataggio non riuscito - controlla indirizzo e password.",
+    "nudge.email":
+      "Imposta un'email di recupero nelle impostazioni - altrimenti una password dimenticata \u00e8 la fine.",
+    "nudge.dismiss": "Pi\u00f9 tardi",
     "row.purgeOn": "Eliminazione automatica il {date}",
     "row.encTitle":
       "crittato nel browser - il server memorizza solo testo cifrato",
@@ -2607,6 +2675,23 @@
     "row.actions": "Acciones",
     "row.folder": "Carpeta",
     "row.damaged": "Contenido da\u00f1ado (suma de verificaci\u00f3n incorrecta)",
+    // the recovery mailbox (settings + the login nudge)
+    "login.email": "Email (opcional, para recuperar la contrase\u00f1a)",
+    "settings.emailTitle": "Email (recuperaci\u00f3n de la contrase\u00f1a)",
+    "settings.emailHint":
+      "Una direcci\u00f3n confirmada puede recuperar una contrase\u00f1a olvidada; una sin confirmar no recupera nada.",
+    "settings.emailLabel": "Direcci\u00f3n",
+    "settings.emailStatus": "Estado",
+    "settings.emailPassword": "Contrase\u00f1a actual",
+    "settings.emailResend": "Reenviar el correo de confirmaci\u00f3n",
+    "settings.emailNone": "ninguna",
+    "settings.emailVerified": "confirmada",
+    "settings.emailPending": "sin confirmar - abre el enlace del correo",
+    "settings.emailSaved": "Un correo de confirmaci\u00f3n va en camino.",
+    "settings.emailFailed": "No se pudo guardar - revisa la direcci\u00f3n y la contrase\u00f1a.",
+    "nudge.email":
+      "A\u00f1ade un email de recuperaci\u00f3n en Ajustes - si no, una contrase\u00f1a olvidada es el final.",
+    "nudge.dismiss": "M\u00e1s tarde",
     "row.purgeOn": "Eliminaci\u00f3n autom\u00e1tica el {date}",
     "row.encTitle":
       "cifrado en el navegador - el servidor solo almacena texto cifrado",
@@ -3245,6 +3330,21 @@
     "row.actions": "Qap",
     "row.folder": "bIQroq",
     "row.damaged": "De' Qal",
+    // the recovery mailbox (settings + the login nudge)
+    "login.email": "De' QonwI' (qab) - muvwI' choHmeH",
+    "settings.emailTitle": "De' QonwI' - muvwI' choH",
+    "settings.emailHint": "QonwI' wIvta' vItlhchugh, muvwI' choHlaH.",
+    "settings.emailLabel": "De' QonwI'",
+    "settings.emailStatus": "Dotlh",
+    "settings.emailPassword": "muvwI' potlh",
+    "settings.emailResend": "QonwI' yIqawchoH",
+    "settings.emailNone": "pagh",
+    "settings.emailVerified": "wIvta'",
+    "settings.emailPending": "wIvta'be' - Qon meH yIghoS",
+    "settings.emailSaved": "QonwI' yIghaj.",
+    "settings.emailFailed": "lI'be' - De' QonwI' je muvwI' yIlo'.",
+    "nudge.email": "muvwI' choHmeH QonwI' yIghuS.",
+    "nudge.dismiss": "wa'logh",
     "row.purgeOn": "{date} chIj yIQaw",
     "row.encTitle":
       "buS yIchuSQang - qanwI' chay' puS",

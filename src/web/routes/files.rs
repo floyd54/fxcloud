@@ -46,36 +46,43 @@ pub async fn list(
     Ok(Json(json!({ "entries": entries })))
 }
 
-/// Probe capture dates for listed media rows the first time they are
-/// seen: photos say when they were taken in EXIF, MP4/MOV in their
-/// container metadata (media_date), and the timeline groups by that
-/// instead of the upload day. At most `PROBE_BATCH` rows per listing,
-/// and every probe is remembered (`date_checked`) - a file without a
-/// capture date is a fact, not an invitation to read it again next
-/// listing. Failures are swallowed here on purpose: a missing date just
-/// falls back to `modified_at`, while a failed listing would be felt
-/// immediately.
+/// Probe capture dates for listed rows the first time they are seen:
+/// photos and videos say when they were taken in EXIF or their container
+/// metadata (media_date), and - the fallback for every row, encrypted
+/// ones included - many cameras name their media after the moment of
+/// capture (`20261111_151330.mp4`). At most `PROBE_BATCH` rows per
+/// listing, and every probe is remembered (`date_checked`) - a file
+/// without a capture date is a fact, not an invitation to read it again
+/// next listing. Failures are swallowed here on purpose: a missing date
+/// just falls back to `modified_at`, while a failed listing would be
+/// felt immediately.
 async fn fill_taken_dates(state: &SharedState, entries: &mut [FileEntry]) {
     const PROBE_BATCH: usize = 256;
-    let mut pending: Vec<(usize, PathBuf, PathBuf)> = Vec::new();
+    let mut pending: Vec<(usize, PathBuf, PathBuf, Option<String>, bool)> = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
         if pending.len() >= PROBE_BATCH {
             break;
         }
-        if entry.is_dir || entry.enc_version > 0 || entry.date_checked || entry.taken_at.is_some() {
+        if entry.is_dir || entry.date_checked || entry.taken_at.is_some() {
             continue;
         }
-        let Some(ct) = preview_content_type(entry) else {
-            continue;
-        };
-        let media = (ct.starts_with("image/") && ct != "image/svg+xml") || ct.starts_with("video/");
-        if !media {
-            continue;
-        }
+        // The name is the fallback for every row - including encrypted
+        // ones, whose plaintext the server never sees (field report: a
+        // folder where every video sat under its upload day, and the
+        // names all carried the moment of capture).
+        let name_hint = crate::media_date::name_date(&entry.name);
+        let media = preview_content_type(entry).is_some_and(|ct| {
+            (ct.starts_with("image/") && ct != "image/svg+xml") || ct.starts_with("video/")
+        });
+        // Only plaintext media has bytes worth reading: an encrypted row
+        // is ciphertext, a text file has no EXIF - the name covers them.
+        let probe_bytes = entry.enc_version == 0 && media;
         pending.push((
             i,
             state.files.blob_path(BlobRef::from(entry)),
             state.files.legacy_blob_path(entry.id),
+            name_hint,
+            probe_bytes,
         ));
     }
     if pending.is_empty() {
@@ -84,12 +91,16 @@ async fn fill_taken_dates(state: &SharedState, entries: &mut [FileEntry]) {
     let probed = tokio::task::spawn_blocking(move || {
         pending
             .into_iter()
-            .map(|(i, path, legacy)| {
-                let date = std::fs::File::open(&path)
-                    .or_else(|_| std::fs::File::open(&legacy))
-                    .ok()
-                    .and_then(|mut f| crate::media_date::capture_date(&mut f));
-                (i, date)
+            .map(|(i, path, legacy, name_hint, probe_bytes)| {
+                let mut date = None;
+                if probe_bytes {
+                    date = std::fs::File::open(&path)
+                        .or_else(|_| std::fs::File::open(&legacy))
+                        .ok()
+                        .and_then(|mut f| crate::media_date::capture_date(&mut f));
+                }
+                // EXIF and container dates win; the name is the fallback.
+                (i, date.or(name_hint))
             })
             .collect::<Vec<_>>()
     })

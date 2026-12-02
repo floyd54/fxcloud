@@ -323,9 +323,39 @@
   // Encrypted rows decrypt client-side (the server is key-blind), so
   // their thumbnails pay the same bandwidth a review would: full
   // download, decrypt, canvas-downscale. The little JPEGs are cached
-  // per page by id:size; the loading is lazy (IntersectionObserver)
+  // per page by id:size, and the loading is lazy (IntersectionObserver)
   // so only tiles a reviewer actually reaches cost anything.
+  //
+  // Field report ("thumbnails trickle in, the opened photo hangs at
+  // 'Decrypting preview'"): a big folder flooded the browser's few
+  // connections and the one decrypt worker with parallel full-file
+  // downloads - the preview's own decrypt queued behind the pile, and a
+  // re-render arriving mid-load asked for the same file twice. So: one
+  // load per file no matter how many tiles ask (the cache holds the
+  // promise, not just the result), a small concurrency cap, and the
+  // queue pauses while a preview is open.
   const encThumbs = new Map();
+  let thumbActive = 0;
+  let previewActive = false;
+  const thumbQueue = [];
+  const THUMB_CONCURRENCY = 3;
+
+  function thumbPump() {
+    while (!previewActive && thumbActive < THUMB_CONCURRENCY && thumbQueue.length) {
+      const job = thumbQueue.shift();
+      thumbActive += 1;
+      job().finally(() => {
+        thumbActive -= 1;
+        thumbPump();
+      });
+    }
+  }
+
+  function queueThumb(job) {
+    thumbQueue.push(job);
+    thumbPump();
+  }
+
   const thumbObserver =
     typeof IntersectionObserver !== "undefined"
       ? new IntersectionObserver((entries) => {
@@ -340,20 +370,33 @@
 
   async function encThumbUrl(entry) {
     const key = entry.id + ":" + entry.size;
-    if (encThumbs.has(key)) return encThumbs.get(key);
-    const blob = await FXEnc.previewBlob(entry);
-    learnCaptureDate(entry, blob);
-    const bmp = await createImageBitmap(blob);
-    const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bmp.width * scale));
-    canvas.height = Math.max(1, Math.round(bmp.height * scale));
-    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    const out = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.8));
-    const url = URL.createObjectURL(out);
-    encThumbs.set(key, url);
-    return url;
+    let promise = encThumbs.get(key);
+    if (!promise) {
+      promise = new Promise((resolve, reject) => {
+        queueThumb(async () => {
+          try {
+            const blob = await FXEnc.previewBlob(entry);
+            learnCaptureDate(entry, blob);
+            const bmp = await createImageBitmap(blob);
+            const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(bmp.width * scale));
+            canvas.height = Math.max(1, Math.round(bmp.height * scale));
+            canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            bmp.close();
+            const out = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.8));
+            resolve(URL.createObjectURL(out));
+          } catch (e) {
+            // A failure may be transient (a locked vault, a lost
+            // connection): drop the memo so the next sighting retries.
+            encThumbs.delete(key);
+            reject(e);
+          }
+        });
+      });
+      encThumbs.set(key, promise);
+    }
+    return promise;
   }
 
   // A tile that met the vault locked keeps its lock - and must pick its
@@ -374,6 +417,18 @@
   // belongs on the row - the timeline groups by it, here and in every
   // other browser. Fills only: a row that has a date keeps it.
   let learnTimer = 0;
+  let learnLast = 0;
+  // One regroup per burst of learned dates (trailing, at most one per
+  // second) - never one per photo: a re-render per learned date is how
+  // a folder's thumbnails doubled their downloads once.
+  function scheduleRegroup() {
+    const wait = Math.max(0, 1000 - (Date.now() - learnLast));
+    clearTimeout(learnTimer);
+    learnTimer = setTimeout(() => {
+      learnLast = Date.now();
+      if (viewMode === "timeline") renderGrid(lastEntries);
+    }, wait);
+  }
   function learnCaptureDate(entry, blob) {
     if (entry.taken_at || entry.is_dir || !entry.enc_version) return;
     FXEnc.captureDateFromBlob(blob).then((date) => {
@@ -384,12 +439,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: entry.id, taken_at: date }),
       }).catch(() => {});
-      // One regroup per burst of learned dates - the tiles sort
-      // themselves under their days as the review goes along.
-      if (viewMode === "timeline") {
-        clearTimeout(learnTimer);
-        learnTimer = setTimeout(() => renderGrid(lastEntries), 500);
-      }
+      scheduleRegroup();
     });
   }
 
@@ -1341,6 +1391,7 @@
     // The whole /api/me payload stays around: the settings dialog shows the
     // same account facts (name, since, storage) without a second fetch.
     meData = res;
+    refreshEmailNudge();
     document.getElementById("user-label").textContent =
       res.display_name || res.username;
     // Only administrators get the "User administration" entry; everyone else
@@ -1930,6 +1981,9 @@
     const kind = previewKind(entry.name, entry.mime);
     if (!kind || entry.is_dir) return;
     previewEntry = entry;
+    // The preview jumps the thumbnail queue: the queue pauses while this
+    // is open and resumes when it closes.
+    previewActive = true;
     releasePreviewUrl();
     buildGallery(entry);
     document.getElementById("preview-name").textContent = entry.name;
@@ -2006,6 +2060,8 @@
     body.innerHTML = "";
     body.style.display = "";
     closeEditor();
+    previewActive = false;
+    thumbPump();
   }
 
   // ---------- text editor (inside the lightbox) ----------
@@ -3368,6 +3424,19 @@
     // The auto-unlock switch (server-side flag; the blob it controls stays
     // in this browser's localStorage - see setAutoUnlock below).
     document.getElementById("set-auto-unlock").checked = !!meData.auto_unlock;
+    // The recovery mailbox (migration 027): the address and whether its
+    // owner ever proved it - only a proven address can recover a
+    // password, so an unconfirmed one is worth saying so about.
+    document.getElementById("set-email").textContent =
+      meData.email || t("settings.emailNone");
+    document.getElementById("set-email-status").textContent = !meData.email
+      ? "-"
+      : meData.email_verified
+        ? t("settings.emailVerified")
+        : t("settings.emailPending");
+    document.getElementById("set-email-input").value = meData.email || "";
+    document.getElementById("set-email-pw").value = "";
+    refreshEmailNudge();
     setSettingsStatus("");
     activateSettingsTab("account");
     settingsModal.style.display = "flex";
@@ -3799,6 +3868,48 @@
 
   // Save the display name. The topbar label and the menu update at once -
   // the server answered with the saved row, so nothing here has to guess.
+  // The recovery mailbox (migration 027): setting it mails a link, the
+  // link proves the mailbox, and only a proven address can ever recover
+  // a password. Changing the address needs the password - a borrowed
+  // session must not be able to redirect the recovery path.
+  async function saveEmail() {
+    const email = document.getElementById("set-email-input").value.trim();
+    const password = document.getElementById("set-email-pw").value;
+    try {
+      const res = await api("/api/me/email", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email, password: password }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      meData = await res.json();
+      openSettings();
+      setSettingsStatus(t("settings.emailSaved"), false);
+    } catch (e) {
+      setSettingsStatus(t("settings.emailFailed"), true);
+    }
+  }
+
+  async function resendEmail() {
+    try {
+      const res = await api("/api/me/email/resend", { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      setSettingsStatus(t("settings.emailSaved"), false);
+    } catch (e) {
+      setSettingsStatus(t("settings.emailFailed"), true);
+    }
+  }
+
+  // The one-time nudge above the listing: no mailbox on file means a
+  // forgotten password is the end of the road - say so until the user
+  // acts or dismisses.
+  function refreshEmailNudge() {
+    const nudge = document.getElementById("email-nudge");
+    if (!nudge || !meData) return;
+    nudge.hidden = !!(meData.email || window.sessionStorage.getItem("fxcloud.nudge") === "off");
+    document.getElementById("email-nudge-body").textContent = t("nudge.email");
+  }
+
   async function saveDisplayName(name) {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -4956,6 +5067,19 @@
   document.getElementById("set-name-form").addEventListener("submit", (e) => {
     e.preventDefault();
     saveDisplayName(document.getElementById("set-name-input").value);
+  });
+  document.getElementById("set-email-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    saveEmail();
+  });
+  document.getElementById("set-email-resend").addEventListener("click", resendEmail);
+  document.getElementById("email-nudge-dismiss").addEventListener("click", () => {
+    try {
+      window.sessionStorage.setItem("fxcloud.nudge", "off");
+    } catch (err) {
+      /* private mode: the nudge simply returns next load */
+    }
+    refreshEmailNudge();
   });
   document.getElementById("set-versioning-form").addEventListener("submit", (e) => {
     e.preventDefault();

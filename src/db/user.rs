@@ -38,6 +38,10 @@ fn row_to_user(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
         // Guarded by migration 021_user_auto_unlock, same story as
         // is_admin above: a skipped migration fails loudly here.
         auto_unlock: row.get("auto_unlock")?,
+        email: row.get("email")?,
+        // The column is the proof: a mailbox is trusted exactly as long
+        // as it has been confirmed by its owner (migration 027).
+        email_verified: row.get::<_, Option<String>>("email_verified_at")?.is_some(),
     })
 }
 
@@ -46,7 +50,8 @@ fn row_to_user(row: &rusqlite::Row<'_>) -> rusqlite::Result<User> {
 /// absent: the sign-in path selects it separately and it never leaves the
 /// auth layer.
 const USER_COLUMNS: &str = "id, username, display_name, is_active, created_at, quota_bytes, \
-                            theme, is_admin, version_keep_n, version_keep_days, auto_unlock";
+                            theme, is_admin, version_keep_n, version_keep_days, auto_unlock, \
+                            email, email_verified_at";
 
 impl Db {
     /// Look up a user by username, including their stored password hash.
@@ -319,6 +324,133 @@ impl Db {
     /// The account starts out **inactive** — unless it is the very first one
     /// on a fresh instance (see [`insert_user`]) — and has to be activated
     /// before its owner can sign in.
+    /// Set (or change) the account's recovery mailbox. The address is
+    /// *unverified* until its owner opens the mailed link - and every
+    /// pending verification dies with the change, so a token always
+    /// belongs to the address that was current when it was minted.
+    pub async fn set_email(&self, id: i64, email: String) -> Result<User, AppError> {
+        self.run(move |conn| {
+            conn.execute(
+                "UPDATE users SET email = ?2, email_verified_at = NULL WHERE id = ?1",
+                params![id, email],
+            )?;
+            conn.execute(
+                "DELETE FROM user_tokens WHERE user_id = ?1 AND kind = 'verify_email'",
+                params![id],
+            )?;
+            let mut stmt =
+                conn.prepare(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = ?1",))?;
+            let user = stmt.query_row(params![id], row_to_user)?;
+            Ok(user)
+        })
+        .await
+    }
+
+    /// Mark the mailbox proven: the mailed link was opened.
+    pub async fn mark_email_verified(&self, id: i64) -> Result<(), AppError> {
+        self.run(move |conn| {
+            conn.execute(
+                "UPDATE users SET email_verified_at = ?2
+                  WHERE id = ?1 AND email IS NOT NULL",
+                params![id, Utc::now().to_rfc3339()],
+            )?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Mint a single-use, expiring token for a mailed link (email
+    /// verification now, password reset later). Only its SHA-256 is
+    /// stored - the token itself exists in the mail and nowhere else.
+    /// Minting supersedes an older token of the same kind (two links must
+    /// never both work) and is rate-limited per account: a resend button
+    /// must not become a mail cannon.
+    pub async fn mint_token(
+        &self,
+        user_id: i64,
+        kind: String,
+        ttl_secs: i64,
+        min_interval_secs: i64,
+    ) -> Result<String, AppError> {
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use base64::Engine as _;
+        use rand::RngCore;
+        let mut raw = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut raw);
+        let token = URL_SAFE_NO_PAD.encode(raw);
+        let hash = crate::files::sha256_hex(&mut token.as_bytes())
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("hashing a token: {e}")))?;
+        let expires = (Utc::now() + chrono::Duration::seconds(ttl_secs)).to_rfc3339();
+        let now = Utc::now().to_rfc3339();
+        self.run(move |conn| {
+            let recent: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM user_tokens
+                  WHERE user_id = ?1 AND kind = ?2
+                    AND julianday(created_at) > julianday(?3) - ?4 / 86400.0",
+                params![user_id, kind, now, min_interval_secs as f64],
+                |r| r.get(0),
+            )?;
+            if recent > 0 {
+                return Err(AppError::RateLimited {
+                    retry_after_secs: min_interval_secs.max(1) as u64,
+                    reason: "a mail was just sent - wait a moment before asking again".into(),
+                });
+            }
+            conn.execute(
+                "INSERT INTO user_tokens (user_id, kind, token_hash, created_at, expires_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![user_id, kind, hash, now, expires],
+            )?;
+            conn.execute(
+                "DELETE FROM user_tokens
+                  WHERE user_id = ?1 AND kind = ?2 AND used_at IS NULL AND token_hash != ?3",
+                params![user_id, kind, hash],
+            )?;
+            Ok(())
+        })
+        .await?;
+        Ok(token)
+    }
+
+    /// Redeem a mailed token: single-use (the `used_at` compare-and-set),
+    /// kind-checked, and expired tokens count as never having existed -
+    /// "invalid or expired" is deliberately one answer. `Ok(None)` is
+    /// that answer; `Ok(Some(user))` is the redeemed account.
+    pub async fn redeem_token(
+        &self,
+        kind: String,
+        token: String,
+    ) -> Result<Option<User>, AppError> {
+        let hash = crate::files::sha256_hex(&mut token.as_bytes())
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("hashing a token: {e}")))?;
+        self.run(move |conn| {
+            let row: Option<(i64, i64)> = conn
+                .query_row(
+                    "SELECT id, user_id FROM user_tokens
+                      WHERE kind = ?1 AND token_hash = ?2 AND used_at IS NULL
+                        AND julianday(expires_at) > julianday('now')",
+                    params![kind, hash],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((tid, uid)) = row else {
+                return Ok(None);
+            };
+            let changed = conn.execute(
+                "UPDATE user_tokens SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL",
+                params![tid, Utc::now().to_rfc3339()],
+            )?;
+            if changed != 1 {
+                return Ok(None);
+            }
+            let mut stmt =
+                conn.prepare(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = ?1",))?;
+            let user = stmt.query_row(params![uid], row_to_user).optional()?;
+            Ok(user)
+        })
+        .await
+    }
+
     pub async fn create_user(
         &self,
         username: String,
@@ -399,6 +531,10 @@ pub fn insert_user(
         is_admin,
         version_keep_n,
         version_keep_days,
+        // A fresh account has no mailbox; one is set (and proven) from
+        // the settings or the sign-up form.
+        email: None,
+        email_verified: false,
         // Creation default (migration 021): nobody auto-unlocks a brand
         // new account before its owner has ever seen the switch.
         auto_unlock: false,
