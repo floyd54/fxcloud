@@ -222,6 +222,12 @@ store. Sending is best-effort: a dead relay is logged and never blocks
 a registration or hides a verdict - the journal stays the source of
 truth, the mail is the tap on the shoulder.
 
+The same relay carries the *account* mails: the email-confirmation link
+(only a confirmed address is trusted with anything) and the
+password-reset link (only for active accounts, one use, one hour). The
+reset page spells out the one thing mail cannot fix: encrypted files
+stay locked under the old password unless the recovery key opens them.
+
 ## Deployment
 
 ### systemd

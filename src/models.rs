@@ -483,6 +483,27 @@ pub struct TokenRequest {
     pub token: String,
 }
 
+/// The "forgot my password" request: the username alone. The answer is
+/// uniform - whether an account exists, has a mailbox or is even active
+/// stays between the server and the mail.
+#[derive(Debug, Deserialize)]
+pub struct ForgotRequest {
+    pub username: String,
+}
+
+/// The reset itself: the mailed token and the new password. The optional
+/// `keys` half is the recovery-key path - the caller opened the ARK with
+/// the recovery key and rewrapped it under the new passphrase. Without
+/// it the encrypted content stays under the old passphrase, which no
+/// server-side reset can undo (ENCRYPTION.md 5.7).
+#[derive(Debug, Deserialize)]
+pub struct ResetRequest {
+    pub token: String,
+    pub password: String,
+    #[serde(default)]
+    pub keys: Option<RewrapKeysRequest>,
+}
+
 /// Login payload.
 #[derive(Debug, Deserialize)]
 pub struct LoginRequest {

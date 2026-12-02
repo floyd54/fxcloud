@@ -194,6 +194,21 @@ pub async fn verify_email_submit(
     verify_shell(title, body).into_response()
 }
 
+/// GET /reset – the password reset's page (and the "forgot" form when
+/// the URL carries no token). Static like the login page; the script
+/// reads the token and does the crypto dance.
+pub async fn reset_page(
+    State(state): State<SharedState>,
+    headers: header::HeaderMap,
+    Query(params): Query<LangQuery>,
+) -> Result<Response, AppError> {
+    if is_logged_in(&state, &headers).await {
+        return Ok(Redirect::to("/").into_response());
+    }
+    let banner = banner_for_request(&state.config, params.lang.as_deref(), &headers);
+    serve_asset("reset.html", "", &banner)
+}
+
 fn lang_cookie(headers: &header::HeaderMap) -> Option<String> {
     let raw = headers.get(header::COOKIE)?.to_str().ok()?;
     raw.split(';').find_map(|pair| {

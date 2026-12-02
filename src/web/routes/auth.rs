@@ -11,8 +11,8 @@ use crate::auth::{
 use crate::db::session::cap_user_agent;
 use crate::error::AppError;
 use crate::models::{
-    ChangePasswordRequest, LoginRequest, RegisterRequest, SetEmailRequest, TokenRequest,
-    UpdateMeRequest, User, UserOption,
+    ChangePasswordRequest, ForgotRequest, LoginRequest, RegisterRequest, ResetRequest,
+    SetEmailRequest, TokenRequest, UpdateMeRequest, User, UserOption,
 };
 use crate::web::state::SharedState;
 use crate::web::ui::{banner_for_request, LangQuery};
@@ -383,6 +383,145 @@ pub async fn verify_email(
         .ok_or_else(|| AppError::BadRequest("this link is invalid or has expired".into()))?;
     state.db.mark_email_verified(user.id).await?;
     Ok(Json(json!({ "verified": true, "username": user.username })))
+}
+
+/// POST /api/forgot – begin a password reset.
+///
+/// The answer is one uniform sentence: the username, the mailbox's
+/// existence and the account state must not be readable from here (the
+/// same discipline as the sign-in's timing). A mail goes out only for
+/// an active account with a *verified* address - "not every stray
+/// address may reset a password" - and minting supersedes the previous
+/// link while rate-limiting the button to one mail a minute.
+pub async fn forgot(
+    State(state): State<SharedState>,
+    Json(req): Json<ForgotRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let username = req.username.trim().to_lowercase();
+    if username.len() >= 3 {
+        if let Err(e) = send_reset(&state, &username).await {
+            tracing::warn!(error = %e, user = %username, "password reset mail not sent");
+        }
+    }
+    Ok(Json(json!({
+        "sent": true,
+        "message": "if the account exists with a confirmed address, a reset link is on its way",
+    })))
+}
+
+/// The reset mail for an account that qualifies. Anything else is a
+/// silent no-op on purpose - the route answers the same sentence
+/// either way.
+async fn send_reset(state: &SharedState, username: &str) -> Result<(), AppError> {
+    let Some(mailer) = state.mailer.clone() else {
+        return Err(AppError::BadRequest("no mail relay configured".into()));
+    };
+    let found = state
+        .db
+        .find_user_by_username(username.to_string())
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let user = found.user;
+    if !user.is_active || !user.email_verified {
+        return Ok(());
+    }
+    let Some(email) = user.email.clone() else {
+        return Ok(());
+    };
+    let token = state
+        .db
+        .mint_token(user.id, "reset_password".into(), 3600, 60)
+        .await?;
+    let link = format!("{}/reset?token={}", instance_origin(&state.config), token);
+    let name = user.username.clone();
+    tokio::spawn(async move {
+        mailer
+            .notify_address(
+                &email,
+                "reset your password",
+                &format!(
+                    "A password reset was requested for your fxcloud account \"{name}\".\n\n\
+                     Open this link to set a new password:\n\n  {link}\n\n\
+                     The link works once and expires in 1 hour. If you did not ask\n\
+                     for this, ignore this mail - the password stays as it is.\n\n\
+                     One warning that only you can act on: this account's encrypted\n\
+                     files are locked with the *old* password. A new password does\n\
+                     not open them - the recovery key does (the reset page offers\n\
+                     the field for it). Without that key they stay locked forever."
+                ),
+            )
+            .await;
+    });
+    Ok(())
+}
+
+/// POST /api/reset/keys – the wrapped key material behind a reset token.
+///
+/// No session exists yet (that is the point of the whole exercise), and
+/// the material is useless without the old passphrase or the recovery
+/// key - the token, proven in the mailbox, is the authority that hands
+/// it over. The token is *not* consumed here: the redemption happens
+/// once, at the end.
+pub async fn reset_keys(
+    State(state): State<SharedState>,
+    Json(req): Json<TokenRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let user = state
+        .db
+        .peek_token("reset_password".into(), req.token)
+        .await?
+        .ok_or_else(|| AppError::BadRequest("this link is invalid or has expired".into()))?;
+    let keys = state.db.get_own_keys(user.id).await?;
+    Ok(Json(json!({ "keys": keys })))
+}
+
+/// POST /api/reset – set a new password from the mailed link.
+///
+/// The token is consumed here, and every session of the account dies
+/// with the old hash (a reset is the incident response for a forgotten
+/// credential - nothing the old one minted may survive). The optional
+/// `keys` half is the recovery-key path: without it the encrypted
+/// content stays locked under the old passphrase, which no server-side
+/// reset can undo (ENCRYPTION.md 5.7).
+pub async fn reset_password(
+    State(state): State<SharedState>,
+    Json(req): Json<ResetRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let user = state
+        .db
+        .redeem_token("reset_password".into(), req.token)
+        .await?
+        .ok_or_else(|| AppError::BadRequest("this link is invalid or has expired".into()))?;
+    if req.password.len() < 8 {
+        return Err(AppError::BadRequest(
+            "password must be at least 8 characters".into(),
+        ));
+    }
+    let restored = req.keys.is_some();
+    if let Some(keys) = req.keys {
+        state.db.rewrap_keys(user.id, keys).await?;
+    }
+    let hash = hash_password(&req.password)?;
+    state.db.set_password(user.id, hash, None).await?;
+    // The mailbox hears the door moved.
+    if let (Some(mailer), Some(email)) = (state.mailer.clone(), user.email.clone()) {
+        let name = user.username.clone();
+        tokio::spawn(async move {
+            mailer
+                .notify_address(
+                    &email,
+                    "your password was changed",
+                    &format!(
+                        "The password of your fxcloud account \"{name}\" was just reset\n\
+                         through the link mailed to this address, and every session\n\
+                         was signed out.\n\nIf that was not you, act now: set another\n\
+                         password from Settings and check who reads this mailbox."
+                    ),
+                )
+                .await;
+        });
+    }
+    Ok(Json(json!({ "ok": true, "keys_restored": restored })))
 }
 
 /// PUT /api/me – save the settings from the user menu (display name, theme,

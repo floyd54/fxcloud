@@ -3898,6 +3898,36 @@ TOKEN=$(perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROOT
 [ "$(reqcode PUT /api/me/email "$JA" '{"email":"evil@example.test","password":"wrong"}')" = "401" ] \
   && ok "changing the recovery address needs the password" \
   || bad "email change without password accepted"
+# The password reset: only a confirmed address of an active account
+# receives the link, the link works once, every session dies with the
+# old password - and the answer to /api/forgot never says whether the
+# account exists.
+sqlite3 "$DATA/fxcloud.db" "UPDATE users SET is_active=1 WHERE username='mbox';" >/dev/null
+[ "$(req POST /api/forgot "$JA" '{"username":"nobody-here"}')" = "$(req POST /api/forgot "$JA" '{"username":"mbox"}')" ] \
+  && ok "the forgot answer is one sentence for every username" \
+  || bad "the forgot answer leaks account existence"
+curl -s -o /dev/null -X POST "$BASE/api/forgot" -H 'Content-Type: application/json' \
+  -d '{"username":"mbox"}'
+curl -s -o /dev/null -X POST "$BASE/api/forgot" -H 'Content-Type: application/json' \
+  -d '{"username":"mailer"}'
+sleep 2
+RTOKEN=$(perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROOT/smtp.out" \
+  | grep -o 'reset?token=[A-Za-z0-9_-]*' | tail -1 | cut -d= -f2)
+NRESET=$(perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROOT/smtp.out" \
+  | grep -c 'reset?token=')
+[ -n "$RTOKEN" ] && [ "$NRESET" = "1" ] \
+  && ok "the reset link goes to the confirmed address and nowhere else" \
+  || bad "reset links: $NRESET"
+[ "$(reqcode POST /api/reset "$JA" "{\"token\":\"$RTOKEN\",\"password\":\"brand-new-pass\"}")" = "200" ] \
+  && ok "the mailed link sets a new password" \
+  || bad "reset failed"
+[ "$(reqcode POST /api/login "$ROOT/mbox.jar" '{"username":"mbox","password":"correct-horse"}')" != "200" ] \
+  && [ "$(reqcode POST /api/login "$ROOT/mbox.jar" '{"username":"mbox","password":"brand-new-pass"}')" = "200" ] \
+  && ok "the old password is gone and the new one signs in" \
+  || bad "password reset did not take"
+[ "$(reqcode POST /api/reset "$JA" "{\"token\":\"$RTOKEN\",\"password\":\"again-again\"}")" != "200" ] \
+  && ok "a reset link works exactly once" \
+  || bad "reset link replayed"
 # The capture date of encrypted media (field report: the timeline fell
 # back to upload days for encrypted folders): the client reads it from
 # plaintext the server never sees, and both halves of the hand-off land

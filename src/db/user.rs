@@ -451,6 +451,27 @@ impl Db {
         .await
     }
 
+    /// The account behind a mailed token *without* consuming it: the
+    /// reset page first fetches the key material (and may walk away),
+    /// the redemption itself happens at the end.
+    pub async fn peek_token(&self, kind: String, token: String) -> Result<Option<User>, AppError> {
+        let hash = crate::files::sha256_hex(&mut token.as_bytes())
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("hashing a token: {e}")))?;
+        self.run(move |conn| {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT {USER_COLUMNS} FROM users
+                  WHERE id = (SELECT user_id FROM user_tokens
+                              WHERE kind = ?1 AND token_hash = ?2 AND used_at IS NULL
+                                AND julianday(expires_at) > julianday('now'))",
+            ))?;
+            let user = stmt
+                .query_row(params![kind, hash], row_to_user)
+                .optional()?;
+            Ok(user)
+        })
+        .await
+    }
+
     pub async fn create_user(
         &self,
         username: String,

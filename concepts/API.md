@@ -11,8 +11,14 @@ public.
 
 | Method | Path                    | Body / Query                       | Description                 |
 | ------ | ----------------------- | ---------------------------------- | --------------------------- |
-| POST   | `/api/register`         | `{username, password, display_name?}` | Create account (202 `pending_activation` while inactive; the first account signs in) |
+| POST   | `/api/register`         | `{username, password, display_name?, email?}` | Create account (202 `pending_activation` while inactive; the first account signs in). An `email` starts unverified - proven by its mailed link |
 | POST   | `/api/login`            | `{username, password}`             | Sign in (`403` when the account is inactive) |
+| PUT    | `/api/me/email`         | `{email, password}`                | Set the recovery mailbox (the password is required - a borrowed session must not redirect the recovery path); it starts unverified |
+| POST   | `/api/me/email/resend`  | -                                  | The confirmation mail again (one per minute) |
+| POST   | `/api/verify-email`     | `{token}`                          | Confirm the mailbox - no session: the token is the proof (single use, 24h) |
+| POST   | `/api/forgot`           | `{username}`                       | Begin a password reset. One uniform answer (existence is not readable); a link goes only to a *verified* address of an active account (single use, 1h) |
+| POST   | `/api/reset/keys`       | `{token}`                          | The wrapped key material behind a reset token (no session exists yet; the token is not consumed here) |
+| POST   | `/api/reset`            | `{token, password, keys?}`         | Set the new password from the mailed link (consumes it, every session dies). The optional `keys` half rewraps the account key under the new password - the recovery-key path that keeps encrypted content readable |
 | POST   | `/api/logout`           | -                                  | Sign out                    |
 | GET    | `/api/me`               | -                                  | Current user + `quota_bytes` / `used_bytes` / `theme` |
 | PUT    | `/api/me`               | `{display_name?}` and/or `{theme}` | Save the settings from the user menu; theme must be `light` or `dark`, display name non-empty (max 100 chars); returns the updated user (400 when the body changes nothing) |
