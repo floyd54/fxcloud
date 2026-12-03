@@ -6,7 +6,7 @@ use anyhow::Context;
 ///
 /// All values can be overridden via environment variables so a single binary
 /// can be pointed at different data locations without recompiling.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     /// Address to bind the HTTP server to, e.g. `127.0.0.1` or `0.0.0.0`.
     pub bind: String,
@@ -126,6 +126,49 @@ pub enum SmtpTls {
     Implicit,
     /// A plain hop - only honest for a relay on loopback or a socket.
     None,
+}
+
+/// The startup line prints the effective configuration - that is how
+/// misconfigures get found - but with the secrets redacted: the journal
+/// is not a password manager (field report: the SMTP password and the
+/// office secret were sitting in every start's log).
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("bind", &self.bind)
+            .field("port", &self.port)
+            .field("data_dir", &self.data_dir)
+            .field("session_ttl", &self.session_ttl)
+            .field("secure_cookie", &self.secure_cookie)
+            .field("max_upload_bytes", &self.max_upload_bytes)
+            .field("trash_days", &self.trash_days)
+            .field("trash_sweep_secs", &self.trash_sweep_secs)
+            .field("backup_dir", &self.backup_dir)
+            .field("backup_secs", &self.backup_secs)
+            .field("backup_keep", &self.backup_keep)
+            .field("scrub_secs", &self.scrub_secs)
+            .field("webauthn_origin", &self.webauthn_origin)
+            .field("webauthn_android_origins", &self.webauthn_android_origins)
+            .field("login_banner", &self.login_banner)
+            .field("login_banner_i18n", &self.login_banner_i18n)
+            .field("register_budget", &self.register_budget)
+            .field("office_url", &self.office_url)
+            .field("office_origin", &self.office_origin)
+            .field(
+                "office_secret",
+                &self.office_secret.as_ref().map(|_| "<set>"),
+            )
+            .field("office_wopi_base", &self.office_wopi_base)
+            .field("office_embed", &self.office_embed)
+            .field("admin_email", &self.admin_email)
+            .field("smtp_host", &self.smtp_host)
+            .field("smtp_port", &self.smtp_port)
+            .field("smtp_user", &self.smtp_user)
+            .field("smtp_pass", &self.smtp_pass.as_ref().map(|_| "<set>"))
+            .field("smtp_tls", &self.smtp_tls)
+            .field("mail_from", &self.mail_from)
+            .finish()
+    }
 }
 
 /// The two embed flows of the office editor (concepts/office.md section 5).
@@ -486,5 +529,58 @@ impl Config {
         std::fs::create_dir_all(&self.data_dir)?;
         std::fs::create_dir_all(self.blob_dir())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The startup line's `?config` must never print a secret (field
+    /// report: the SMTP password and the office secret sat in every
+    /// start's log). The journal is not a password manager - and the
+    /// dump still has to stay useful for the misconfigures it exists for.
+    #[test]
+    fn the_startup_dump_never_prints_secrets() {
+        let cfg = Config {
+            bind: "127.0.0.1".to_string(),
+            port: 8080,
+            data_dir: std::path::PathBuf::from("./data"),
+            session_ttl: 604800,
+            secure_cookie: true,
+            max_upload_bytes: 1 << 20,
+            trash_days: 30,
+            trash_sweep_secs: 3600,
+            backup_dir: std::path::PathBuf::from("./data/backups"),
+            backup_secs: 86400,
+            backup_keep: 14,
+            scrub_secs: 604800,
+            webauthn_origin: None,
+            webauthn_android_origins: Vec::new(),
+            login_banner: String::new(),
+            login_banner_i18n: std::collections::HashMap::new(),
+            register_budget: 10,
+            office_url: None,
+            office_origin: None,
+            office_secret: Some("super-secret-office".to_string()),
+            office_wopi_base: None,
+            office_embed: OfficeEmbed::Form,
+            admin_email: vec!["ops@example.com".to_string()],
+            smtp_host: Some("mail.example.com".to_string()),
+            smtp_port: 465,
+            smtp_user: Some("fx@example.com".to_string()),
+            smtp_pass: Some("super-secret-pass".to_string()),
+            smtp_tls: SmtpTls::Implicit,
+            mail_from: "fx@example.com".to_string(),
+        };
+        let dump = format!("{cfg:?}");
+        assert!(
+            !dump.contains("super-secret"),
+            "a secret leaked into the startup dump: {dump}"
+        );
+        assert!(
+            dump.contains("mail.example.com"),
+            "the dump must stay useful"
+        );
     }
 }
