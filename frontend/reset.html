@@ -10,7 +10,7 @@
 </head>
 <body>
   <div class="auth-wrap">
-    <div class="auth-card">
+    <div class="auth-card reset-card">
       <div class="logo">fx<span style="color:#22242a">cloud</span></div>
       <div class="tagline" data-i18n="reset.tagline">Set a new password for your account.</div>
 
@@ -19,8 +19,10 @@
       <!-- No token in the URL: the "forgot" form. The server answers the
            same sentence either way, so the page does too. -->
       <form id="forgot-form">
-        <label for="forgot-user" data-i18n="reset.user">Username</label>
-        <input id="forgot-user" name="username" autocomplete="username" required />
+        <div class="field">
+          <label for="forgot-user" data-i18n="reset.user">Username</label>
+          <input id="forgot-user" name="username" autocomplete="username" required />
+        </div>
         <button class="btn" type="submit" data-i18n="reset.send">Send the reset link</button>
       </form>
 
@@ -28,12 +30,18 @@
            only thing that keeps encrypted files readable after the old
            password is gone (ENCRYPTION.md 5.7). -->
       <form id="reset-form" hidden>
-        <label for="reset-pass" data-i18n="reset.new">New password</label>
-        <input id="reset-pass" type="password" autocomplete="new-password" required />
-        <label for="reset-pass2" data-i18n="reset.repeat">Repeat the password</label>
-        <input id="reset-pass2" type="password" autocomplete="new-password" required />
-        <label for="reset-rcv" data-i18n="reset.recovery">Recovery key (optional)</label>
-        <input id="reset-rcv" autocomplete="off" spellcheck="false" />
+        <div class="field">
+          <label for="reset-pass" data-i18n="reset.new">New password</label>
+          <input id="reset-pass" type="password" autocomplete="new-password" required />
+        </div>
+        <div class="field">
+          <label for="reset-pass2" data-i18n="reset.repeat">Repeat the password</label>
+          <input id="reset-pass2" type="password" autocomplete="new-password" required />
+        </div>
+        <div class="field">
+          <label for="reset-rcv" data-i18n="reset.recovery">Recovery key (optional)</label>
+          <input id="reset-rcv" autocomplete="off" spellcheck="false" />
+        </div>
         <p class="settings-hint" data-i18n="reset.e2e">
           Encrypted files are locked with the OLD password: only the recovery key
           opens them after a reset. Without it they stay locked.
@@ -42,7 +50,7 @@
       </form>
 
       <div id="reset-msg" class="settings-status" role="status"></div>
-      <p><a href="/login" data-i18n="reset.back">Back to sign in</a></p>
+      <p class="reset-back"><a href="/login" data-i18n="reset.back">Back to sign in</a></p>
     </div>
   </div>
   <script src="/assets/i18n.js"></script>

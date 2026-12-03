@@ -558,6 +558,14 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
 
 .auth-card .btn { width: 100%; padding: 12px; font-size: 15px; margin-top: 6px; }
 
+/* The reset page carries three fields, the end-to-end warning and the
+   result line - the login card's squeeze is not room enough (field
+   report: "texts and inputs scattered"). */
+.reset-card { width: min(560px, calc(100vw - 32px)); }
+.reset-card .settings-hint { margin: 2px 0 14px; line-height: 1.5; }
+.reset-card .settings-status { min-height: 20px; margin: 12px 0 4px; }
+.reset-card .reset-back { text-align: center; margin: 14px 0 0; }
+
 .error-msg {
   background: #fdecec;
   color: var(--danger);
