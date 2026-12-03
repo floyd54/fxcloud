@@ -132,7 +132,7 @@ private enum class Step { LOGIN, PASSPHRASE, FILES }
 private const val DEFAULT_SERVER = "https://fxcloud.frischux.de"
 
 /** What a preview can show in v1 (S3b): image and text, nothing else. */
-private enum class Kind { IMAGE, TEXT, PDF, HTML, VIDEO, AUDIO, OTHER }
+private enum class Kind { IMAGE, TEXT, PDF, HTML, VIDEO, AUDIO, OFFICE, OTHER }
 
 /** What the plus-menu in the path bar creates (S5 parity; the
  *  group folder is the groups slice). */
@@ -150,6 +150,7 @@ private val IMAGE_EXTS = setOf(
 private val HTML_EXTS = setOf("html", "htm")
 private val VIDEO_EXTS = setOf("mp4", "m4v", "webm", "ogv", "mov", "mkv", "avi", "3gp")
 private val AUDIO_EXTS = setOf("mp3", "m4a", "aac", "ogg", "oga", "wav", "flac", "opus", "amr")
+private val OFFICE_EXTS = setOf("docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "rtf")
 private val TEXT_EXTS = setOf(
     "txt", "text", "md", "markdown", "csv", "tsv", "log", "json", "xml",
     "yml", "yaml", "toml", "ini", "cfg", "conf", "env", "sql", "rst",
@@ -174,6 +175,10 @@ private class Preview(
     /** False for a version stand: rotation acts on the current file. */
     val allowRotate: Boolean = true
 )
+
+/** The office editor's session (concepts/office.md): the file name and
+ *  the server's mint (target URL, token, embed flow). */
+private class Office(val name: String, val cfg: org.json.JSONObject)
 
 /** The confirmations the share flow needs before anything is sealed
  *  (TOFU and the web's no-key warning - app.js confirmFingerprint). */
@@ -450,6 +455,8 @@ class MainActivity : FragmentActivity() {
 
     /** Non-null: the text/markdown editor overlay of that file is up. */
     private var editorRow by mutableStateOf<Row?>(null)
+    /** The office editor's live session (null = no editor open). */
+    private var office by mutableStateOf<Office?>(null)
     private var editorText by mutableStateOf(TextFieldValue(""))
     private var editorBaseline by mutableStateOf("")
     private var editorMd by mutableStateOf(false)
@@ -1005,6 +1012,10 @@ class MainActivity : FragmentActivity() {
                 shareDialog = null
                 notice = null
             }
+            office != null -> {
+                office = null
+                loadTree()
+            }
             preview != null -> {
                 preview = null
                 rotateConfirm = false
@@ -1055,6 +1066,7 @@ class MainActivity : FragmentActivity() {
         if (ext in HTML_EXTS) return Kind.HTML
         if (ext in VIDEO_EXTS) return Kind.VIDEO
         if (ext in AUDIO_EXTS) return Kind.AUDIO
+        if (ext in OFFICE_EXTS) return Kind.OFFICE
         if (ext in TEXT_EXTS) return Kind.TEXT
         // text/html is a page, not source: the mime catch-all below
         // would read it as text (the web's previewKind splits them).
@@ -1174,6 +1186,12 @@ class MainActivity : FragmentActivity() {
     private fun loadPreview(row: Row, versionId: Long? = null, versionEnc: Int = 0) {
         val c = api ?: return
         val kind = previewKind(row.name, row.mime)
+        if (kind == Kind.OFFICE) {
+            // The web opens the editor on click; so does the app - there
+            // is nothing to preview, the editor owns the screen.
+            if (versionId == null) openOffice(row)
+            return
+        }
         if (kind == Kind.OTHER) {
             val ext = row.name.substringAfterLast('.', "").uppercase()
             notice = getString(R.string.s_1_preview_comes_later_image_text_pdf_and_html_open_today, ext)
@@ -1212,6 +1230,106 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }.start()
+    }
+
+    /** The office editor (concepts/office.md): one POST mints the WOPI
+     *  session and the response carries everything the WebView needs.
+     *  Encrypted rows never - the editor cannot handle ciphertext (the
+     *  web says no the same way). */
+    private fun openOffice(row: Row) {
+        val c = api ?: return
+        if (row.encVersion > 0) {
+            notice = getString(
+                R.string.preview_failed_1,
+                "encrypted files cannot open in the office editor"
+            )
+            return
+        }
+        busy = true
+        notice = null
+        Thread {
+            try {
+                val cfg = c.officeStart(row.id)
+                runOnUiThread {
+                    busy = false
+                    office = Office(row.name, cfg)
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = getString(R.string.preview_failed_1, e.message)
+                }
+            }
+        }.start()
+    }
+
+    /** The office editor's screen: a thin bar over the engine's page, so
+     *  the editor owns the viewport like its own tab (the web's overlay
+     *  is the same idea). Closing drops the WebView - the engine flushes
+     *  its document on unload - and the listing reloads so size and mtime
+     *  show the save. */
+    @Composable
+    private fun OfficeUi(o: Office) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton({
+                    office = null
+                    loadTree()
+                }) {
+                    Text(getString(R.string.u2190_back))
+                }
+                Text(
+                    o.name,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        // The editor is a web app: scripts and storage on
+                        // (unlike the sandboxed HTML preview).
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        webViewClient = android.webkit.WebViewClient()
+                    }
+                },
+                update = { wv ->
+                    if (wv.tag != o) {
+                        wv.tag = o
+                        if (o.cfg.optString("mode") == "form") {
+                            // The official WOPI host page flow: the token
+                            // is POSTed into it (concepts/office.md 5).
+                            val fields = listOf(
+                                "access_token" to o.cfg.optString("access_token"),
+                                "access_token_ttl" to
+                                    o.cfg.optLong("access_token_ttl").toString()
+                            ).joinToString("") { (n, v) ->
+                                "<input type=\"hidden\" name=\"$n\" value=\"$v\">"
+                            }
+                            wv.loadDataWithBaseURL(
+                                null,
+                                "<!DOCTYPE html><html><body" +
+                                    " onload=\"document.forms[0].submit()\">" +
+                                    "<form method=\"post\" action=\"" +
+                                    o.cfg.optString("url") + "\">" + fields +
+                                    "</form></body></html>",
+                                "text/html", "utf-8", null
+                            )
+                        } else {
+                            wv.loadUrl(o.cfg.optString("url"))
+                        }
+                    }
+                },
+                onRelease = { wv -> wv.destroy() },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 
     /** One step through the folder's gallery - the web's arrow
@@ -4342,6 +4460,7 @@ class MainActivity : FragmentActivity() {
             Surface(Modifier.fillMaxSize()) {
                 val sharing = shareFor
                 val shown = preview
+                val o = office
                 val vrow = versionsFor
                 val erow = editorRow
                 when {
@@ -4349,6 +4468,7 @@ class MainActivity : FragmentActivity() {
                     helpOpen -> HelpUi()
                     settingsOpen -> SettingsUi()
                     sharing != null -> ShareUi(sharing)
+                    o != null -> OfficeUi(o)
                     shown != null -> PreviewUi(shown)
                     // The editor took the preview's place; a version's
                     // preview (no Edit there) still sits above its list.

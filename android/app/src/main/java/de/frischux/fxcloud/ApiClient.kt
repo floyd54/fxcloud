@@ -429,6 +429,15 @@ class ApiClient(var baseUrl: String) {
      * when the row is encrypted (the server answers octet-stream, it
      * cannot read them), the plaintext with its mime otherwise.
      */
+    /** POST /api/office/start - mint one WOPI session (concepts/office.md
+     *  5): the response carries the target URL, the token and the embed
+     *  flow the caller renders. */
+    fun officeStart(id: Long): JSONObject {
+        val reply = post("/api/office/start", JSONObject().put("id", id))
+        if (reply.code != 200) serverError(reply, "Office")
+        return JSONObject(reply.body)
+    }
+
     /** GET /api/files/download - the body straight to a file. Media
      *  streams to disk (no memory ceiling, no preview cap); everything
      *  else uses the in-memory `download`. */
