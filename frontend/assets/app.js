@@ -399,6 +399,68 @@
     return promise;
   }
 
+  // The frame that says what a clip is: every gallery pulls one a little
+  // way in (past the black intro, before the credits) and so do we -
+  // the browser seeks, draws and shrinks. A plain clip streams (the
+  // video element reads what it needs); an encrypted one plays from the
+  // decrypted blob the review would download anyway.
+  function videoThumbUrl(entry) {
+    const key = entry.id + ":" + entry.size;
+    let promise = encThumbs.get(key);
+    if (!promise) {
+      promise = new Promise((resolve, reject) => {
+        queueThumb(async () => {
+          try {
+            resolve(await videoFrame(entry));
+          } catch (e) {
+            encThumbs.delete(key);
+            reject(e);
+          }
+        });
+      });
+      encThumbs.set(key, promise);
+    }
+    return promise;
+  }
+
+  async function videoFrame(entry) {
+    const encrypted = entry.enc_version > 0;
+    const objectUrl = encrypted
+      ? URL.createObjectURL(await FXEnc.previewBlob(entry))
+      : null;
+    try {
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.muted = true;
+      v.src = objectUrl || "/api/files/preview?id=" + entry.id;
+      await new Promise((res, rej) => {
+        v.onloadedmetadata = () => res();
+        v.onerror = () => rej(new Error("no metadata"));
+      });
+      // 20% in, capped at 10s - the usual gallery trick.
+      const at = Math.min((v.duration || 0) * 0.2, 10);
+      if (at > 0) {
+        await new Promise((res) => {
+          v.onseeked = () => res();
+          v.currentTime = at;
+        });
+      }
+      const w = v.videoWidth || 320;
+      const h = v.videoHeight || 180;
+      const scale = Math.min(1, 320 / Math.max(w, h));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
+      v.removeAttribute("src");
+      v.load();
+      const out = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.8));
+      return URL.createObjectURL(out);
+    } finally {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    }
+  }
+
   // A tile that met the vault locked keeps its lock - and must pick its
   // thumbnail up the moment the vault opens (field report: a whole
   // encrypted folder of locks after the passphrase went in, while the
@@ -464,6 +526,8 @@
     const isEncImage =
       !entry.is_dir && entry.enc_version > 0 &&
       previewKind(entry.name, entry.mime) === "image";
+    const isVideo =
+      !entry.is_dir && previewKind(entry.name, entry.mime) === "video";
     if (!needsIcon) {
       const img = document.createElement("img");
       img.loading = "lazy";
@@ -479,13 +543,13 @@
         ? "📁"
         : entry.enc_version > 0 ? "🔒" : "📄";
       tile.appendChild(icon);
-      // An encrypted image swaps its lock for the real thumbnail
-      // once the decrypt-and-shrink job lands (and stays a lock if
-      // it never does - locked, undecodable, cancelled).
-      if (isEncImage) {
+      // An encrypted image - or any clip - swaps its icon for the real
+      // thumbnail once the job lands (and stays an icon if it never
+      // does - locked, undecodable, cancelled).
+      if (isEncImage || isVideo) {
         tile.__thumbLoad = async () => {
           try {
-            const url = await encThumbUrl(entry);
+            const url = await (isVideo ? videoThumbUrl(entry) : encThumbUrl(entry));
             const img = document.createElement("img");
             img.alt = entry.name;
             img.src = url;

@@ -109,6 +109,13 @@ note() { printf '\n===== %s\n' "$*"; }
 ok()   { printf 'OK   %s\n' "$*"; }
 bad()  { printf 'FAIL %s\n' "$*"; FAIL=1; }
 
+# sqlite3 with a busy timeout: the server writes beside these calls (the
+# scrub keeps its hash bookkeeping moving), and a bare sqlite3 gives up
+# with "database is locked" - a flaky cycle test traced it (the statement
+# that built the cycle lost the race, and every check behind it suffered).
+# A function keeps every call site unchanged.
+sqlite3() { command sqlite3 -cmd '.timeout 10000' "$@"; }
+
 jget() { # jget <json> <a.b.c>
   printf '%s' "$1" | perl -MJSON::PP -0777 -e '
     my $path = shift;
@@ -3164,9 +3171,9 @@ grep -q 'function previewKind(name, mime)' "$UI" \
 grep -q 'previewKind(entry\.name, entry\.mime)' "$UI" \
   && ok "the callers pass the entry's mime along with its name" \
   || bad "no caller hands entry.mime to previewKind()"
-[ "$(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")" = "6" ] \
-  && ok "all six decision points consult the mime type" \
-  || bad "expected 6 mime-aware previewKind() calls, found $(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")"
+[ "$(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")" = "7" ] \
+  && ok "all seven decision points consult the mime type" \
+  || bad "expected 7 mime-aware previewKind() calls, found $(grep -c 'previewKind(entry\.name, entry\.mime)' "$UI")"
 grep -q 'mime\.startsWith("text/")' "$UI" \
   && ok "the fallback maps text/* onto the editor kind" \
   || bad "app.js has no text/* fallback in previewKind()"

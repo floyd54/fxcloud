@@ -41,7 +41,8 @@ impl Db {
                 // costs milliseconds.
                 "PRAGMA journal_mode = WAL;
                  PRAGMA foreign_keys = ON;
-                 PRAGMA synchronous = FULL;",
+                 PRAGMA synchronous = FULL;
+                 PRAGMA busy_timeout = 5000;",
             )
         });
         let pool = Pool::builder()

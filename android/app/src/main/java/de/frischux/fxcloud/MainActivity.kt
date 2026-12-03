@@ -1129,6 +1129,35 @@ class MainActivity : FragmentActivity() {
         return file.absolutePath
     }
 
+    /** The tile of a clip: the frame at ~20% of it (capped at 10s) -
+     *  past the black intro, before the credits, the way every gallery
+     *  pulls one. An unencrypted row lets MediaMetadataRetriever seek
+     *  over HTTP with the session cookie (no download at all); an
+     *  encrypted one plays from the media cache. */
+    private fun videoFrame(c: ApiClient, row: Row): Bitmap? {
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+            if (row.encVersion > 0) {
+                retriever.setDataSource(mediaFile(c, row, null, 0))
+            } else {
+                retriever.setDataSource(
+                    "${c.baseUrl}/api/files/download?id=${row.id}",
+                    mapOf("Cookie" to "fxcloud_session=${c.sessionCookie ?: ""}")
+                )
+            }
+            val millis = retriever.extractMetadata(
+                android.media.MediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull() ?: 0L
+            val atUs = minOf(millis * 1000 / 5, 10_000_000L)
+            return retriever.getFrameAtTime(
+                atUs,
+                android.media.MediaMetadataRetriever.OPTION_CLOSEST
+            )
+        } finally {
+            retriever.release()
+        }
+    }
+
     /** The in-memory kinds (image, PDF, text): download, unwrap,
      *  decrypt, render. Media never comes here - it plays from a file
      *  (see mediaFile). */
@@ -4727,10 +4756,11 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun GridTile(row: Row) {
         val isImage = !row.isDir && previewKind(row.name, row.mime) == Kind.IMAGE
+        val isVideo = !row.isDir && previewKind(row.name, row.mime) == Kind.VIDEO
         val isEncrypted = row.encVersion > 0
         var bmp by remember(row.id, row.size) { mutableStateOf<Bitmap?>(null) }
         LaunchedEffect(row.id, row.size) {
-            if (isImage && bmp == null) {
+            if ((isImage || isVideo) && bmp == null) {
                 val key = "${row.id}:${row.size}"
                 val hit = thumbCache.get(key)
                 if (hit != null) {
@@ -4752,7 +4782,11 @@ class MainActivity : FragmentActivity() {
                                 // by one, only lazy and cached. decodeImage also
                                 // honours the camera's EXIF orientation.
                                 val decoded = try {
-                                    if (isEncrypted) {
+                                    if (isVideo) {
+                                        // A clip's tile is the frame that
+                                        // says what it is - see videoFrame.
+                                        videoFrame(c, row)
+                                    } else if (isEncrypted) {
                                         val raw = c.download(row.id)
                                         val plain = decryptBody(c, row, raw)
                                         // What the decrypting side learns, it
@@ -4808,7 +4842,7 @@ class MainActivity : FragmentActivity() {
         ) {
             val b = bmp
             Box(Modifier.fillMaxWidth()) {
-                if (isImage && b != null) {
+                if ((isImage || isVideo) && b != null) {
                     Image(
                         bitmap = b.asImageBitmap(),
                         contentDescription = row.name,
@@ -4828,7 +4862,7 @@ class MainActivity : FragmentActivity() {
                     ) {
                         Text(
                             if (row.isDir) "📁"
-                            else if (row.encVersion > 0) "🔒" else "📄",
+                            else if (row.encVersion > 0) "🔒" else if (isVideo) "🎬" else "📄",
                             fontSize = 34.sp
                         )
                     }
