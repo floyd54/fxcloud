@@ -159,7 +159,7 @@ pub async fn verify_email_page(Query(q): Query<VerifyPageQuery>) -> Response {
             token = esc(&token)
         )
     };
-    verify_shell("Confirm your email address", &body).into_response()
+    axum::response::Html(verify_shell("Confirm your email address", &body)).into_response()
 }
 
 /// POST /verify-email – the form's redemption. The answer is a page
@@ -191,7 +191,7 @@ pub async fn verify_email_submit(
              <p><a href=\"/login\">Back to fxcloud</a></p>",
         )
     };
-    verify_shell(title, body).into_response()
+    axum::response::Html(verify_shell(title, body)).into_response()
 }
 
 /// GET /reset – the password reset's page (and the "forgot" form when

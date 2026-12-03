@@ -3928,6 +3928,12 @@ NRESET=$(perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROO
 [ "$(reqcode POST /api/reset "$JA" "{\"token\":\"$RTOKEN\",\"password\":\"again-again\"}")" != "200" ] \
   && ok "a reset link works exactly once" \
   || bad "reset link replayed"
+# The mailed pages are pages: text/html, not source (field report: the
+# confirmation link showed the HTML as plain text).
+curl -sI "$BASE/verify-email?token=x" | grep -qi 'content-type: text/html' \
+  && curl -sI "$BASE/reset" | grep -qi 'content-type: text/html' \
+  && ok "the mailed link's page renders as a page" \
+  || bad "a mailed link's page is served as plain text"
 # The capture date of encrypted media (field report: the timeline fell
 # back to upload days for encrypted folders): the client reads it from
 # plaintext the server never sees, and both halves of the hand-off land
