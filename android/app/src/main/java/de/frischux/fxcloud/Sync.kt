@@ -198,22 +198,40 @@ object SyncEngine {
     /** The manual upload's core, shared: create, the names_enc rename
      *  dance, a fresh file key under the folder's, the PUT - and a
      *  discard when any of it fails, so no half-written row stays. */
+    /** Where an upload's bytes come from - a stream the push opens
+     *  itself (possibly twice: the head for the capture date, then the
+     *  body). A URI and a file are both happy with this shape. */
+    fun interface Source {
+        fun open(): java.io.InputStream
+    }
+
+    /** The ceiling of an *encrypted* upload: FXE1 encrypts the whole
+     *  plaintext at once (the format is chunked, the API is not), so
+     *  the limit is memory, not policy. The plain path has no app limit
+     *  at all - it streams and the server's own cap rules. */
+    const val ENC_MAX_BYTES = 300_000_000
+
     fun pushFile(
         c: ApiClient,
         rk: ByteArray?,
         target: Long?,
         name: String,
-        bytes: ByteArray,
+        source: Source,
+        size: Long,
         namesEnc: Boolean
     ): Created {
         val parentKey = if (rk == null) null else Chain.ensureKey(c, rk, target)
+        // The capture date lives in the head; only the head is read.
+        val taken = source.open().use { input ->
+            captureDateOf(readHead(input, 262_144))
+        }
         val temp = if (namesEnc) {
             "n" + java.util.Base64.getUrlEncoder()
                 .encodeToString(Chain.randomBytes(16))
         } else {
             null
         }
-        val id = c.createFile(target, temp ?: name, captureDateOf(bytes))
+        val id = c.createFile(target, temp ?: name, taken)
         try {
             if (temp != null && parentKey != null) {
                 val wrapped = FxCore.wrapChild(
@@ -227,13 +245,14 @@ object SyncEngine {
             val reply = if (parentKey != null) {
                 val fileKey = Chain.randomBytes(32)
                 val wrappedKey = FxCore.wrapChild(parentKey, id, fileKey)
+                val bytes = buffered(source, name)
                 val container = FxCore.encryptBytes(id, fileKey, bytes)
                 c.putContent(
                     id, container,
                     java.util.Base64.getEncoder().encodeToString(wrappedKey)
                 )
             } else {
-                c.putContent(id, bytes, null)
+                c.putContentStream(id, source.open(), size, null)
             }
             val enc = reply.optJSONObject("entry")?.optString("enc_key")
                 ?.takeIf { it.isNotEmpty() }
@@ -242,6 +261,32 @@ object SyncEngine {
             c.discard(id)
             throw e
         }
+    }
+
+    /** The first `max` bytes of a stream - enough for the capture date. */
+    private fun readHead(input: java.io.InputStream, max: Int): ByteArray {
+        val buf = java.io.ByteArrayOutputStream()
+        val tmp = ByteArray(8192)
+        while (buf.size() < max) {
+            val n = input.read(tmp)
+            if (n <= 0) break
+            buf.write(tmp, 0, n)
+        }
+        return buf.toByteArray()
+    }
+
+    /** The buffered half (encryption): FXE1 encrypts the whole plaintext
+     *  at once, so the cap is memory - and the error says so instead of
+     *  pretending it is policy. */
+    private fun buffered(source: Source, name: String): ByteArray {
+        val bytes = source.open().use { it.readBytes() }
+        if (bytes.size > ENC_MAX_BYTES) {
+            throw RuntimeException(
+                "$name is too large to encrypt " +
+                    "(${bytes.size / 1_000_000} MB, limit ${ENC_MAX_BYTES / 1_000_000})"
+            )
+        }
+        return bytes
     }
 
     /** A changed file overwrites its recorded row - the editor's save
@@ -255,14 +300,16 @@ object SyncEngine {
         parentKey: ByteArray?,
         id: Long,
         encKey: String?,
-        bytes: ByteArray
+        name: String,
+        source: Source,
+        size: Long
     ): String? {
         if (encKey != null) {
             // An encrypted row must stay encrypted: without the parent's
             // key this is a hard stop, never a plaintext write over it.
             val pk = parentKey ?: throw RuntimeException("Locked - unlock first")
             val contentKey = FxCore.unwrapChild(pk, id, encKey)
-            val container = FxCore.encryptBytes(id, contentKey, bytes)
+            val container = FxCore.encryptBytes(id, contentKey, buffered(source, name))
             c.putContent(id, container, encKey)
             return encKey
         }
@@ -272,7 +319,7 @@ object SyncEngine {
             // with the plaintext.
             val fileKey = Chain.randomBytes(32)
             val newWrapped = FxCore.wrapChild(parentKey, id, fileKey)
-            val container = FxCore.encryptBytes(id, fileKey, bytes)
+            val container = FxCore.encryptBytes(id, fileKey, buffered(source, name))
             val reply = c.putContent(
                 id, container,
                 java.util.Base64.getEncoder().encodeToString(newWrapped),
@@ -282,7 +329,7 @@ object SyncEngine {
                 ?.takeIf { it.isNotEmpty() }
                 ?: java.util.Base64.getEncoder().encodeToString(newWrapped)
         }
-        c.putContent(id, bytes, null)
+        c.putContentStream(id, source.open(), size, null)
         return null
     }
 
@@ -420,26 +467,27 @@ object SyncEngine {
                     }
                     progress(name)
                     try {
-                        if (size > 50_000_000) {
-                            throw RuntimeException(
-                                "$name is too large (${size / 1_000_000} MB, limit 50)"
-                            )
-                        }
                         val childUri =
                             DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                        val bytes = resolver.openInputStream(childUri)?.use { it.readBytes() }
-                            ?: throw RuntimeException("Cannot read $name")
+                        // The plain path streams (a clip is hundreds of MB
+                        // and the server is the one with the disk); only an
+                        // encrypted upload buffers, and then only inside
+                        // pushFile/overwrite where the branch is.
+                        val source = Source {
+                            resolver.openInputStream(childUri)
+                                ?: throw RuntimeException("Cannot read $name")
+                        }
                         val wasSynced = entry != null && !entry.isNull("id")
                         val created = if (wasSynced) {
                             val newEnc = overwrite(
                                 c, rk, parentKeyOf(serverParent),
                                 entry.getLong("id"),
                                 entry.optString("enc").takeIf { it.isNotEmpty() },
-                                bytes
+                                name, source, size
                             )
                             Created(entry.getLong("id"), newEnc)
                         } else {
-                            pushFile(c, rk, serverParent, name, bytes, namesEnc)
+                            pushFile(c, rk, serverParent, name, source, size, namesEnc)
                         }
                         val fresh = JSONObject()
                             .put("s", size)

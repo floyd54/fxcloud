@@ -111,7 +111,7 @@ Everything is configured via environment variables:
 | `FXCLOUD_DATA`          | `./data`        | Data directory (DB + file blobs)     |
 | `FXCLOUD_SESSION_TTL`   | `604800`        | Session lifetime in seconds (7 days, sliding renewal)|
 | `FXCLOUD_SECURE_COOKIE` | `false`         | Set `Secure` on cookies (enable behind HTTPS) |
-| `FXCLOUD_MAX_UPLOAD_MB` | `1024`          | Max request body for uploads, in MiB |
+| `FXCLOUD_MAX_UPLOAD_MB` | `1024`          | Max request body for uploads, in MiB. The app streams plain uploads (no app-side ceiling - this setting rules); encrypted uploads buffer in memory first and cap at 300 MB there |
 | `FXCLOUD_TRASH_DAYS`    | `30`            | Days a trashed entry is kept before the purge removes it |
 | `FXCLOUD_TRASH_SWEEP_SECS` | `3600`       | Interval of the trash purge sweep, in seconds |
 | `FXCLOUD_BACKUP_DIR`    | `<data>/backups` | Database backup directory - point it at a second disk (see Backups and restore) |

@@ -1517,10 +1517,11 @@ class MainActivity : FragmentActivity() {
         c: ApiClient,
         target: Long?,
         name: String,
-        bytes: ByteArray,
+        source: SyncEngine.Source,
+        size: Long,
         namesEnc: Boolean
     ) {
-        SyncEngine.pushFile(c, rootKey, target, name, bytes, namesEnc)
+        SyncEngine.pushFile(c, rootKey, target, name, source, size, namesEnc)
     }
 
     /** Rename one row: plaintext straight through, a name-at-rest row
@@ -1582,14 +1583,14 @@ class MainActivity : FragmentActivity() {
             try {
                 for (uri in uris) {
                     val name = queryName(uri) ?: "upload.bin"
-                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw RuntimeException("Cannot read $name")
-                    if (bytes.size > 50_000_000) {
-                        throw RuntimeException(
-                            "$name is too large (${bytes.size / 1_000_000} MB, limit 50)"
-                        )
+                    // Streamed: a shared clip is hundreds of MB and the
+                    // app has no reason to hold it (the 50 MB ceiling is
+                    // gone with the buffering).
+                    val source = SyncEngine.Source {
+                        contentResolver.openInputStream(uri)
+                            ?: throw RuntimeException("Cannot read $name")
                     }
-                    uploadOne(c, target, name, bytes, namesEnc)
+                    uploadOne(c, target, name, source, -1, namesEnc)
                     lastName = name
                     done++
                     if (uris.size > 1) {
@@ -1661,15 +1662,13 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 val childUri = DocumentsContract
                                     .buildDocumentUriUsingTree(treeUri, childId)
-                                val bytes = resolver.openInputStream(childUri)
-                                    ?.use { it.readBytes() }
-                                    ?: throw RuntimeException("Cannot read $name")
-                                if (bytes.size > 50_000_000) {
-                                    throw RuntimeException(
-                                        "$name is too large (${bytes.size / 1_000_000} MB)"
-                                    )
+                                // Streamed like the single-file path: a
+                                // tree of clips must not need the RAM.
+                                val source = SyncEngine.Source {
+                                    resolver.openInputStream(childUri)
+                                        ?: throw RuntimeException("Cannot read $name")
                                 }
-                                uploadOne(c, dest, name, bytes, namesEnc)
+                                uploadOne(c, dest, name, source, -1, namesEnc)
                                 done++
                                 runOnUiThread { notice = getString(R.string.uploading_1_files, done) }
                             }
