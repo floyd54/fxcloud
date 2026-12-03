@@ -429,6 +429,23 @@ class ApiClient(var baseUrl: String) {
      * when the row is encrypted (the server answers octet-stream, it
      * cannot read them), the plaintext with its mime otherwise.
      */
+    /** GET /api/files/download - the body straight to a file. Media
+     *  streams to disk (no memory ceiling, no preview cap); everything
+     *  else uses the in-memory `download`. */
+    fun downloadToFile(id: Long, file: java.io.File) {
+        val conn = open("/api/files/download?id=$id", "GET", null)
+        try {
+            if (conn.responseCode != 200) {
+                throw RuntimeException("Download failed (${conn.responseCode})")
+            }
+            conn.inputStream.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** GET /api/files/thumb - a resized JPEG for the grid's tiles
      *  (null when the row has no thumbnail: encrypted, non-image,
      *  unreadable - the tile keeps its icon). */

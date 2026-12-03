@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
@@ -22,10 +23,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.ImageView
+import android.widget.MediaController
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -72,6 +75,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -79,6 +83,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +132,7 @@ private enum class Step { LOGIN, PASSPHRASE, FILES }
 private const val DEFAULT_SERVER = "https://fxcloud.frischux.de"
 
 /** What a preview can show in v1 (S3b): image and text, nothing else. */
-private enum class Kind { IMAGE, TEXT, PDF, HTML, OTHER }
+private enum class Kind { IMAGE, TEXT, PDF, HTML, VIDEO, AUDIO, OTHER }
 
 /** What the plus-menu in the path bar creates (S5 parity; the
  *  group folder is the groups slice). */
@@ -143,6 +148,8 @@ private val IMAGE_EXTS = setOf(
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "apng", "avif"
 )
 private val HTML_EXTS = setOf("html", "htm")
+private val VIDEO_EXTS = setOf("mp4", "m4v", "webm", "ogv", "mov", "mkv", "avi", "3gp")
+private val AUDIO_EXTS = setOf("mp3", "m4a", "aac", "ogg", "oga", "wav", "flac", "opus", "amr")
 private val TEXT_EXTS = setOf(
     "txt", "text", "md", "markdown", "csv", "tsv", "log", "json", "xml",
     "yml", "yaml", "toml", "ini", "cfg", "conf", "env", "sql", "rst",
@@ -153,14 +160,17 @@ private val TEXT_EXTS = setOf(
 )
 
 /** A rendered preview (S3b): the row it belongs to (S4c rotates from
- *  the bar), decoded bitmap, text or PDF pages, held in memory. */
+ *  the bar), decoded bitmap, text or PDF pages, held in memory - or a
+ *  media path (video/audio play from a cache file: a player wants a
+ *  path, and a clip is hundreds of MB). */
 private class Preview(
     val row: Row,
     val kind: Kind,
     val bitmap: Bitmap? = null,
     val text: String? = null,
     val pages: List<Bitmap>? = null,
-    val pdfTotal: Int =0,
+    val pdfTotal: Int = 0,
+    val mediaPath: String? = null,
     /** False for a version stand: rotation acts on the current file. */
     val allowRotate: Boolean = true
 )
@@ -1043,10 +1053,14 @@ class MainActivity : FragmentActivity() {
         if (ext in IMAGE_EXTS) return Kind.IMAGE
         if (ext == "pdf") return Kind.PDF
         if (ext in HTML_EXTS) return Kind.HTML
+        if (ext in VIDEO_EXTS) return Kind.VIDEO
+        if (ext in AUDIO_EXTS) return Kind.AUDIO
         if (ext in TEXT_EXTS) return Kind.TEXT
         // text/html is a page, not source: the mime catch-all below
         // would read it as text (the web's previewKind splits them).
         if (mime == "text/html") return Kind.HTML
+        if (mime?.startsWith("video/") == true) return Kind.VIDEO
+        if (mime?.startsWith("audio/") == true) return Kind.AUDIO
         if (mime?.startsWith("text/") == true) return Kind.TEXT
         if (mime?.startsWith("image/") == true) return Kind.IMAGE
         return Kind.OTHER
@@ -1068,6 +1082,95 @@ class MainActivity : FragmentActivity() {
         return FxCore.decryptBytes(row.id, contentKey, raw)
     }
 
+    /** Media plays from a cache file: a player wants a path, and a clip
+     *  is hundreds of MB - an unencrypted row streams straight to disk
+     *  (no memory, no cap), an encrypted one decrypts first like every
+     *  other kind. Reopened files cost nothing. */
+    private fun mediaFile(
+        c: ApiClient,
+        row: Row,
+        versionId: Long?,
+        versionEnc: Int
+    ): String {
+        val file = java.io.File(
+            cacheDir,
+            "media-" + if (versionId != null) "${row.id}-$versionId" else "${row.id}-${row.size}"
+        )
+        if (!file.exists() || file.length() == 0L) {
+            val encrypted =
+                if (versionId != null) versionEnc > 0 else row.encVersion > 0
+            if (!encrypted && versionId == null) {
+                c.downloadToFile(row.id, file)
+            } else {
+                val raw = if (versionId != null) {
+                    c.downloadVersion(row.id, versionId)
+                } else {
+                    c.download(row.id)
+                }
+                if (raw.size > 300_000_000) {
+                    throw RuntimeException("Too large to preview (${raw.size / 1_000_000} MB)")
+                }
+                val content = if (encrypted) decryptBody(c, row, raw) else raw
+                file.writeBytes(content)
+            }
+        }
+        return file.absolutePath
+    }
+
+    /** The in-memory kinds (image, PDF, text): download, unwrap,
+     *  decrypt, render. Media never comes here - it plays from a file
+     *  (see mediaFile). */
+    private fun memoryPreview(
+        c: ApiClient,
+        row: Row,
+        kind: Kind,
+        versionId: Long?,
+        versionEnc: Int
+    ): Preview {
+        val raw = if (versionId != null) {
+            c.downloadVersion(row.id, versionId)
+        } else {
+            c.download(row.id)
+        }
+        if (raw.size > 50_000_000) {
+            throw RuntimeException("Too large to preview (${raw.size / 1_000_000} MB)")
+        }
+        // A version carries its own enc_version: a save from the
+        // plaintext era stays plaintext even if today's row is
+        // encrypted (the server's rule for version downloads).
+        val encrypted =
+            if (versionId != null) versionEnc > 0 else row.encVersion > 0
+        val content = if (encrypted) decryptBody(c, row, raw) else raw
+        return when (kind) {
+            Kind.IMAGE -> {
+                val bitmap = decodeImage(content)
+                    ?: throw RuntimeException("This image cannot be displayed")
+                Preview(row, kind, bitmap = bitmap, allowRotate = versionId == null)
+            }
+            Kind.PDF -> {
+                val (pages, total) = renderPdf(content)
+                if (pages.isEmpty()) {
+                    throw RuntimeException("This PDF cannot be displayed")
+                }
+                Preview(
+                    row, kind, pages = pages, pdfTotal = total,
+                    allowRotate = versionId == null
+                )
+            }
+            else -> {
+                if (content.size > 4_000_000) {
+                    throw RuntimeException(
+                        "Text too large to display (${content.size / 1_000} KB)"
+                    )
+                }
+                Preview(
+                    row, kind, text = String(content, Charsets.UTF_8),
+                    allowRotate = versionId == null
+                )
+            }
+        }
+    }
+
     private fun loadPreview(row: Row, versionId: Long? = null, versionEnc: Int = 0) {
         val c = api ?: return
         val kind = previewKind(row.name, row.mime)
@@ -1082,47 +1185,15 @@ class MainActivity : FragmentActivity() {
         val seq = ++previewLoadSeq
         Thread {
             try {
-                val raw = if (versionId != null) {
-                    c.downloadVersion(row.id, versionId)
+                val shown = if (kind == Kind.VIDEO || kind == Kind.AUDIO) {
+                    // Media plays from a cache file - see mediaFile.
+                    Preview(
+                        row, kind,
+                        mediaPath = mediaFile(c, row, versionId, versionEnc),
+                        allowRotate = false
+                    )
                 } else {
-                    c.download(row.id)
-                }
-                if (raw.size > 50_000_000) {
-                    throw RuntimeException("Too large to preview (${raw.size / 1_000_000} MB)")
-                }
-                // A version carries its own enc_version: a save from the
-                // plaintext era stays plaintext even if today's row is
-                // encrypted (the server's rule for version downloads).
-                val encrypted =
-                    if (versionId != null) versionEnc > 0 else row.encVersion > 0
-                val content = if (encrypted) decryptBody(c, row, raw) else raw
-                val shown = when (kind) {
-                    Kind.IMAGE -> {
-                        val bitmap = decodeImage(content)
-                            ?: throw RuntimeException("This image cannot be displayed")
-                        Preview(row, kind, bitmap = bitmap, allowRotate = versionId == null)
-                    }
-                    Kind.PDF -> {
-                        val (pages, total) = renderPdf(content)
-                        if (pages.isEmpty()) {
-                            throw RuntimeException("This PDF cannot be displayed")
-                        }
-                        Preview(
-                            row, kind, pages = pages, pdfTotal = total,
-                            allowRotate = versionId == null
-                        )
-                    }
-                    else -> {
-                        if (content.size > 4_000_000) {
-                            throw RuntimeException(
-                                "Text too large to display (${content.size / 1_000} KB)"
-                            )
-                        }
-                        Preview(
-                            row, kind, text = String(content, Charsets.UTF_8),
-                            allowRotate = versionId == null
-                        )
-                    }
+                    memoryPreview(c, row, kind, versionId, versionEnc)
                 }
                 runOnUiThread {
                     previewLoads--
@@ -5914,6 +5985,82 @@ class MainActivity : FragmentActivity() {
                                 enabled = page < pages.lastIndex
                             ) { Text(getString(R.string.u2192)) }
                         }
+                    }
+                }
+                Kind.VIDEO -> AndroidView(
+                    factory = { ctx ->
+                        VideoView(ctx).apply {
+                            val controls = MediaController(ctx)
+                            controls.setAnchorView(this)
+                            setMediaController(controls)
+                        }
+                    },
+                    update = { vv ->
+                        // Recomposition must not restart the film - the
+                        // path doubles as the change tag, like the HTML
+                        // view does with its source.
+                        if (vv.tag != p.mediaPath) {
+                            vv.tag = p.mediaPath
+                            vv.setVideoPath(p.mediaPath)
+                            vv.start()
+                        }
+                    },
+                    onRelease = { vv -> vv.stopPlayback() },
+                    modifier = Modifier.fillMaxSize()
+                )
+                Kind.AUDIO -> {
+                    val player = remember(p.mediaPath) {
+                        MediaPlayer().apply {
+                            setDataSource(p.mediaPath)
+                            prepareAsync()
+                        }
+                    }
+                    var playing by remember(p.mediaPath) { mutableStateOf(false) }
+                    var ready by remember(p.mediaPath) { mutableStateOf(false) }
+                    var pos by remember(p.mediaPath) { mutableStateOf(0) }
+                    DisposableEffect(p.mediaPath) {
+                        player.setOnPreparedListener { ready = true }
+                        player.setOnCompletionListener { playing = false }
+                        onDispose {
+                            try {
+                                player.release()
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                    LaunchedEffect(playing, ready) {
+                        while (playing && ready) {
+                            pos = player.currentPosition
+                            kotlinx.coroutines.delay(500)
+                        }
+                    }
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            p.row.name,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        TextButton({
+                            if (playing) player.pause() else player.start()
+                            playing = !playing
+                        }, enabled = ready) {
+                            Text(if (playing) "⏸" else "▶", fontSize = 30.sp)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Slider(
+                            value = pos.toFloat(),
+                            onValueChange = {
+                                pos = it.toInt()
+                                if (ready) player.seekTo(it.toInt())
+                            },
+                            valueRange = 0f..(if (ready) player.duration else 1).toFloat(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
                 Kind.HTML -> AndroidView(
