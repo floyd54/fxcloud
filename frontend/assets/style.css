@@ -1188,8 +1188,12 @@ textarea#enc-rcv-key:focus {
    content column scrolls, so a long session list can no longer push the
    footer off-screen (the 0.0.33 complaint the nav layout answers). */
 .settings-modal {
-  width: min(640px, calc(100vw - 32px));
-  max-height: min(86vh, 660px);
+  /* The settings dialog earns a section per release (email, auto-unlock,
+     versioning, ...): it deserves the room - near-full-screen, with the
+     panel scrolling inside instead of cramming every row. */
+  width: min(1100px, calc(100vw - 24px));
+  height: min(880px, calc(100vh - 24px));
+  max-height: calc(100vh - 24px);
   display: flex;
   flex-direction: column;
 }
