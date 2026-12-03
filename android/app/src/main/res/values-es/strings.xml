@@ -226,4 +226,7 @@
     <string name="timeline_newest">Los más recientes primero</string>
     <string name="timeline_oldest">Los más antiguos primero</string>
     <string name="file_damaged">Contenido dañado (suma de verificación incorrecta)</string>
+    <string name="share_incoming">%d elementos compartidos</string>
+    <string name="share_upload_here">Subir aquí</string>
+    <string name="share_discard">Descartar</string>
 </resources>

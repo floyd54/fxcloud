@@ -228,4 +228,7 @@
     <string name="timeline_newest">Newest first</string>
     <string name="timeline_oldest">Oldest first</string>
     <string name="file_damaged">Damaged content (checksum failed)</string>
+    <string name="share_incoming">%d shared items</string>
+    <string name="share_upload_here">Upload here</string>
+    <string name="share_discard">Discard</string>
 </resources>

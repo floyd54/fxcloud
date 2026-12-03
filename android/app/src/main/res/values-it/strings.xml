@@ -226,4 +226,7 @@
     <string name="timeline_newest">I più recenti prima</string>
     <string name="timeline_oldest">I più vecchi prima</string>
     <string name="file_damaged">Contenuto danneggiato (checksum errato)</string>
+    <string name="share_incoming">%d elementi condivisi</string>
+    <string name="share_upload_here">Carica qui</string>
+    <string name="share_discard">Ignora</string>
 </resources>

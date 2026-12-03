@@ -226,4 +226,7 @@
     <string name="timeline_newest">Neueste zuerst</string>
     <string name="timeline_oldest">Älteste zuerst</string>
     <string name="file_damaged">Beschädigter Inhalt (Prüfsumme fehlgeschlagen)</string>
+    <string name="share_incoming">%d geteilte Elemente</string>
+    <string name="share_upload_here">Hier hochladen</string>
+    <string name="share_discard">Verwerfen</string>
 </resources>

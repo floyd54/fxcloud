@@ -517,6 +517,9 @@ class MainActivity : FragmentActivity() {
     private var syncDraftTree by mutableStateOf<String?>(null)
     private var syncDraftName by mutableStateOf("")
     private var syncPickingTarget by mutableStateOf(false)
+    /** The share sheet's queue: shared streams wait here until the
+     *  folder on screen is the one to upload into. */
+    private var pendingShare by mutableStateOf<List<Uri>>(emptyList())
     /** One silent catch-up per session (the spec's "on app open"). */
     private var syncCatchUpDone = false
     /** Non-null opens the details dialog: the last run's failed files
@@ -584,6 +587,9 @@ class MainActivity : FragmentActivity() {
             // Folder sync: the periodic catch-up, enqueued once (KEEP)
             // - a worker without a session or key skips and says so.
             FolderSyncWorker.enqueue(this)
+            // The share sheet may have opened us (ACTION_SEND): its
+            // streams become the upload queue.
+            handleShareIntent(intent)
         } catch (t: Throwable) {
             // The S1 escape hatch, kept: if even the frame fails, say so
             // where it cannot be missed.
@@ -593,6 +599,41 @@ class MainActivity : FragmentActivity() {
     }
 
     // ---------------------------------------------------------------- session
+
+    /** Sharing into an already-open app lands here (singleTop) instead
+     *  of starting a second copy of it. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    /** The share sheet's half (ACTION_SEND / _MULTIPLE): the shared
+     *  streams arrive as URIs - the same shape the file picker hands to
+     *  `doUpload` - and wait in the queue until the folder on screen is
+     *  the one to upload into. */
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null) return
+        val action = intent.action ?: return
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+        val uris = arrayListOf<Uri>()
+        @Suppress("DEPRECATION")
+        if (action == Intent.ACTION_SEND_MULTIPLE) {
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+        } else {
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.add(it) }
+        }
+        if (uris.isEmpty()) {
+            val clip = intent.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i).uri?.let { uris.add(it) }
+                }
+            }
+        }
+        if (uris.isNotEmpty()) {
+            pendingShare = uris
+        }
+    }
 
     /** A stored session resumes silently: no passphrase, no login form. */
     private fun restoreSession() {
@@ -1016,6 +1057,7 @@ class MainActivity : FragmentActivity() {
                 office = null
                 loadTree()
             }
+            pendingShare.isNotEmpty() -> pendingShare = emptyList()
             preview != null -> {
                 preview = null
                 rotateConfirm = false
@@ -5096,6 +5138,22 @@ class MainActivity : FragmentActivity() {
                     )
                 }
                 when {
+                    pendingShare.isNotEmpty() -> {
+                        Text(
+                            getString(R.string.share_incoming, pendingShare.size),
+                            fontSize = 13.sp
+                        )
+                        TextButton({ pendingShare = emptyList() }) {
+                            Text(getString(R.string.share_discard))
+                        }
+                        TextButton({
+                            val queued = pendingShare
+                            pendingShare = emptyList()
+                            doUpload(queued)
+                        }, enabled = !busy) {
+                            Text(getString(R.string.share_upload_here))
+                        }
+                    }
                     syncPickingTarget -> {
                         TextButton({ cancelSyncTargetPick() }) { Text(getString(R.string.cancel_6)) }
                         TextButton({ confirmSyncTargetPick() }, enabled = !busy) {
