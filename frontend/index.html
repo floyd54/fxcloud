@@ -485,13 +485,13 @@
        to the admin's mailbox with its sender named; the ticked items are
        the checklist - guidance and channel in one place. -->
   <div class="modal-backdrop" id="feedback-modal" style="display:none">
-    <div class="modal">
+    <div class="modal feedback-modal">
       <h3 data-i18n="feedback.title">Send feedback</h3>
       <p class="settings-hint" data-i18n="feedback.hint">
         What works, what does not? One line is plenty.
       </p>
-      <div class="field">
-        <label data-i18n="feedback.tried">What have you tried?</label>
+      <p class="feedback-legend" data-i18n="feedback.tried">What have you tried?</p>
+      <div class="feedback-try-list">
         <label class="feedback-try"><input type="checkbox" id="fb-videos" /> <span data-i18n="feedback.tryVideos">Videos (large ones too)</span></label>
         <label class="feedback-try"><input type="checkbox" id="fb-share" /> <span data-i18n="feedback.tryShare">Sharing into fxcloud from other apps</span></label>
         <label class="feedback-try"><input type="checkbox" id="fb-reset" /> <span data-i18n="feedback.tryReset">The password reset</span></label>
@@ -499,7 +499,7 @@
       </div>
       <div class="field">
         <label for="feedback-text" data-i18n="feedback.note">Your note</label>
-        <textarea id="feedback-text" rows="5" maxlength="4000"></textarea>
+        <textarea id="feedback-text" rows="6" maxlength="4000"></textarea>
       </div>
       <div class="modal-footer">
         <button class="btn" type="button" id="feedback-send" data-i18n="feedback.send">Send</button>

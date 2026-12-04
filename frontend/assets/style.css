@@ -571,13 +571,41 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
 .reset-card .settings-hint { margin: 2px 0 14px; line-height: 1.5; }
 .reset-card .settings-status { min-height: 20px; margin: 12px 0 4px; }
 .reset-card .reset-back { text-align: center; margin: 14px 0 0; }
-/* The feedback dialog: the checklist reads as a list, not as a form. */
+/* The feedback dialog: its own rhythm. The auth form's `.field label`
+   rules (display:block) must not land on the checklist rows - the field
+   report was checkboxes standing apart from their questions - and the
+   note field needs real width (a textarea with no rule fits barely a
+   word). */
+.feedback-modal { width: min(640px, calc(100vw - 32px)); }
+.feedback-legend {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.feedback-try-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+}
 .feedback-try {
-  display: block;
-  margin: 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
   cursor: pointer;
 }
-.feedback-try input { margin-right: 8px; }
+.feedback-try input { margin: 0; flex: 0 0 auto; }
+#feedback-text {
+  width: 100%;
+  min-height: 140px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font: inherit;
+  box-sizing: border-box;
+}
 
 .error-msg {
   background: #fdecec;
