@@ -100,9 +100,7 @@ pub async fn update_user(
         // waiting for, and a *verified* address is the one that gets to
         // hear it (src/mailer.rs). Fire-and-forget like the rest.
         if active && !target.is_active {
-            if let (Some(mailer), Some(email)) =
-                (state.mailer.clone(), target.email.clone())
-            {
+            if let (Some(mailer), Some(email)) = (state.mailer.clone(), target.email.clone()) {
                 if target.email_verified {
                     let name = target.username.clone();
                     tokio::spawn(async move {

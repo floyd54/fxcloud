@@ -175,7 +175,8 @@ pub struct AppState {
     /// Pending WebAuthn challenges (see [`Ceremony`]), keyed by challenge.
     ceremonies: Mutex<HashMap<String, Ceremony>>,
     /// Failed sign-ins, per-source spends and challenge caps (F1).
-    auth: Mutex<AuthLimiter>,    /// Public-visitor miss/hit/upload budgets (public_links.md section 8.3).
+    auth: Mutex<AuthLimiter>,
+    /// Public-visitor miss/hit/upload budgets (public_links.md section 8.3).
     public: Mutex<PublicLimiter>,
     /// What each office session wrote last (concepts/office.md section 6,
     /// decision 12): `(file_id, opened_at) -> modified_at of our own save`.
