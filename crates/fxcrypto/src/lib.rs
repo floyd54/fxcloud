@@ -251,6 +251,74 @@ pub fn encrypt_bytes_with_chunk_size(
     Ok(out)
 }
 
+/// The 18-byte container header for a *stream*: the same opener
+/// [`encrypt_bytes`] writes, nonce base included. The caller writes it
+/// out and keeps it - every chunk's AAD and nonce derive from it and
+/// from the chunk's index.
+pub fn encrypt_header(key: &[u8]) -> Result<Vec<u8>, Error> {
+    encrypt_header_with_chunk_size(key, CHUNK_SIZE as u32)
+}
+
+/// Like [`encrypt_header`] with an explicit chunk size - small chunks
+/// are what make the boundary tests cheap (the format does not care;
+/// the header carries the value).
+pub fn encrypt_header_with_chunk_size(key: &[u8], chunk_size: u32) -> Result<Vec<u8>, Error> {
+    if key.len() != KEY_LEN {
+        return Err(Error::KeyLength);
+    }
+    if !(1..=64 * 1024 * 1024).contains(&chunk_size) {
+        return Err(Error::Format(FormatError::ImplausibleChunkSize(chunk_size)));
+    }
+    let mut header = Vec::with_capacity(HEADER_LEN);
+    header.extend_from_slice(&MAGIC);
+    header.push(ENC_VERSION);
+    header.push(SUITE_AES256_GCM);
+    header.extend_from_slice(&chunk_size.to_be_bytes());
+    let mut nonce_base = [0u8; 8];
+    rand::fill(&mut nonce_base);
+    header.extend_from_slice(&nonce_base);
+    Ok(header)
+}
+
+/// One plaintext chunk of at most the header's chunk size, sealed the
+/// way [`encrypt_bytes`] seals its `index`-th chunk. The pieces are
+/// stateless on purpose: `encrypt_header` + one `encrypt_chunk` per
+/// chunk reproduce the very format - a stream and a buffer are one
+/// container, not two (the streaming test pins that against the
+/// format's own reader).
+pub fn encrypt_chunk(
+    file_id: u64,
+    key: &[u8],
+    header: &[u8],
+    index: u32,
+    plain: &[u8],
+) -> Result<Vec<u8>, Error> {
+    if key.len() != KEY_LEN {
+        return Err(Error::KeyLength);
+    }
+    let (_, chunk_size) = read_header(header)?;
+    if plain.is_empty() || plain.len() > chunk_size as usize {
+        // One chunk is never empty and never oversized - the same shape
+        // the reader's tail check expects.
+        return Err(Error::Format(FormatError::ImplausibleChunkSize(
+            plain.len() as u32,
+        )));
+    }
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| Error::KeyLength)?;
+    let aad = chunk_aad(header, file_id, index);
+    let nonce = chunk_nonce(header, index);
+    let ct = cipher
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: plain,
+                aad: &aad,
+            },
+        )
+        .map_err(|_| Error::Aead)?;
+    Ok(ct)
+}
+
 /// Reverse of [`encrypt_bytes`]: validates header, then every chunk's
 /// GCM tag with the row-bound AAD. Throws semantics mirror JS - any
 /// tampering, wrong key or moved row surfaces as [`Error::Chunk`].

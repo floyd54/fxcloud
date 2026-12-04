@@ -511,6 +511,78 @@ fn encrypt_impl(
     take_out(code, &mut out, "encrypt")
 }
 
+/// The FXE1 header for a streaming write (S3): write it out and keep it
+/// - every chunk seals against it.
+///
+/// # Safety
+/// Standard JNI contract: the arrays are valid JVM objects for this call.
+#[no_mangle]
+pub extern "system" fn Java_de_frischux_fxcloud_FxCore_encryptHeader(
+    mut env: JNIEnv,
+    _class: JClass,
+    key: JByteArray,
+) -> jni::sys::jbyteArray {
+    let result = encrypt_header_impl(&mut env, &key);
+    to_jbytes(&mut env, result)
+}
+
+fn encrypt_header_impl(env: &mut JNIEnv, key: &JByteArray) -> Result<Vec<u8>, String> {
+    let key = bytes_arg(env, key, "key")?;
+    let mut out = empty_bytes();
+    // SAFETY: our copies are readable for their lengths, out is local.
+    let code = unsafe { fxcffi::fx1_encrypt_header(key.as_ptr(), key.len(), &mut out) };
+    take_out(code, &mut out, "encrypt header")
+}
+
+/// One plaintext chunk of a streaming write, sealed exactly like the
+/// `index`-th chunk of `encryptBytes`: the header plus one of these per
+/// chunk IS the container (S3) - a stream and a buffer are one format.
+///
+/// # Safety
+/// Standard JNI contract: the arrays are valid JVM objects for this call.
+#[no_mangle]
+pub extern "system" fn Java_de_frischux_fxcloud_FxCore_encryptChunk(
+    mut env: JNIEnv,
+    _class: JClass,
+    file_id: jni::sys::jlong,
+    key: JByteArray,
+    header: JByteArray,
+    index: jni::sys::jint,
+    plain: JByteArray,
+) -> jni::sys::jbyteArray {
+    let result = encrypt_chunk_impl(&mut env, file_id, &key, &header, index, &plain);
+    to_jbytes(&mut env, result)
+}
+
+fn encrypt_chunk_impl(
+    env: &mut JNIEnv,
+    file_id: jni::sys::jlong,
+    key: &JByteArray,
+    header: &JByteArray,
+    index: jni::sys::jint,
+    plain: &JByteArray,
+) -> Result<Vec<u8>, String> {
+    let key = bytes_arg(env, key, "key")?;
+    let header = bytes_arg(env, header, "header")?;
+    let plain = bytes_arg(env, plain, "plain")?;
+    let mut out = empty_bytes();
+    // SAFETY: our copies are readable for their lengths, out is local.
+    let code = unsafe {
+        fxcffi::fx1_encrypt_chunk(
+            file_id as u64,
+            key.as_ptr(),
+            key.len(),
+            header.as_ptr(),
+            header.len(),
+            index as u32,
+            plain.as_ptr(),
+            plain.len(),
+            &mut out,
+        )
+    };
+    take_out(code, &mut out, "encrypt chunk")
+}
+
 /// Decrypt an FXE1 container (S3 read side); wrong key, wrong id,
 /// tampering and non-containers all arrive as `FX_ERR_*` exceptions.
 ///

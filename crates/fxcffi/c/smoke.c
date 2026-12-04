@@ -9,6 +9,7 @@
 #include "fxcffi.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int fails = 0;
@@ -64,6 +65,38 @@ int main(void) {
     CHECK(empty_back.len == 0, "empty stays empty");
     fx_free(empty_back.ptr, empty_back.len);
     fx_free(empty.ptr, empty.len);
+
+    /* streaming pieces (5.3): the header plus one sealed chunk per
+       chunk IS the container the reader opens - one format, two ways to
+       reach it. */
+    FxBytes header = {NULL, 0};
+    CHECK(fx1_encrypt_header(key, sizeof(key), &header) == FX_OK,
+          "fx1_encrypt_header");
+    CHECK(header.len == 18, "the header is the format's 18 bytes");
+    FxBytes chunk = {NULL, 0};
+    CHECK(fx1_encrypt_chunk(7, key, sizeof(key), header.ptr, header.len, 0,
+                            (const uint8_t*)plain, strlen(plain), &chunk) ==
+              FX_OK,
+          "fx1_encrypt_chunk");
+    /* A chunk is never empty and never over the header's size. */
+    CHECK(fx1_encrypt_chunk(7, key, sizeof(key), header.ptr, header.len, 1,
+                            NULL, 0, &chunk) != FX_OK,
+          "an empty chunk is refused");
+    FxBytes streamed = {NULL, 0};
+    streamed.len = header.len + chunk.len;
+    streamed.ptr = (uint8_t*)malloc(streamed.len);
+    memcpy(streamed.ptr, header.ptr, header.len);
+    memcpy(streamed.ptr + header.len, chunk.ptr, chunk.len);
+    FxBytes sdec = {NULL, 0};
+    CHECK(fx1_decrypt(7, key, sizeof(key), streamed.ptr, streamed.len,
+                      &sdec) == FX_OK,
+          "stream decrypts");
+    CHECK(sdec.len == strlen(plain) && memcmp(sdec.ptr, plain, sdec.len) == 0,
+          "stream roundtrip bytes");
+    fx_free(sdec.ptr, sdec.len);
+    fx_free(streamed.ptr, streamed.len);
+    fx_free(chunk.ptr, chunk.len);
+    fx_free(header.ptr, header.len);
 
     /* wrap / unwrap with domain separation */
     const uint8_t aad[] = "fx1:ark:v1";

@@ -566,17 +566,16 @@ class ApiClient(var baseUrl: String) {
      * timeout: this is the upload itself. `dropHistory` is the
      * rotation's destructive half: old versions fall with the old key.
      */
-    /** PUT /api/files/content - the body *streamed*. A plain upload has
-     *  no reason to hold the file in memory (a clip is hundreds of MB
-     *  and the server is the one with the disk), so it never does; the
-     *  encrypted path still buffers, because FXE1 encrypts the whole
-     *  plaintext at once. */
-    fun putContentStream(
+    /** PUT /api/files/content with a body the *caller* writes - the seam
+     *  both the streaming plain upload and the streaming encryption walk
+     *  through (a 2 GB file must not need the RAM). `size >= 0` sends
+     *  Content-Length; unknown means chunked. */
+    fun putContentRaw(
         id: Long,
-        input: java.io.InputStream,
-        size: Long,
         encKeyB64: String?,
-        dropHistory: Boolean = false
+        dropHistory: Boolean = false,
+        size: Long = -1L,
+        writeBody: (java.io.OutputStream) -> Unit
     ): JSONObject {
         val path = buildString {
             append("/api/files/content?id=").append(id)
@@ -592,12 +591,25 @@ class ApiClient(var baseUrl: String) {
         conn.setRequestProperty("Content-Type", "application/octet-stream")
         if (size >= 0) conn.setFixedLengthStreamingMode(size)
         else conn.setChunkedStreamingMode(64 * 1024)
-        conn.outputStream.use { out -> input.use { it.copyTo(out, 64 * 1024) } }
+        conn.outputStream.use(writeBody)
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val body = stream.use { it.readBytes().toString(Charsets.UTF_8) }
-        if (code !in 200..299) serverError(ApiClient.Reply(code, body, null), "Upload")
+        if (code !in 200..299) serverError(Reply(code, body, null), "Upload")
         return JSONObject(body)
+    }
+
+    /** PUT /api/files/content - the body *streamed*. A plain upload has
+     *  no reason to hold the file in memory (a clip is hundreds of MB
+     *  and the server is the one with the disk), so it never does. */
+    fun putContentStream(
+        id: Long,
+        input: java.io.InputStream,
+        size: Long,
+        encKeyB64: String?,
+        dropHistory: Boolean = false
+    ): JSONObject = putContentRaw(id, encKeyB64, dropHistory, size) { out ->
+        input.use { it.copyTo(out, 64 * 1024) }
     }
 
     fun putContent(

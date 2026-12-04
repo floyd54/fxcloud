@@ -205,11 +205,47 @@ object SyncEngine {
         fun open(): java.io.InputStream
     }
 
-    /** The ceiling of an *encrypted* upload: FXE1 encrypts the whole
-     *  plaintext at once (the format is chunked, the API is not), so
-     *  the limit is memory, not policy. The plain path has no app limit
-     *  at all - it streams and the server's own cap rules. */
-    const val ENC_MAX_BYTES = 300_000_000
+    /** Plaintext bytes per streaming chunk - fxcrypto's CHUNK_SIZE, the
+     *  value the header announces. */
+    const val ENC_CHUNK = 4 * 1024 * 1024
+
+    /** The encrypted write, streamed: the header plus one sealed chunk
+     *  at a time - memory stays at one chunk whatever the file's size
+     *  (the FXE1 format was built for exactly this; only the old API
+     *  demanded the whole plaintext at once). */
+    private fun putEncrypted(
+        c: ApiClient,
+        id: Long,
+        fileKey: ByteArray,
+        wrappedKey: String,
+        dropHistory: Boolean,
+        source: Source
+    ): JSONObject {
+        val header = FxCore.encryptHeader(fileKey)
+        return c.putContentRaw(id, wrappedKey, dropHistory) { out ->
+            out.write(header)
+            var index = 0
+            source.open().use { input ->
+                val buf = ByteArray(ENC_CHUNK)
+                while (true) {
+                    var n = 0
+                    while (n < buf.size) {
+                        val r = input.read(buf, n, buf.size - n)
+                        if (r <= 0) break
+                        n += r
+                    }
+                    if (n <= 0) break
+                    out.write(
+                        FxCore.encryptChunk(
+                            id, fileKey, header, index,
+                            if (n == buf.size) buf else buf.copyOf(n)
+                        )
+                    )
+                    index++
+                }
+            }
+        }
+    }
 
     fun pushFile(
         c: ApiClient,
@@ -245,11 +281,10 @@ object SyncEngine {
             val reply = if (parentKey != null) {
                 val fileKey = Chain.randomBytes(32)
                 val wrappedKey = FxCore.wrapChild(parentKey, id, fileKey)
-                val bytes = buffered(source, name)
-                val container = FxCore.encryptBytes(id, fileKey, bytes)
-                c.putContent(
-                    id, container,
-                    java.util.Base64.getEncoder().encodeToString(wrappedKey)
+                putEncrypted(
+                    c, id, fileKey,
+                    java.util.Base64.getEncoder().encodeToString(wrappedKey),
+                    dropHistory = false, source
                 )
             } else {
                 c.putContentStream(id, source.open(), size, null)
@@ -275,20 +310,6 @@ object SyncEngine {
         return buf.toByteArray()
     }
 
-    /** The buffered half (encryption): FXE1 encrypts the whole plaintext
-     *  at once, so the cap is memory - and the error says so instead of
-     *  pretending it is policy. */
-    private fun buffered(source: Source, name: String): ByteArray {
-        val bytes = source.open().use { it.readBytes() }
-        if (bytes.size > ENC_MAX_BYTES) {
-            throw RuntimeException(
-                "$name is too large to encrypt " +
-                    "(${bytes.size / 1_000_000} MB, limit ${ENC_MAX_BYTES / 1_000_000})"
-            )
-        }
-        return bytes
-    }
-
     /** A changed file overwrites its recorded row - the editor's save
      *  path: the same wrapped key back for an encrypted row (the
      *  history keeps opening), a plaintext row under a keyed folder
@@ -309,8 +330,7 @@ object SyncEngine {
             // key this is a hard stop, never a plaintext write over it.
             val pk = parentKey ?: throw RuntimeException("Locked - unlock first")
             val contentKey = FxCore.unwrapChild(pk, id, encKey)
-            val container = FxCore.encryptBytes(id, contentKey, buffered(source, name))
-            c.putContent(id, container, encKey)
+            putEncrypted(c, id, contentKey, encKey, dropHistory = false, source)
             return encKey
         }
         if (rk != null && parentKey != null) {
@@ -319,11 +339,10 @@ object SyncEngine {
             // with the plaintext.
             val fileKey = Chain.randomBytes(32)
             val newWrapped = FxCore.wrapChild(parentKey, id, fileKey)
-            val container = FxCore.encryptBytes(id, fileKey, buffered(source, name))
-            val reply = c.putContent(
-                id, container,
+            val reply = putEncrypted(
+                c, id, fileKey,
                 java.util.Base64.getEncoder().encodeToString(newWrapped),
-                dropHistory = true
+                dropHistory = true, source
             )
             return reply.optJSONObject("entry")?.optString("enc_key")
                 ?.takeIf { it.isNotEmpty() }

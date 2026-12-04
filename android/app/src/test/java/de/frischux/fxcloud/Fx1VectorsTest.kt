@@ -89,4 +89,35 @@ class Fx1VectorsTest {
             )
         }
     }
+
+    /** The streaming pieces (S3): `encryptHeader` plus one
+     *  `encryptChunk` per chunk must produce a container `decryptBytes`
+     *  opens - the write side's contract, pinned like the buffer path
+     *  (both draw a fresh nonce base, so the roundtrip is the pin).
+     *  Over one chunk on purpose: the boundary is where such things
+     *  break. */
+    @Test
+    fun streamingPiecesRoundTripThroughJni() {
+        Native.load()
+        val key = ByteArray(32) { 7 }
+        val plain = ByteArray(5_000_000) { (it % 251).toByte() }
+        val id = 4242L
+        val header = FxCore.encryptHeader(key)
+        assertTrue("the header is the format's 18 bytes", header.size == 18)
+        val out = java.io.ByteArrayOutputStream()
+        out.write(header)
+        val stride = 4 * 1024 * 1024
+        var index = 0
+        var off = 0
+        while (off < plain.size) {
+            val n = minOf(stride, plain.size - off)
+            out.write(
+                FxCore.encryptChunk(id, key, header, index, plain.copyOfRange(off, off + n))
+            )
+            off += n
+            index++
+        }
+        val back = FxCore.decryptBytes(id, key, out.toByteArray())
+        assertArrayEquals("the stream reads back as what went in", plain, back)
+    }
 }

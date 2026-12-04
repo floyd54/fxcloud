@@ -123,6 +123,22 @@ int32_t fx1_encrypt(uint64_t file_id,
                     const uint8_t* plain, size_t plain_len,
                     FxBytes* out);
 
+/* The 18-byte container header for a streaming write: write it out and
+   keep it - every chunk seals against it. */
+int32_t fx1_encrypt_header(const uint8_t* key, size_t key_len,
+                           FxBytes* out);
+
+/* One plaintext chunk of a streaming write, sealed exactly like the
+   index-th chunk of fx1_encrypt: the header plus one of these per chunk
+   IS the container - one format, two ways to reach it. A chunk is never
+   empty and never larger than the header's chunk size. */
+int32_t fx1_encrypt_chunk(uint64_t file_id,
+                          const uint8_t* key, size_t key_len,
+                          const uint8_t* header, size_t header_len,
+                          uint32_t index,
+                          const uint8_t* plain, size_t plain_len,
+                          FxBytes* out);
+
 /* Decrypt an FXE1 container; wrong key/tampering/move = FX_ERR_CHUNK. */
 int32_t fx1_decrypt(uint64_t file_id,
                     const uint8_t* key, size_t key_len,

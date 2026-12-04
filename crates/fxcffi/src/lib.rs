@@ -19,10 +19,10 @@
 //! callers hit those mistakes at runtime.
 
 use fxcrypto::{
-    child_key_aad, decrypt_bytes, derive_kek, ecies_open, ecies_seal, encrypt_bytes,
-    fingerprint_hex, generate_key_pair, hkdf_sha256, open_with_recovery, rewrap_account,
-    session_from_ark, share_envelope_aad, unlock_account, unwrap, unwrap_child_key, wrap,
-    wrap_child_key, AccountKeys, Error, FormatError, KdfParams, Session, SUITE_P256,
+    child_key_aad, decrypt_bytes, derive_kek, ecies_open, ecies_seal, encrypt_bytes, encrypt_chunk,
+    encrypt_header, fingerprint_hex, generate_key_pair, hkdf_sha256, open_with_recovery,
+    rewrap_account, session_from_ark, share_envelope_aad, unlock_account, unwrap, unwrap_child_key,
+    wrap, wrap_child_key, AccountKeys, Error, FormatError, KdfParams, Session, SUITE_P256,
 };
 use std::os::raw::c_char;
 
@@ -230,6 +230,62 @@ pub unsafe extern "C" fn fx1_encrypt(
         let plain = input(plain, plain_len)?;
         let container = encrypt_bytes(file_id, key, plain).map_err(code_of)?;
         *out = FxBytes::from_vec(container);
+        Ok(())
+    })
+}
+
+/// The 18-byte FXE1 header for a streaming write (5.3): write it out
+/// and keep it - every chunk seals against it.
+///
+/// # Safety
+/// `fxcffi.h` contract: input pointers readable for their lengths (NULL
+/// only with length 0), `out` points at writable storage.
+#[no_mangle]
+pub unsafe extern "C" fn fx1_encrypt_header(
+    key: *const u8,
+    key_len: usize,
+    out: *mut FxBytes,
+) -> i32 {
+    if out.is_null() {
+        return FX_ERR_ARG;
+    }
+    guarded(|| {
+        let key = input(key, key_len)?;
+        let header = encrypt_header(key).map_err(code_of)?;
+        *out = FxBytes::from_vec(header);
+        Ok(())
+    })
+}
+
+/// One plaintext chunk of a streaming write, sealed exactly like the
+/// `index`-th chunk of `fx1_encrypt` (5.3): the header plus one of
+/// these per chunk *is* the container - one format, two ways to reach
+/// it. A chunk is never empty and never larger than the header's size.
+///
+/// # Safety
+/// `fxcffi.h` contract: input pointers readable for their lengths (NULL
+/// only with length 0), `out` points at writable storage.
+#[no_mangle]
+pub unsafe extern "C" fn fx1_encrypt_chunk(
+    file_id: u64,
+    key: *const u8,
+    key_len: usize,
+    header: *const u8,
+    header_len: usize,
+    index: u32,
+    plain: *const u8,
+    plain_len: usize,
+    out: *mut FxBytes,
+) -> i32 {
+    if out.is_null() {
+        return FX_ERR_ARG;
+    }
+    guarded(|| {
+        let key = input(key, key_len)?;
+        let header = input(header, header_len)?;
+        let plain = input(plain, plain_len)?;
+        let ct = encrypt_chunk(file_id, key, header, index, plain).map_err(code_of)?;
+        *out = FxBytes::from_vec(ct);
         Ok(())
     })
 }

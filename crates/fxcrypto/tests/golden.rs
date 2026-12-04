@@ -10,8 +10,9 @@
 
 use base64::Engine as _;
 use fxcrypto::{
-    decrypt_bytes, encrypt_bytes, encrypt_bytes_with_chunk_size, read_header, Error, FormatError,
-    CHUNK_SIZE, HEADER_LEN, KEY_LEN,
+    decrypt_bytes, encrypt_bytes, encrypt_bytes_with_chunk_size, encrypt_chunk,
+    encrypt_header_with_chunk_size, read_header, Error, FormatError, CHUNK_SIZE, HEADER_LEN,
+    KEY_LEN,
 };
 
 #[derive(serde::Deserialize)]
@@ -99,6 +100,37 @@ fn roundtrip_at_every_chunk_boundary() {
             assert_eq!(header.len(), HEADER_LEN);
             let back = decrypt_bytes(file_id, &key, &enc).expect("own output decrypts");
             assert_eq!(back, plain, "len={len} cs={cs}");
+        }
+    }
+}
+
+#[test]
+fn streaming_pieces_open_with_the_formats_own_reader() {
+    // The stream's contract: an `encrypt_header` plus one `encrypt_chunk`
+    // per chunk produce exactly the container every other client already
+    // opens - one format, two ways to reach it. Same boundaries as the
+    // buffer path above, and the empty case is a header alone.
+    let key = [7u8; KEY_LEN];
+    let lengths = [0usize, 1, 64, 65, 200, 16449];
+    let chunk_sizes = [1u32, 7, 64, 65, 1024];
+    for &len in &lengths {
+        let plain: Vec<u8> = (0..len).map(|i| (i * 31 + 5) as u8).collect();
+        let file_id = 0x0000_FFFF_FFFF_FFFFu64 + len as u64;
+        for &cs in &chunk_sizes {
+            let header = encrypt_header_with_chunk_size(&key, cs).expect("header");
+            let mut out = header.clone();
+            for (i, chunk) in plain.chunks(cs as usize).enumerate() {
+                out.extend_from_slice(
+                    &encrypt_chunk(file_id, &key, &header, i as u32, chunk).expect("chunk seals"),
+                );
+            }
+            let back = decrypt_bytes(file_id, &key, &out).expect("stream decrypts");
+            assert_eq!(back, plain, "len={len} cs={cs}");
+            // A chunk is never empty and never over the header's size -
+            // the same shape the reader's tail check expects.
+            assert!(encrypt_chunk(file_id, &key, &header, 0, &[]).is_err());
+            let too_big = vec![0u8; cs as usize + 1];
+            assert!(encrypt_chunk(file_id, &key, &header, 0, &too_big).is_err());
         }
     }
 }

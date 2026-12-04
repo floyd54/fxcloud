@@ -65,6 +65,26 @@ object FxCore {
     external fun encryptBytes(fileId: Long, key: ByteArray, plain: ByteArray): ByteArray
 
     /**
+     * The FXE1 header of a streaming write (S3): write it out and keep
+     * it - every chunk seals against it.
+     */
+    external fun encryptHeader(key: ByteArray): ByteArray
+
+    /**
+     * One plaintext chunk of a streaming write (S3), sealed exactly
+     * like the index-th chunk of encryptBytes: header plus one of these
+     * per chunk IS the container - memory stays at one chunk whatever
+     * the file's size.
+     */
+    external fun encryptChunk(
+        fileId: Long,
+        key: ByteArray,
+        header: ByteArray,
+        index: Int,
+        plain: ByteArray
+    ): ByteArray
+
+    /**
      * Decrypt an FXE1 container (S3); wrong key, wrong id, tampering
      * and non-containers arrive as FX_ERR_* exceptions.
      */
