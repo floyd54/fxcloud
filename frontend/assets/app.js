@@ -5200,6 +5200,7 @@
       document.getElementById("fb-" + c).checked = false;
     }
     setFeedbackStatus("", false);
+    updateFeedbackSend();
     document.getElementById("feedback-modal").style.display = "";
   }
 
@@ -5209,31 +5210,58 @@
     el.className = isError ? "settings-status error" : "settings-status";
   }
 
+  function closeFeedback() {
+    document.getElementById("feedback-modal").style.display = "none";
+  }
+
   async function sendFeedback() {
     const tried = ["videos", "share", "reset", "office"].filter(
       (c) => document.getElementById("fb-" + c).checked
     );
+    const text = document.getElementById("feedback-text").value.trim();
+    if (!text && tried.length === 0) {
+      // Unreachable with the button's own gate below - said anyway,
+      // because the button is not the only way to submit.
+      setFeedbackStatus(t("feedback.failed"), true);
+      return;
+    }
     try {
       const res = await api("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: document.getElementById("feedback-text").value,
-          tried: tried,
-        }),
+        body: JSON.stringify({ text: text, tried: tried }),
       });
       if (!res.ok) throw new Error(await res.text());
       setFeedbackStatus(t("feedback.sent"), false);
+      // The thank-you is the receipt: seen, then the dialog gets out of
+      // the way (field report: "you cannot get out of the form").
+      setTimeout(closeFeedback, 1200);
     } catch (e) {
       setFeedbackStatus(t("feedback.failed"), true);
     }
   }
 
+  // The send gate: a ticked box alone is a note (field report - "a note
+  // should not be required"), and with the gate the server's
+  // "nothing to send" answer is unreachable.
+  function updateFeedbackSend() {
+    const text = document.getElementById("feedback-text").value.trim();
+    const any = ["videos", "share", "reset", "office"].some(
+      (c) => document.getElementById("fb-" + c).checked
+    );
+    document.getElementById("feedback-send").disabled = !text && !any;
+  }
+
   document.getElementById("feedback-btn").addEventListener("click", openFeedback);
   document.getElementById("feedback-send").addEventListener("click", sendFeedback);
+  document.getElementById("feedback-close").addEventListener("click", closeFeedback);
+  for (const id of ["fb-videos", "fb-share", "fb-reset", "fb-office", "feedback-text"]) {
+    document.getElementById(id).addEventListener("input", updateFeedbackSend);
+    document.getElementById(id).addEventListener("change", updateFeedbackSend);
+  }
   const feedbackModal = document.getElementById("feedback-modal");
   feedbackModal.addEventListener("click", (e) => {
-    if (e.target === feedbackModal) feedbackModal.style.display = "none";
+    if (e.target === feedbackModal) closeFeedback();
   });
   document.getElementById("email-nudge-dismiss").addEventListener("click", () => {
     try {

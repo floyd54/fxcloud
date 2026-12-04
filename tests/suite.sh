@@ -21,6 +21,17 @@ set -u
 
 REPO=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 PORT=${FXCLOUD_TEST_PORT:-18081}
+
+# Pre-flight: if the port already answers, a stale test server holds it -
+# without this check the suite happily tests a FOREIGN server's database
+# ("alice is already taken", and every symptom then points the wrong way).
+# Two field-afternoons died that way; the suite refuses instead.
+if { exec 3<>"/dev/tcp/127.0.0.1/$PORT"; } 2>/dev/null; then
+  exec 3<&- 3>&-
+  echo "ABORT: something already answers on port $PORT - a stale test server?" >&2
+  echo "  pkill -f 'target/debug/fxcloud'   # then run the suite again" >&2
+  exit 1
+fi
 BASE=http://127.0.0.1:$PORT
 ROOT=$(mktemp -d "${TMPDIR:-/tmp}/fxcloud-test.XXXXXX")
 DATA=$ROOT/data
@@ -3952,6 +3963,13 @@ perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROOT/smtp.ou
   | grep -q 'the videos play nicely' \
   && ok "the tester's note reaches the admin mailbox" \
   || bad "no feedback mail"
+# Ticked boxes alone are a note (no text required) - and saying nothing
+# at all is refused. (A second account sends the ticked one: the channel
+# is one note per minute per account.)
+[ "$(reqcode POST /api/feedback "$JB" '{"text":"","tried":["office"]}')" = "200" ] \
+  && [ "$(reqcode POST /api/feedback "$JA" '{"text":"","tried":[]}')" = "400" ] \
+  && ok "a ticked box alone sends; neither text nor boxes is refused" \
+  || bad "feedback validation is off"
 # The capture date of encrypted media (field report: the timeline fell
 # back to upload days for encrypted folders): the client reads it from
 # plaintext the server never sees, and both halves of the hand-off land

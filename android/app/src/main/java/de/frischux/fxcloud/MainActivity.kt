@@ -1404,6 +1404,12 @@ class MainActivity : FragmentActivity() {
                                     runOnUiThread {
                                         feedbackStatus =
                                             getString(R.string.feedback_sent)
+                                        // The thank-you is the receipt:
+                                        // seen, then the dialog gets out
+                                        // of the way.
+                                        android.os.Handler(
+                                            android.os.Looper.getMainLooper()
+                                        ).postDelayed({ feedbackOpen = false }, 1200)
                                     }
                                 } catch (e: Throwable) {
                                     runOnUiThread {
@@ -1414,14 +1420,14 @@ class MainActivity : FragmentActivity() {
                             }.start()
                         }
                     },
-                    enabled = feedbackText.isNotBlank()
+                    enabled = feedbackText.isNotBlank() || feedbackTried.isNotEmpty()
                 ) {
                     Text(getString(R.string.feedback_send))
                 }
             },
             dismissButton = {
                 TextButton({ feedbackOpen = false }) {
-                    Text(getString(R.string.share_discard))
+                    Text(getString(R.string.u2190_back))
                 }
             }
         )

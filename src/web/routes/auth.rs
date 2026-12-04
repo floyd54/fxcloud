@@ -383,8 +383,13 @@ pub async fn feedback(
     Json(req): Json<FeedbackRequest>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let text = req.text.trim();
-    if text.is_empty() {
-        return Err(AppError::BadRequest("the note is empty".into()));
+    if text.is_empty() && req.tried.is_empty() {
+        // Ticked boxes alone are a perfectly good note (field report):
+        // the complaint is that something did not work, and that is
+        // already information. Neither, though, is nothing to send.
+        return Err(AppError::BadRequest(
+            "write a line or tick what you tried".into(),
+        ));
     }
     if text.chars().count() > 4000 {
         return Err(AppError::BadRequest(
@@ -424,8 +429,10 @@ pub async fn feedback(
             body.push('\n');
         }
     }
-    body.push_str("\nSays:\n\n");
-    body.push_str(text);
+    if !text.is_empty() {
+        body.push_str("\nSays:\n\n");
+        body.push_str(text);
+    }
     tokio::spawn(async move {
         mailer.notify(&format!("feedback from {name}"), &body).await;
     });
