@@ -229,4 +229,16 @@
     <string name="share_incoming">%d geteilte Elemente</string>
     <string name="share_upload_here">Hier hochladen</string>
     <string name="share_discard">Verwerfen</string>
+    <string name="nav_feedback">Feedback</string>
+    <string name="feedback_title">Feedback senden</string>
+    <string name="feedback_hint">Was funktioniert, was nicht? Ein Satz genügt. Die Notiz geht an den Admin der Instanz.</string>
+    <string name="feedback_tried">Was hast du schon ausprobiert?</string>
+    <string name="feedback_try_videos">Videos (auch große)</string>
+    <string name="feedback_try_share">Teilen in fxcloud aus anderen Apps</string>
+    <string name="feedback_try_reset">Das Zurücksetzen des Passworts</string>
+    <string name="feedback_try_office">Office-Dokumente</string>
+    <string name="feedback_note">Deine Notiz</string>
+    <string name="feedback_send">Senden</string>
+    <string name="feedback_sent">Danke - die Notiz ist unterwegs.</string>
+    <string name="feedback_failed">Senden fehlgeschlagen - in einer Minute nochmal.</string>
 </resources>

@@ -96,6 +96,32 @@ pub async fn update_user(
     // caller changing only one property does not touch the others.
     if let Some(active) = req.is_active {
         state.db.set_user_active(user_id, active).await?;
+        // The account's own mail: activation is the moment it has been
+        // waiting for, and a *verified* address is the one that gets to
+        // hear it (src/mailer.rs). Fire-and-forget like the rest.
+        if active && !target.is_active {
+            if let (Some(mailer), Some(email)) =
+                (state.mailer.clone(), target.email.clone())
+            {
+                if target.email_verified {
+                    let name = target.username.clone();
+                    tokio::spawn(async move {
+                        mailer
+                            .notify_address(
+                                &email,
+                                "your account is active",
+                                &format!(
+                                    "Your fxcloud account \"{name}\" has been activated.\n\n\
+                                     Sign in whenever you like. And if you set a recovery\n\
+                                     mailbox in Settings (if you have not already), a\n\
+                                     forgotten password will not be the end of the road."
+                                ),
+                            )
+                            .await;
+                    });
+                }
+            }
+        }
     }
     if let Some(is_admin) = req.is_admin {
         state.db.set_user_admin(user_id, is_admin).await?;
@@ -120,6 +146,8 @@ pub async fn update_user(
         quota_bytes: updated.quota_bytes,
         used_bytes,
         created_at: updated.created_at,
+        email: updated.email,
+        email_verified: updated.email_verified,
     }))
 }
 

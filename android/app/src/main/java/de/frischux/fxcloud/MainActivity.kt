@@ -528,6 +528,11 @@ class MainActivity : FragmentActivity() {
     /** The About dialog and the server's version line (the app's own
      *  version comes from PackageManager). */
     private var aboutOpen by mutableStateOf(false)
+    /** The tester's channel: the dialog and its note/checklist state. */
+    private var feedbackOpen by mutableStateOf(false)
+    private var feedbackText by mutableStateOf("")
+    private var feedbackTried by mutableStateOf(setOf<String>())
+    private var feedbackStatus by mutableStateOf("")
     private var aboutServer by mutableStateOf<String?>(null)
 
     /** Folder ids visited since the root - what the system back button
@@ -1053,6 +1058,7 @@ class MainActivity : FragmentActivity() {
                 shareDialog = null
                 notice = null
             }
+            feedbackOpen -> feedbackOpen = false
             office != null -> {
                 office = null
                 loadTree()
@@ -1332,6 +1338,93 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }.start()
+    }
+
+    /** The tester's channel (the checklist lives in the dialog - the
+     *  guidance and the pipe in one place). The note goes to the admin's
+     *  mailbox with its sender named; one per minute keeps it human. */
+    @Composable
+    private fun FeedbackDialogUi() {
+        AlertDialog(
+            onDismissRequest = { feedbackOpen = false },
+            title = { Text(getString(R.string.feedback_title)) },
+            text = {
+                Column {
+                    Text(getString(R.string.feedback_hint), fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        getString(R.string.feedback_tried),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    listOf(
+                        "videos" to R.string.feedback_try_videos,
+                        "share" to R.string.feedback_try_share,
+                        "reset" to R.string.feedback_try_reset,
+                        "office" to R.string.feedback_try_office
+                    ).forEach { (code, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = code in feedbackTried,
+                                onCheckedChange = {
+                                    feedbackTried =
+                                        if (code in feedbackTried) feedbackTried - code
+                                        else feedbackTried + code
+                                }
+                            )
+                            Text(getString(label), fontSize = 13.sp)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = feedbackText,
+                        onValueChange = { feedbackText = it },
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
+                        maxLines = 6
+                    )
+                    if (feedbackStatus.isNotEmpty()) {
+                        Text(
+                            feedbackStatus,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    {
+                        val c = api
+                        val text = feedbackText
+                        val tried = feedbackTried.toList()
+                        feedbackStatus = ""
+                        if (c != null) {
+                            Thread {
+                                try {
+                                    c.feedback(text, tried)
+                                    runOnUiThread {
+                                        feedbackStatus =
+                                            getString(R.string.feedback_sent)
+                                    }
+                                } catch (e: Throwable) {
+                                    runOnUiThread {
+                                        feedbackStatus =
+                                            getString(R.string.feedback_failed)
+                                    }
+                                }
+                            }.start()
+                        }
+                    },
+                    enabled = feedbackText.isNotBlank()
+                ) {
+                    Text(getString(R.string.feedback_send))
+                }
+            },
+            dismissButton = {
+                TextButton({ feedbackOpen = false }) {
+                    Text(getString(R.string.share_discard))
+                }
+            }
+        )
     }
 
     /** The office editor's screen: a thin bar over the engine's page, so
@@ -3512,6 +3605,10 @@ class MainActivity : FragmentActivity() {
             openAbout()
             true
         }
+        popup.menu.add(getString(R.string.nav_feedback)).setOnMenuItemClickListener {
+            feedbackOpen = true
+            true
+        }
         popup.menu.add("Sign out").setOnMenuItemClickListener {
             logout()
             true
@@ -4553,6 +4650,7 @@ class MainActivity : FragmentActivity() {
                 // Row-action dialogs: they float above whichever screen
                 // is up (AlertDialogs live in their own window).
                 if (aboutOpen) AboutDialog()
+                if (feedbackOpen) FeedbackDialogUi()
                 createDialog?.let { CreateUi(it) }
                 rowMenu?.let { RowMenuUi(it) }
                 deleteConfirm?.let { DeleteUi(it) }

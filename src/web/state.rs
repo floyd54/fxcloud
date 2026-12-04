@@ -149,6 +149,9 @@ struct AuthLimiter {
     accounts: HashMap<String, AccountLock>,
     login_fails: HashMap<String, SourceSpend>,
     registers: HashMap<String, SourceSpend>,
+    /// Last feedback note per account - one per minute, so the admin
+    /// mailbox stays a human place (the note names its sender).
+    feedback_at: HashMap<i64, DateTime<Utc>>,
 }
 
 /// In-memory accounting for the public-visitor endpoints (section 8.3).
@@ -172,8 +175,7 @@ pub struct AppState {
     /// Pending WebAuthn challenges (see [`Ceremony`]), keyed by challenge.
     ceremonies: Mutex<HashMap<String, Ceremony>>,
     /// Failed sign-ins, per-source spends and challenge caps (F1).
-    auth: Mutex<AuthLimiter>,
-    /// Public-visitor miss/hit/upload budgets (public_links.md section 8.3).
+    auth: Mutex<AuthLimiter>,    /// Public-visitor miss/hit/upload budgets (public_links.md section 8.3).
     public: Mutex<PublicLimiter>,
     /// What each office session wrote last (concepts/office.md section 6,
     /// decision 12): `(file_id, opened_at) -> modified_at of our own save`.
@@ -203,6 +205,7 @@ impl AppState {
                 accounts: HashMap::new(),
                 login_fails: HashMap::new(),
                 registers: HashMap::new(),
+                feedback_at: HashMap::new(),
             }),
             public: Mutex::new(PublicLimiter {
                 misses: HashMap::new(),
@@ -423,6 +426,27 @@ impl AppState {
 
     /// Spend one registration attempt from the source budget (F1).
     ///
+    /// One feedback note per account per minute: the admin mailbox is a
+    /// human place, and a mail cannon is not what it is for. The map is
+    /// pruned by age like the source budgets above.
+    pub fn feedback_take(&self, user_id: i64) -> Result<(), AppError> {
+        let now = Utc::now();
+        let mut auth = self.auth.lock().unwrap_or_else(|p| p.into_inner());
+        auth.feedback_at
+            .retain(|_, at| now.signed_duration_since(*at) < chrono::Duration::hours(1));
+        if let Some(last) = auth.feedback_at.get(&user_id) {
+            let secs = remaining_secs(*last + chrono::Duration::seconds(60), now);
+            if secs > 0 {
+                return Err(rate_limited(
+                    format!("one note per minute - retry in {secs} seconds"),
+                    secs,
+                ));
+            }
+        }
+        auth.feedback_at.insert(user_id, now);
+        Ok(())
+    }
+
     /// Counted *before* the password is hashed: the expensive half is the
     /// reason the budget exists, and a taken name still pays for it.
     pub fn register_take(&self, source: &str) -> Result<(), AppError> {

@@ -429,6 +429,15 @@ class ApiClient(var baseUrl: String) {
      * when the row is encrypted (the server answers octet-stream, it
      * cannot read them), the plaintext with its mime otherwise.
      */
+    /** POST /api/feedback - the tester's note to the admin mailbox (the
+     *  ticked checklist items travel as codes; the server names them in
+     *  the mail). */
+    fun feedback(text: String, tried: List<String>) {
+        val body = JSONObject().put("text", text).put("tried", JSONArray(tried))
+        val reply = post("/api/feedback", body)
+        if (reply.code != 200) serverError(reply, "Feedback")
+    }
+
     /** POST /api/office/start - mint one WOPI session (concepts/office.md
      *  5): the response carries the target URL, the token and the embed
      *  flow the caller renders. */

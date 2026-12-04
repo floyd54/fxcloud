@@ -11,8 +11,8 @@ use crate::auth::{
 use crate::db::session::cap_user_agent;
 use crate::error::AppError;
 use crate::models::{
-    ChangePasswordRequest, ForgotRequest, LoginRequest, RegisterRequest, ResetRequest,
-    SetEmailRequest, TokenRequest, UpdateMeRequest, User, UserOption,
+    ChangePasswordRequest, FeedbackRequest, ForgotRequest, LoginRequest, RegisterRequest,
+    ResetRequest, SetEmailRequest, TokenRequest, UpdateMeRequest, User, UserOption,
 };
 use crate::web::state::SharedState;
 use crate::web::ui::{banner_for_request, LangQuery};
@@ -366,6 +366,69 @@ pub async fn resend_email(
         ));
     }
     send_verification(&state, &found).await?;
+    Ok(Json(json!({ "sent": true })))
+}
+
+/// POST /api/feedback – a note to the administrator's mailbox.
+///
+/// The frictionless channel (field report: testers say little because
+/// saying something costs an email) - the user menu carries it, the mail
+/// carries the note with its sender named, and one per minute keeps the
+/// mailbox human. The ticked checklist items travel as codes and are
+/// named here, so the mail reads the same whatever language the sender's
+/// interface speaks.
+pub async fn feedback(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Json(req): Json<FeedbackRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let text = req.text.trim();
+    if text.is_empty() {
+        return Err(AppError::BadRequest("the note is empty".into()));
+    }
+    if text.chars().count() > 4000 {
+        return Err(AppError::BadRequest(
+            "the note is too long (max 4000 characters)".into(),
+        ));
+    }
+    state.feedback_take(user.id())?;
+    let Some(mailer) = state.mailer.clone() else {
+        return Err(AppError::BadRequest(
+            "this instance has no mail relay configured - ask its administrator".into(),
+        ));
+    };
+    const TRIED: [(&str, &str); 4] = [
+        ("videos", "videos (large ones too)"),
+        ("share", "sharing into fxcloud from other apps"),
+        ("reset", "the password reset"),
+        ("office", "office documents"),
+    ];
+    let tried: Vec<&str> = req
+        .tried
+        .iter()
+        .filter_map(|code| {
+            TRIED
+                .iter()
+                .find(|(c, _)| c == code)
+                .map(|(_, label)| *label)
+        })
+        .collect();
+    let name = user.0.username.clone();
+    let display = user.0.display_name.clone();
+    let mut body = format!("Feedback from \"{name}\" ({display}).\n");
+    if !tried.is_empty() {
+        body.push_str("\nTried:\n");
+        for line in &tried {
+            body.push_str("  - ");
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    body.push_str("\nSays:\n\n");
+    body.push_str(text);
+    tokio::spawn(async move {
+        mailer.notify(&format!("feedback from {name}"), &body).await;
+    });
     Ok(Json(json!({ "sent": true })))
 }
 

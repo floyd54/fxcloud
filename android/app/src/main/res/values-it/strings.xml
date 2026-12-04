@@ -229,4 +229,16 @@
     <string name="share_incoming">%d elementi condivisi</string>
     <string name="share_upload_here">Carica qui</string>
     <string name="share_discard">Ignora</string>
+    <string name="nav_feedback">Feedback</string>
+    <string name="feedback_title">Invia feedback</string>
+    <string name="feedback_hint">Cosa funziona, cosa no? Una riga basta. Il messaggio va all\'admin dell\'istanza.</string>
+    <string name="feedback_tried">Cosa hai provato?</string>
+    <string name="feedback_try_videos">Video (anche quelli grandi)</string>
+    <string name="feedback_try_share">Condividere in fxcloud da altre app</string>
+    <string name="feedback_try_reset">Il ripristino della password</string>
+    <string name="feedback_try_office">Documenti Office</string>
+    <string name="feedback_note">Il tuo messaggio</string>
+    <string name="feedback_send">Invia</string>
+    <string name="feedback_sent">Grazie - il messaggio è in arrivo.</string>
+    <string name="feedback_failed">Invio non riuscito - riprova tra un minuto.</string>
 </resources>

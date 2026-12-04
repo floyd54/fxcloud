@@ -229,4 +229,16 @@
     <string name="share_incoming">%d De\'</string>
     <string name="share_upload_here">naDev yIchu\'</string>
     <string name="share_discard">yIqaw</string>
+    <string name="nav_feedback">QonwI\'</string>
+    <string name="feedback_title">QonwI\' yIqem</string>
+    <string name="feedback_hint">nuq Dalo\'? wa\' yIchu\'.</string>
+    <string name="feedback_tried">nuq Dalo\'pu\'?</string>
+    <string name="feedback_try_videos">marS ghogh (tIn je)</string>
+    <string name="feedback_try_share">fxcloud yIghoS</string>
+    <string name="feedback_try_reset">muvwI\' choH</string>
+    <string name="feedback_try_office">ghItlh</string>
+    <string name="feedback_note">QonwI\'</string>
+    <string name="feedback_send">yIqem</string>
+    <string name="feedback_sent">QonwI\' yIghaj.</string>
+    <string name="feedback_failed">lI\'be\'.</string>
 </resources>

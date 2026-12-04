@@ -101,6 +101,14 @@ pub struct AdminUser {
     pub quota_bytes: i64,
     pub used_bytes: i64,
     pub created_at: DateTime<Utc>,
+    /// The recovery mailbox the account carries (migration 027) and
+    /// whether its owner ever proved it - the admin dialog shows both,
+    /// because "no mailbox" and "unproven mailbox" are different
+    /// problems.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub email_verified: bool,
 }
 
 /// A file-system entry (file or directory) owned by a user.
@@ -481,6 +489,17 @@ pub struct SetEmailRequest {
 #[derive(Debug, Deserialize)]
 pub struct TokenRequest {
     pub token: String,
+}
+
+/// A tester's note to the instance's admin: the text plus the
+/// checklist's ticked items as codes - the server names them in the
+/// mail, so the note reads the same whatever language the sender's
+/// interface speaks.
+#[derive(Debug, Deserialize)]
+pub struct FeedbackRequest {
+    pub text: String,
+    #[serde(default)]
+    pub tried: Vec<String>,
 }
 
 /// The "forgot my password" request: the username alone. The answer is

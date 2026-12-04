@@ -182,10 +182,31 @@
     });
   }
 
+  // Functional icons are SVG, not emoji: an emoji needs a colour font on
+  // the device, and the field report was a list of placeholder squares
+  // (tofu) where the folder/file icons belong. One shape, every device.
+  const ICON_SVG = {
+    folder:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    file:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
+    lock:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>',
+    trash:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>',
+    warn:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v5M12 17.5v.5"/></svg>',
+  };
+
+  function iconSvg(name, extraClass) {
+    return (
+      '<span class="icon' + (extraClass ? " " + extraClass : "") +
+      '" aria-hidden="true">' + ICON_SVG[name] + "</span>"
+    );
+  }
+
   function iconFor(entry) {
-    return entry.is_dir
-      ? '<span class="icon folder">📁</span>'
-      : '<span class="icon">📄</span>';
+    return entry.is_dir ? iconSvg("folder", "folder") : iconSvg("file");
   }
 
   async function api(url, options) {
@@ -437,12 +458,28 @@
         v.onloadedmetadata = () => res();
         v.onerror = () => rej(new Error("no metadata"));
       });
+      if (!v.videoWidth) {
+        // The codec wall (HEVC on most desktops): no frame will ever
+        // decode here, and the tile keeps its honest placeholder
+        // instead of a black square.
+        throw new Error("codec");
+      }
       // 20% in, capped at 10s - the usual gallery trick.
       const at = Math.min((v.duration || 0) * 0.2, 10);
       if (at > 0) {
         await new Promise((res) => {
           v.onseeked = () => res();
           v.currentTime = at;
+        });
+        // Seeked means the position moved, not that a frame decoded:
+        // wait for the compositor's own frame before drawing (the
+        // black-tile report was exactly this race).
+        await new Promise((res) => {
+          if (v.requestVideoFrameCallback) {
+            v.requestVideoFrameCallback(() => res());
+          } else {
+            requestAnimationFrame(() => requestAnimationFrame(() => res()));
+          }
         });
       }
       const w = v.videoWidth || 320;
@@ -539,9 +576,9 @@
     } else {
       const icon = document.createElement("div");
       icon.className = "tile-icon";
-      icon.textContent = entry.is_dir
-        ? "📁"
-        : entry.enc_version > 0 ? "🔒" : "📄";
+      icon.innerHTML = entry.is_dir
+        ? ICON_SVG.folder
+        : entry.enc_version > 0 ? ICON_SVG.lock : ICON_SVG.file;
       tile.appendChild(icon);
       // An encrypted image - or any clip - swaps its icon for the real
       // thumbnail once the job lands (and stays an icon if it never
@@ -712,9 +749,9 @@
         return;
       }
       rowsEl.innerHTML = trashView
-        ? '<tr><td colspan="5"><div class="empty"><div class="big">🗑</div>' +
+        ? '<tr><td colspan="5"><div class="empty"><div class="big">' + ICON_SVG.trash + "</div>" +
           t("empty.trash") + "</div></td></tr>"
-        : '<tr><td colspan="5"><div class="empty"><div class="big">📂</div>' +
+        : '<tr><td colspan="5"><div class="empty"><div class="big">' + ICON_SVG.folder + "</div>" +
           t("empty.folder1") + "<br/>" + t("empty.folder2") + "</div></td></tr>";
       return;
     }
@@ -761,7 +798,7 @@
           : "") +
         (entry.hash_bad
           ? ' <span class="enc-mark broken-mark" title="' +
-            escapeHtml(t("row.damaged")) + '">⚠️</span>'
+            escapeHtml(t("row.damaged")) + '">' + ICON_SVG.warn + "</span>"
           : "") +
         '<div class="meta-mobile">' +
         (entry.is_dir ? t("row.folder") : formatSize(entry.size)) + " · " +
@@ -1965,6 +2002,22 @@
       el = document.createElement("video");
       el.controls = true;
       el.src = src;
+      // The codec wall: a track the browser cannot decode (HEVC on most
+      // desktops) plays its audio and shows a black frame. The video
+      // track's absence is the honest signal - videoWidth stays 0 - so
+      // say so instead of presenting a broken player (field report:
+      // "the player shows, the picture does not").
+      el.addEventListener("loadedmetadata", () => {
+        if (el.videoWidth === 0) {
+          const note = document.createElement("div");
+          note.className = "pdf-open";
+          const hint = document.createElement("p");
+          hint.className = "empty-small";
+          hint.textContent = t("preview.codec");
+          note.appendChild(hint);
+          if (el.parentNode) el.replaceWith(note);
+        }
+      });
     } else if (kind === "audio") {
       el = document.createElement("audio");
       el.controls = true;
@@ -5137,6 +5190,51 @@
     saveEmail();
   });
   document.getElementById("set-email-resend").addEventListener("click", resendEmail);
+  // The tester's channel: the note goes to the admin's mailbox with its
+  // sender named (field report: "surprisingly little feedback" - the
+  // channel had not existed). The ticked items are the checklist.
+  function openFeedback() {
+    setUserMenu(false);
+    document.getElementById("feedback-text").value = "";
+    for (const c of ["videos", "share", "reset", "office"]) {
+      document.getElementById("fb-" + c).checked = false;
+    }
+    setFeedbackStatus("", false);
+    document.getElementById("feedback-modal").style.display = "";
+  }
+
+  function setFeedbackStatus(text, isError) {
+    const el = document.getElementById("feedback-status");
+    el.textContent = text || "";
+    el.className = isError ? "settings-status error" : "settings-status";
+  }
+
+  async function sendFeedback() {
+    const tried = ["videos", "share", "reset", "office"].filter(
+      (c) => document.getElementById("fb-" + c).checked
+    );
+    try {
+      const res = await api("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: document.getElementById("feedback-text").value,
+          tried: tried,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      setFeedbackStatus(t("feedback.sent"), false);
+    } catch (e) {
+      setFeedbackStatus(t("feedback.failed"), true);
+    }
+  }
+
+  document.getElementById("feedback-btn").addEventListener("click", openFeedback);
+  document.getElementById("feedback-send").addEventListener("click", sendFeedback);
+  const feedbackModal = document.getElementById("feedback-modal");
+  feedbackModal.addEventListener("click", (e) => {
+    if (e.target === feedbackModal) feedbackModal.style.display = "none";
+  });
   document.getElementById("email-nudge-dismiss").addEventListener("click", () => {
     try {
       window.sessionStorage.setItem("fxcloud.nudge", "off");

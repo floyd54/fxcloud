@@ -226,6 +226,10 @@ impl Db {
                         is_admin: row.get("is_admin")?,
                         quota_bytes: row.get("quota_bytes")?,
                         used_bytes: row.get("used_bytes")?,
+                        email: row.get("email")?,
+                        email_verified: row
+                            .get::<_, Option<String>>("email_verified_at")?
+                            .is_some(),
                         created_at: {
                             let s: String = row.get("created_at")?;
                             parse_ts(&s, 0)?

@@ -180,6 +180,7 @@ pub fn build_router(state: SharedState) -> Router {
         .route("/me/email/resend", post(routes::auth::resend_email))
         .route("/verify-email", post(routes::auth::verify_email))
         .route("/forgot", post(routes::auth::forgot))
+        .route("/feedback", post(routes::auth::feedback))
         .route("/reset/keys", post(routes::auth::reset_keys))
         .route("/reset", post(routes::auth::reset_password))
         .route(

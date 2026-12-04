@@ -229,4 +229,16 @@
     <string name="share_incoming">%d elementos compartidos</string>
     <string name="share_upload_here">Subir aquí</string>
     <string name="share_discard">Descartar</string>
+    <string name="nav_feedback">Comentarios</string>
+    <string name="feedback_title">Enviar comentarios</string>
+    <string name="feedback_hint">¿Qué funciona, qué no? Una línea basta. El mensaje va al admin de la instancia.</string>
+    <string name="feedback_tried">¿Qué has probado?</string>
+    <string name="feedback_try_videos">Vídeos (también los grandes)</string>
+    <string name="feedback_try_share">Compartir a fxcloud desde otras apps</string>
+    <string name="feedback_try_reset">El restablecimiento de la contraseña</string>
+    <string name="feedback_try_office">Documentos de Office</string>
+    <string name="feedback_note">Tu mensaje</string>
+    <string name="feedback_send">Enviar</string>
+    <string name="feedback_sent">Gracias - el mensaje va en camino.</string>
+    <string name="feedback_failed">No se pudo enviar - reintenta en un minuto.</string>
 </resources>

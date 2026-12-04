@@ -229,4 +229,16 @@
     <string name="share_incoming">%d éléments partagés</string>
     <string name="share_upload_here">Télécharger ici</string>
     <string name="share_discard">Ignorer</string>
+    <string name="nav_feedback">Retour</string>
+    <string name="feedback_title">Envoyer un retour</string>
+    <string name="feedback_hint">Qu\'est-ce qui marche, qu\'est-ce qui ne marche pas ? Une ligne suffit. Le mot part à l\'admin de l\'instance.</string>
+    <string name="feedback_tried">Qu\'avez-vous essayé ?</string>
+    <string name="feedback_try_videos">Vidéos (y compris les grandes)</string>
+    <string name="feedback_try_share">Partager vers fxcloud depuis d\'autres apps</string>
+    <string name="feedback_try_reset">La réinitialisation du mot de passe</string>
+    <string name="feedback_try_office">Documents Office</string>
+    <string name="feedback_note">Votre mot</string>
+    <string name="feedback_send">Envoyer</string>
+    <string name="feedback_sent">Merci - le mot est en route.</string>
+    <string name="feedback_failed">Échec - réessayez dans une minute.</string>
 </resources>

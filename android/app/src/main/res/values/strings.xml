@@ -231,4 +231,16 @@
     <string name="share_incoming">%d shared items</string>
     <string name="share_upload_here">Upload here</string>
     <string name="share_discard">Discard</string>
+    <string name="nav_feedback">Feedback</string>
+    <string name="feedback_title">Send feedback</string>
+    <string name="feedback_hint">What works, what does not? One line is plenty. The note goes to the instance\'s admin.</string>
+    <string name="feedback_tried">What have you tried?</string>
+    <string name="feedback_try_videos">Videos (large ones too)</string>
+    <string name="feedback_try_share">Sharing into fxcloud from other apps</string>
+    <string name="feedback_try_reset">The password reset</string>
+    <string name="feedback_try_office">Office documents</string>
+    <string name="feedback_note">Your note</string>
+    <string name="feedback_send">Send</string>
+    <string name="feedback_sent">Thank you - the note is on its way.</string>
+    <string name="feedback_failed">Could not send - try again in a minute.</string>
 </resources>

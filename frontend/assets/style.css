@@ -252,6 +252,12 @@ tbody tr { cursor: pointer; }
   flex-shrink: 0;
 }
 .icon.folder { background: #fff3d6; }
+/* The functional icons are inline SVG: an emoji needs a colour font the
+   device may not carry, and the field report was placeholder squares
+   (tofu) where the folder/file icons belong. */
+.icon svg { width: 20px; height: 20px; display: block; }
+.tile-icon svg { width: 34px; height: 34px; }
+.big svg { width: 48px; height: 48px; }
 .name-cell .meta-mobile { display: none; }
 
 /* Three-dot row menu */
@@ -565,6 +571,13 @@ tbody tr.selected:hover { background: rgba(0, 130, 201, 0.10); }
 .reset-card .settings-hint { margin: 2px 0 14px; line-height: 1.5; }
 .reset-card .settings-status { min-height: 20px; margin: 12px 0 4px; }
 .reset-card .reset-back { text-align: center; margin: 14px 0 0; }
+/* The feedback dialog: the checklist reads as a list, not as a form. */
+.feedback-try {
+  display: block;
+  margin: 6px 0;
+  cursor: pointer;
+}
+.feedback-try input { margin-right: 8px; }
 
 .error-msg {
   background: #fdecec;

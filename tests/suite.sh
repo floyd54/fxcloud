@@ -3941,6 +3941,17 @@ curl -sI "$BASE/verify-email?token=x" | grep -qi 'content-type: text/html' \
   && curl -sI "$BASE/reset" | grep -qi 'content-type: text/html' \
   && ok "the mailed link's page renders as a page" \
   || bad "a mailed link's page is served as plain text"
+# The tester's channel: the note reaches the admin mailbox with its
+# sender named (field report: "surprisingly little feedback" - saying
+# something cost an email, so the menu carries a pipe now).
+req POST /api/feedback "$JA" '{"text":"the videos play nicely","tried":["videos","reset"]}' >/dev/null
+sleep 2
+perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROOT/smtp.out" \
+  | grep -q 'Feedback from "alice"' \
+  && perl -0777 -pe 's/=\r?\n//g; s/=([0-9A-Fa-f]{2})/chr(hex($1))/ge' "$ROOT/smtp.out" \
+  | grep -q 'the videos play nicely' \
+  && ok "the tester's note reaches the admin mailbox" \
+  || bad "no feedback mail"
 # The capture date of encrypted media (field report: the timeline fell
 # back to upload days for encrypted folders): the client reads it from
 # plaintext the server never sees, and both halves of the hand-off land
