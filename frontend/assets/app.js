@@ -444,20 +444,33 @@
     return promise;
   }
 
+  // Every wait in the frame job is bounded: one clip whose metadata or
+  // pixels never arrive must not stall the serial queue behind it (field
+  // report: "several videos in a row and it never goes on").
+  function within(job, ms) {
+    return Promise.race([job, new Promise((res) => setTimeout(res, ms))]);
+  }
+
   async function videoFrame(entry) {
     const encrypted = entry.enc_version > 0;
-    const objectUrl = encrypted
-      ? URL.createObjectURL(await FXEnc.previewBlob(entry))
-      : null;
+    let objectUrl = null;
+    if (encrypted) {
+      const blob = await within(FXEnc.previewBlob(entry), 10000);
+      if (!blob) throw new Error("no data");
+      objectUrl = URL.createObjectURL(blob);
+    }
     try {
       const v = document.createElement("video");
       v.preload = "metadata";
       v.muted = true;
       v.src = objectUrl || "/api/files/preview?id=" + entry.id;
-      await new Promise((res, rej) => {
-        v.onloadedmetadata = () => res();
-        v.onerror = () => rej(new Error("no metadata"));
-      });
+      await within(
+        new Promise((res, rej) => {
+          v.onloadedmetadata = () => res();
+          v.onerror = () => rej(new Error("no metadata"));
+        }),
+        5000
+      );
       if (!v.videoWidth) {
         // The codec wall (HEVC on most desktops): no frame will ever
         // decode here, and the tile keeps its honest placeholder
@@ -466,22 +479,49 @@
       }
       // 20% in, capped at 10s - the usual gallery trick.
       const at = Math.min((v.duration || 0) * 0.2, 10);
-      if (at > 0) {
-        await new Promise((res) => {
-          v.onseeked = () => res();
-          v.currentTime = at;
-        });
-        // Seeked means the position moved, not that a frame decoded:
-        // wait for the compositor's own frame before drawing (the
-        // black-tile report was exactly this race).
-        await new Promise((res) => {
-          if (v.requestVideoFrameCallback) {
-            v.requestVideoFrameCallback(() => res());
-          } else {
-            requestAnimationFrame(() => requestAnimationFrame(() => res()));
-          }
-        });
+      if (at > 0.05) {
+        await within(
+          new Promise((res) => {
+            v.onseeked = () => res();
+            try {
+              v.currentTime = at;
+            } catch (e) {
+              res();
+            }
+          }),
+          1500
+        );
       }
+      // A moved position is not a decoded frame (field report: black
+      // tiles, twice). Only draw once the browser has actually PRESENTED
+      // pixels: requestVideoFrameCallback fires exactly then (and it is a
+      // one-shot - re-arm it while the frame is still not there). Without
+      // that hook (Firefox), PLAY a moment: playback forces the decode
+      // that a seek alone may not. If no frame ever arrives, the honest
+      // answer is the placeholder, not a black square.
+      const framed = await new Promise((res) => {
+        let settled = false;
+        const finish = (ok) => {
+          if (settled) return;
+          settled = true;
+          v.pause();
+          res(ok);
+        };
+        const arm = () => {
+          v.requestVideoFrameCallback(() => {
+            if (v.videoWidth && v.currentTime > 0.01) finish(true);
+            else arm();
+          });
+        };
+        if (v.requestVideoFrameCallback) {
+          arm();
+        } else {
+          v.play().catch(() => {});
+          v.addEventListener("timeupdate", () => finish(true), { once: true });
+        }
+        setTimeout(() => finish(false), 2500);
+      });
+      if (!framed) throw new Error("codec");
       const w = v.videoWidth || 320;
       const h = v.videoHeight || 180;
       const scale = Math.min(1, 320 / Math.max(w, h));

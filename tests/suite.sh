@@ -2842,7 +2842,7 @@ done
 note "frontend wiring"
 UI=$REPO/frontend/assets/app.js
 UNDEF=""
-for NAME in $(grep -oE '[A-Za-z_$][A-Za-z0-9_$]*\(\)\.catch' "$UI" | sed 's/().catch//' | sort -u); do
+for NAME in $(grep -oP '(?<![.\w$])[A-Za-z_$][A-Za-z0-9_$]*(?=\(\)\.catch)' "$UI" | sort -u); do
   grep -qE "(function $NAME\b)|(const $NAME\s*=)|(let $NAME\s*=)|(var $NAME\s*=)" "$UI" || UNDEF="$UNDEF $NAME"
 done
 [ -z "$UNDEF" ] && ok "every wired .catch() entry point is defined" \
