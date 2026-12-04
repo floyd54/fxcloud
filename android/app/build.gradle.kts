@@ -16,8 +16,8 @@ android {
         applicationId = "de.frischux.fxcloud"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.4.18"
+        versionCode = 23
+        versionName = "0.4.19"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
