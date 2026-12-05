@@ -69,6 +69,7 @@
 
     // dropzone (three pieces around the <strong>)
     "view.timeline": "Zeitleiste",
+    "files.view": "Ansicht",
     "timeline.newest": "Neueste zuerst",
     "timeline.oldest": "\u00c4lteste zuerst",
     "drop.a": "Dateien",
@@ -384,6 +385,9 @@
     // admin table + reset dialog
     "admin.title": "Benutzerverwaltung",
     "admin.user": "Benutzer",
+    "admin.email": "Email",
+    "admin.verified": "best\u00e4tigt",
+    "admin.unverified": "unbest\u00e4tigt",
     "admin.status": "Status",
     "admin.role": "Rolle",
     "admin.quota": "Kontingent",
@@ -736,6 +740,7 @@
 
     // dropzone (three pieces around the <strong>)
     "view.timeline": "Timeline",
+    "files.view": "View",
     "timeline.newest": "Newest first",
     "timeline.oldest": "Oldest first",
     "drop.a": "Drop files",
@@ -1056,6 +1061,9 @@
     // admin table + reset dialog
     "admin.title": "User administration",
     "admin.user": "User",
+    "admin.email": "Email",
+    "admin.verified": "confirmed",
+    "admin.unverified": "unconfirmed",
     "admin.status": "Status",
     "admin.role": "Role",
     "admin.quota": "Quota",
@@ -1406,6 +1414,7 @@
 
     // dropzone (three pieces around the <strong>)
     "view.timeline": "Chronologie",
+    "files.view": "Affichage",
     "timeline.newest": "Les plus r\u00e9cents d'abord",
     "timeline.oldest": "Les plus anciens d'abord",
     "drop.a": "D\u00e9posez des fichiers",
@@ -1730,6 +1739,9 @@
     // admin table + reset dialog
     "admin.title": "Administration des utilisateurs",
     "admin.user": "Utilisateur",
+    "admin.email": "Email",
+    "admin.verified": "confirm\u00e9e",
+    "admin.unverified": "non confirm\u00e9e",
     "admin.status": "Statut",
     "admin.role": "R\u00f4le",
     "admin.quota": "Quota",
@@ -2082,6 +2094,7 @@
 
     // dropzone (three pieces around the <strong>)
     "view.timeline": "Cronologia",
+    "files.view": "Vista",
     "timeline.newest": "I pi\u00f9 recenti prima",
     "timeline.oldest": "I pi\u00f9 vecchi prima",
     "drop.a": "Trascina qui i file",
@@ -2409,6 +2422,9 @@
     // admin table + reset dialog
     "admin.title": "Amministrazione utenti",
     "admin.user": "Utente",
+    "admin.email": "Email",
+    "admin.verified": "confermato",
+    "admin.unverified": "non confermato",
     "admin.status": "Stato",
     "admin.role": "Ruolo",
     "admin.quota": "Quota",
@@ -2761,6 +2777,7 @@
 
     // dropzone (three pieces around the <strong>)
     "view.timeline": "Cronolog\u00eda",
+    "files.view": "Vista",
     "timeline.newest": "Los m\u00e1s recientes primero",
     "timeline.oldest": "Los m\u00e1s antiguos primero",
     "drop.a": "Arrastra aqu\u00ed archivos",
@@ -3087,6 +3104,9 @@
     // admin table + reset dialog
     "admin.title": "Administraci\u00f3n de usuarios",
     "admin.user": "Usuario",
+    "admin.email": "Email",
+    "admin.verified": "confirmada",
+    "admin.unverified": "sin confirmar",
     "admin.status": "Estado",
     "admin.role": "Rol",
     "admin.quota": "Cuota",
@@ -3449,6 +3469,7 @@
 
     // dropzone (three pieces around the <strong>)
     "view.timeline": "Timeline",
+    "files.view": "View",
     "timeline.newest": "choH chu'",
     "timeline.oldest": "choH qab",
     "drop.a": "yIQong",
@@ -3747,6 +3768,9 @@
     // admin table + reset dialog
     "admin.title": "lo'wI' Qap",
     "admin.user": "lo'wI'",
+    "admin.email": "De' QonwI'",
+    "admin.verified": "wIvta'",
+    "admin.unverified": "wIvta'be'",
     "admin.status": "SaH",
     "admin.role": "Qap",
     "admin.quota": "nI'",

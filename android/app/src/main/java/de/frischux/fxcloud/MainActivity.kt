@@ -4417,12 +4417,28 @@ class MainActivity : FragmentActivity() {
                         candidates.forEach { u ->
                             DropdownMenuItem(
                                 {
-                                    Text(
-                                        if (u.displayName.isNotBlank() &&
-                                            u.displayName != u.username
-                                        ) "${u.username} (${u.displayName})"
-                                        else u.username
-                                    )
+                                    Column {
+                                        Text(
+                                            if (u.displayName.isNotBlank() &&
+                                                u.displayName != u.username
+                                            ) "${u.username} (${u.displayName})"
+                                            else u.username
+                                        )
+                                        // The address a reset mail would go to,
+                                        // and whether it is confirmed (only a
+                                        // confirmed one recovers) - the question
+                                        // "why did no mail arrive" starts here.
+                                        if (u.email.isNotBlank()) {
+                                            Text(
+                                                if (u.emailVerified) u.email
+                                                else "${u.email} - " +
+                                                    getString(R.string.email_unverified),
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme
+                                                    .onSurface.copy(alpha = 0.6f)
+                                            )
+                                        }
+                                    }
                                 },
                                 onClick = {
                                     picked = u.username
@@ -5240,6 +5256,14 @@ class MainActivity : FragmentActivity() {
                         )
                     )
                 }
+                // The way out sits in the XML header's user menu - the
+                // one element this device has always rendered.
+            }
+            // The action row: its own line with the full width. Packed
+            // into the toolbar row above, the buttons fell past the edge
+            // in portrait - the field report was "use this folder" only
+            // appearing after rotating the phone.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 when {
                     pendingShare.isNotEmpty() -> {
                         Text(
@@ -5275,8 +5299,6 @@ class MainActivity : FragmentActivity() {
                 if (busy) {
                     CircularProgressIndicator(Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp)
                 }
-                // The way out sits in the XML header's user menu - the
-                // one element this device has always rendered.
             }
             notice?.let {
                 Text(

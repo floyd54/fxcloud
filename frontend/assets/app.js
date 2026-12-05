@@ -707,14 +707,9 @@
     const grid = document.getElementById("file-grid");
     const panel = document.querySelector(".panel");
     const isTiles = viewMode !== "list";
-    const toggle = document.getElementById("grid-toggle");
-    toggle.setAttribute("aria-pressed", String(isTiles));
-    const label = toggle.querySelector(".btn-label");
-    // The label names the NEXT view: one tap each - list, grid,
-    // timeline, list.
-    const nextView = { list: "grid", grid: "timeline", timeline: "list" };
-    label.dataset.i18n = "view." + nextView[viewMode];
-    label.textContent = t(label.dataset.i18n);
+    // The dropdown carries the choice (the testers' wish: every view at
+    // once instead of clicking through) - the code only mirrors it.
+    document.getElementById("view-select").value = viewMode;
     // With nothing to show the table keeps its empty-state message.
     grid.style.display = isTiles && entries.length ? "" : "none";
     panel.style.display = isTiles && entries.length ? "none" : "";
@@ -4520,6 +4515,22 @@
       }
       tdUser.appendChild(nameWrap);
 
+      // The address the account is tied to - the recovery chain's whole
+      // premise - and whether it is confirmed. An operator answering
+      // "why did no reset mail arrive" starts exactly here.
+      const tdEmail = document.createElement("td");
+      tdEmail.className = "admin-email-cell";
+      const addr = document.createElement("span");
+      addr.className = "admin-email";
+      addr.textContent = u.email || "–";
+      tdEmail.appendChild(addr);
+      const vBadge = document.createElement("span");
+      vBadge.className = "admin-badge " + (u.email_verified ? "on" : "off");
+      vBadge.textContent = u.email_verified
+        ? t("admin.verified")
+        : t("admin.unverified");
+      tdEmail.appendChild(vBadge);
+
       const tdStatus = document.createElement("td");
       const statusBadge = document.createElement("span");
       statusBadge.className = "admin-badge " + (u.is_active ? "on" : "off");
@@ -4600,6 +4611,7 @@
       tdActions.appendChild(actions);
 
       tr.appendChild(tdUser);
+      tr.appendChild(tdEmail);
       tr.appendChild(tdStatus);
       tr.appendChild(tdRole);
       tr.appendChild(tdQuota);
@@ -5150,15 +5162,14 @@
   document.getElementById("help-btn").addEventListener("click", () => {
     window.location.href = "/help";
   });
-  // The grid view toggle: one tap between the table and the tiles,
-  // remembered like Show hidden - and the last listing repaints
-  // without a round trip.
-  document.getElementById("grid-toggle").addEventListener("click", () => {
-    viewMode =
-      viewMode === "list" ? "grid" : viewMode === "grid" ? "timeline" : "list";
+  // The folder view dropdown (the testers' wish): the choice is direct,
+  // remembered like Show hidden - and the last listing repaints without
+  // a round trip.
+  document.getElementById("view-select").addEventListener("change", (e) => {
+    viewMode = e.target.value;
     try {
       window.localStorage.setItem("fxcloud.view", viewMode);
-    } catch (e) {
+    } catch (err) {
       /* private mode: the choice simply does not survive */
     }
     renderGrid(lastEntries);

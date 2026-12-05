@@ -110,6 +110,7 @@
     <string name="no_groups_yet_create_one_with_new">Ancora nessun gruppo - creane uno con + Nuovo.</string>
     <string name="no_members_yet">Ancora nessun membro.</string>
     <string name="no_one_left_to_add">Nessuno da aggiungere</string>
+    <string name="email_unverified">non confermato</string>
     <string name="no_public_links_for_this_item_yet">Ancora nessun link pubblico per questo elemento.</string>
     <string name="no_rules_yet_add_a_folder_pair">Ancora nessuna regola - aggiungi una coppia di cartelle.</string>
     <string name="no_versions_yet_they_appear_with_every_save_of_this_file">Ancora nessuna versione - compaiono con ogni salvataggio di questo file.</string>

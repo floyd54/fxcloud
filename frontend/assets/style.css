@@ -258,6 +258,27 @@ tbody tr { cursor: pointer; }
 .icon svg { width: 20px; height: 20px; display: block; }
 .tile-icon svg { width: 34px; height: 34px; }
 .big svg { width: 48px; height: 48px; }
+/* The view dropdown (the testers' wish) dressed as a toolbar button. */
+.view-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.view-select-wrap .btn-ico {
+  display: inline-flex;
+  align-items: center;
+}
+.view-select-wrap .btn-ico svg { width: 18px; height: 18px; }
+#view-select {
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
 .name-cell .meta-mobile { display: none; }
 
 /* Three-dot row menu */

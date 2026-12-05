@@ -3458,9 +3458,12 @@ perl -0777 -e '
 # the tooltip on desktop and the long-press tooltip on touch.
 ICO_N=$(grep -c 'class="btn-ico"' "$IDX")
 LBL_N=$(grep -c 'class="btn-label"' "$IDX")
-[ "$ICO_N" = "9" ] && [ "$LBL_N" = "9" ] \
-  && ok "every toolbar button splits icon and label ($ICO_N/$LBL_N)" \
-  || bad "icon/label spans: icons=$ICO_N labels=$LBL_N (want 9/9)"
+# The view dropdown carries its label in the select itself (the
+# testers' wish: every view at once) - the icon still pairs with text.
+SEL_N=$(grep -c 'id="view-select"' "$IDX")
+[ "$ICO_N" = "9" ] && [ "$((LBL_N + SEL_N))" = "9" ] \
+  && ok "every toolbar button splits icon and label ($ICO_N/$((LBL_N + SEL_N)))" \
+  || bad "icon/label spans: icons=$ICO_N labels=$LBL_N selects=$SEL_N (want 9/9)"
 TF=$(grep -c 'data-i18n-title="files\.\(new\|newFolder\|upload\|uploadFolder\|trash\|emptyTrash\|showHiddenHint\)"' "$IDX")
 TG=$(grep -c 'data-i18n-title="group.newFolder"' "$IDX")
 [ "$TF" = "7" ] && [ "$TG" = "1" ] \

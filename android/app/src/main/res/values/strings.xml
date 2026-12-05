@@ -112,6 +112,7 @@
     <string name="no_groups_yet_create_one_with_new">No groups yet - create one with + New.</string>
     <string name="no_members_yet">No members yet.</string>
     <string name="no_one_left_to_add">No one left to add</string>
+    <string name="email_unverified">unconfirmed</string>
     <string name="no_public_links_for_this_item_yet">No public links for this item yet.</string>
     <string name="no_rules_yet_add_a_folder_pair">No rules yet - add a folder pair.</string>
     <string name="no_versions_yet_they_appear_with_every_save_of_this_file">No versions yet - they appear with every save of this file.</string>

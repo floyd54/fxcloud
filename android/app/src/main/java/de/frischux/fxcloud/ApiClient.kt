@@ -107,7 +107,11 @@ class ApiClient(var baseUrl: String) {
         val id: Long,
         val username: String,
         val displayName: String,
-        val active: Boolean
+        val active: Boolean,
+        /** The recovery chain's premise: which address a reset would go
+         *  to, and whether it is confirmed (only a confirmed one can). */
+        val email: String,
+        val emailVerified: Boolean
     )
 
     /** GET /api/admin/groups - a bare JSON array of GroupInfo. */
@@ -159,7 +163,9 @@ class ApiClient(var baseUrl: String) {
                     o.optLong("id", -1),
                     o.optString("username", ""),
                     o.optString("display_name", ""),
-                    o.optBoolean("is_active", false)
+                    o.optBoolean("is_active", false),
+                    o.optString("email", ""),
+                    o.optBoolean("email_verified", false)
                 )
             )
         }
