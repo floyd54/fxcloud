@@ -1368,6 +1368,12 @@
     const more = head.querySelector(".readme-more");
     more.dataset.i18n = open ? "readme.less" : "readme.more";
     more.textContent = t(more.dataset.i18n);
+    // "Show more" only where there IS more (field report: save the
+    // space) - a banner that fits carries no affordance for an
+    // expansion it does not need, in either state.
+    const body = document.getElementById("readme-body");
+    more.style.display =
+      body.scrollHeight > body.clientHeight + 2 ? "" : "none";
   }
 
   async function loadReadme(entries) {

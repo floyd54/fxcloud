@@ -81,6 +81,9 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.material3:material3")
+    // The toolbar's pictograms (the field report: words do not fit a
+    // phone width) - the extended set for eye, sort, grid, timeline.
+    implementation("androidx.compose.material:material-icons-extended")
 
     // Fingerprint unlock (concepts/android.md): the biometric prompt
     // over the auth-bound Keystore key.

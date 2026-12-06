@@ -111,6 +111,9 @@
     <string name="no_members_yet">Noch keine Mitglieder.</string>
     <string name="no_one_left_to_add">Niemand mehr zum Hinzufügen</string>
     <string name="email_unverified">unbestätigt</string>
+    <string name="show_more">Mehr zeigen</string>
+    <string name="show_less">Weniger zeigen</string>
+    <string name="create">Neu</string>
     <string name="no_public_links_for_this_item_yet">Noch keine öffentlichen Links für diesen Eintrag.</string>
     <string name="no_rules_yet_add_a_folder_pair">Noch keine Regeln - lege ein Ordnerpaar an.</string>
     <string name="no_versions_yet_they_appear_with_every_save_of_this_file">Noch keine Versionen - sie entstehen mit jedem Speichern dieser Datei.</string>

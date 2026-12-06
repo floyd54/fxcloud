@@ -73,6 +73,15 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -115,6 +124,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnNextLayout
 import androidx.fragment.app.FragmentActivity
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -2339,7 +2349,13 @@ class MainActivity : FragmentActivity() {
             if (open && parent == null) refreshMyGroups()
         }
         Box {
-            TextButton({ open = true }, enabled = !busy) { Text("+") }
+            IconButton({ open = true }, enabled = !busy) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = getString(R.string.create),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(
                     text = { Text(getString(R.string.new_folder)) },
@@ -5061,6 +5077,9 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun ReadmeBanner(html: String) {
         var expanded by remember(html) { mutableStateOf(false) }
+        // "Show more" only where there IS more (field report: save the
+        // space) - the layout decides, not the button.
+        var clamped by remember(html) { mutableStateOf(false) }
         val color = MaterialTheme.colorScheme.onBackground
         val link = MaterialTheme.colorScheme.primary
         Column(
@@ -5103,6 +5122,13 @@ class MainActivity : FragmentActivity() {
                     }
                     tv.maxLines = if (expanded) Int.MAX_VALUE else 6
                     tv.ellipsize = if (expanded) null else TextUtils.TruncateAt.END
+                    // The last line knows whether it carries an ellipsis -
+                    // that, not the button's existence, decides.
+                    tv.doOnNextLayout { v ->
+                        val l = (v as TextView).layout ?: return@doOnNextLayout
+                        clamped = if (expanded) l.lineCount > 6
+                        else l.lineCount >= 6 && l.getEllipsisCount(5) > 0
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -5112,19 +5138,22 @@ class MainActivity : FragmentActivity() {
                     )
                     .padding(horizontal = 12.dp)
             )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Spacer(Modifier.weight(1f))
-                Text(
-                    if (expanded) "Show less" else "Show more",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            if (clamped) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { expanded = !expanded }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        if (expanded) getString(R.string.show_less)
+                        else getString(R.string.show_more),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
@@ -5190,19 +5219,25 @@ class MainActivity : FragmentActivity() {
                 // The web's hidden-toggle in the toolbar: dot-entries
                 // are off by default, this flips them for the listing
                 // (and the gallery swipe) without a refetch.
-                TextButton({ saveShowHidden(!showHidden) }, enabled = !busy) {
-                    Text(
-                        getString(R.string.hidden),
-                        fontSize = 13.sp,
-                        color = if (showHidden) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                        fontWeight = if (showHidden) FontWeight.SemiBold
-                        else FontWeight.Normal
+                // The toolbar carries pictograms now (field report: the
+                // words "hide, sort, view" together do not fit a phone
+                // width) - the eye says hidden-files just as well.
+                IconButton({ saveShowHidden(!showHidden) }, enabled = !busy) {
+                    Icon(
+                        Icons.Default.VisibilityOff,
+                        contentDescription = getString(R.string.hidden),
+                        tint = if (showHidden) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                     )
                 }
                 var sortOpen by remember { mutableStateOf(false) }
                 Box {
-                    TextButton({ sortOpen = true }, enabled = !busy) { Text(getString(R.string.sort)) }
+                    IconButton({ sortOpen = true }, enabled = !busy) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = getString(R.string.sort)
+                        )
+                    }
                     DropdownMenu(sortOpen, { sortOpen = false }) {
                         fun pick(k: SortKey, asc: Boolean) {
                             sortKey = k
@@ -5236,26 +5271,55 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 }
-                TextButton({
-                    // The label names the NEXT view: one tap each -
-                    // list, grid, timeline, list.
-                    viewMode = when (viewMode) {
-                        "list" -> "grid"
-                        "grid" -> "timeline"
-                        else -> "list"
-                    }
-                    prefs.edit().putString("viewmode_str", viewMode).apply()
-                }, enabled = !busy) {
-                    Text(
-                        getString(
+                // The view is a dropdown (the testers' wish, web parity):
+                // every view at once instead of clicking through.
+                var viewOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton({ viewOpen = true }, enabled = !busy) {
+                        Icon(
                             when (viewMode) {
-                                "list" -> R.string.view_grid
-                                "grid" -> R.string.view_timeline
-                                else -> R.string.view_list
+                                "grid" -> Icons.Default.GridView
+                                "timeline" -> Icons.Default.DateRange
+                                else -> Icons.AutoMirrored.Filled.ViewList
+                            },
+                            contentDescription = getString(R.string.view)
+                        )
+                    }
+                    DropdownMenu(viewOpen, { viewOpen = false }) {
+                        DropdownMenuItem(
+                            { Text(getString(R.string.view_list)) },
+                            leadingIcon = {
+                                Icon(Icons.AutoMirrored.Filled.ViewList, null)
+                            },
+                            onClick = {
+                                viewMode = "list"
+                                prefs.edit().putString("viewmode_str", viewMode).apply()
+                                viewOpen = false
                             }
                         )
-                    )
+                        DropdownMenuItem(
+                            { Text(getString(R.string.view_grid)) },
+                            leadingIcon = { Icon(Icons.Default.GridView, null) },
+                            onClick = {
+                                viewMode = "grid"
+                                prefs.edit().putString("viewmode_str", viewMode).apply()
+                                viewOpen = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            { Text(getString(R.string.view_timeline)) },
+                            leadingIcon = { Icon(Icons.Default.DateRange, null) },
+                            onClick = {
+                                viewMode = "timeline"
+                                prefs.edit().putString("viewmode_str", viewMode).apply()
+                                viewOpen = false
+                            }
+                        )
+                    }
                 }
+                // The + at the far right of the home row (field report:
+                // it sat alone in a row of its own).
+                CreateMenu()
                 // The way out sits in the XML header's user menu - the
                 // one element this device has always rendered.
             }
@@ -5294,7 +5358,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                     selection.isNotEmpty() -> SelectionActions()
-                    else -> CreateMenu()
+                    else -> {}
                 }
                 if (busy) {
                     CircularProgressIndicator(Modifier.width(16.dp).height(16.dp), strokeWidth = 2.dp)
