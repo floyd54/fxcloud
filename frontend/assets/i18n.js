@@ -131,7 +131,7 @@
     "settings.emailSaved": "Eine Best\u00e4tigungsmail ist unterwegs.",
     "settings.emailFailed": "Speichern fehlgeschlagen - Adresse und Passwort pr\u00fcfen.",
     "nudge.email":
-      "Hinterlege in den Einstellungen eine Wiederherstellungs-Email - sonst ist ein vergessenes Passwort das Ende.",
+      "Hinterlege in den Einstellungen eine Wiederherstellungs-Email - ohne sie kann nur ein Administrator ein vergessenes Passwort zur\u00fccksetzen.",
     "nudge.dismiss": "Sp\u00e4ter",
     // the tester's channel (the checklist lives in the dialog)
     "nav.feedback": "Feedback",
@@ -802,7 +802,7 @@
     "settings.emailSaved": "A confirmation mail is on its way.",
     "settings.emailFailed": "Could not save - check the address and the password.",
     "nudge.email":
-      "Set a recovery email in Settings - a forgotten password is otherwise the end of the road.",
+      "Set a recovery email in Settings - without one, only an administrator can reset a forgotten password.",
     "nudge.dismiss": "Later",
     // the tester's channel (the checklist lives in the dialog)
     "nav.feedback": "Feedback",
@@ -1476,7 +1476,7 @@
     "settings.emailSaved": "Un mail de confirmation est en route.",
     "settings.emailFailed": "\u00c9chec - v\u00e9rifiez l'adresse et le mot de passe.",
     "nudge.email":
-      "D\u00e9finissez une email de r\u00e9cup\u00e9ration dans les r\u00e9glages - sinon un mot de passe oubli\u00e9 est la fin.",
+      "D\u00e9finissez une email de r\u00e9cup\u00e9ration dans les r\u00e9glages - sans elle, seul un administrateur peut r\u00e9initialiser un mot de passe oubli\u00e9.",
     "nudge.dismiss": "Plus tard",
     // the tester's channel (the checklist lives in the dialog)
     "nav.feedback": "Retour",
@@ -2156,7 +2156,7 @@
     "settings.emailSaved": "Una mail di conferma \u00e8 in arrivo.",
     "settings.emailFailed": "Salvataggio non riuscito - controlla indirizzo e password.",
     "nudge.email":
-      "Imposta un'email di recupero nelle impostazioni - altrimenti una password dimenticata \u00e8 la fine.",
+      "Imposta un'email di recupero nelle impostazioni - senza, solo un amministratore pu\u00f2 reimpostare una password dimenticata.",
     "nudge.dismiss": "Pi\u00f9 tardi",
     // the tester's channel (the checklist lives in the dialog)
     "nav.feedback": "Feedback",
@@ -2839,7 +2839,7 @@
     "settings.emailSaved": "Un correo de confirmaci\u00f3n va en camino.",
     "settings.emailFailed": "No se pudo guardar - revisa la direcci\u00f3n y la contrase\u00f1a.",
     "nudge.email":
-      "A\u00f1ade un email de recuperaci\u00f3n en Ajustes - si no, una contrase\u00f1a olvidada es el final.",
+      "A\u00f1ade un email de recuperaci\u00f3n en Ajustes - sin \u00e9l, solo un administrador puede restablecer una contrase\u00f1a olvidada.",
     "nudge.dismiss": "M\u00e1s tarde",
     // the tester's channel (the checklist lives in the dialog)
     "nav.feedback": "Comentarios",

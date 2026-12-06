@@ -112,7 +112,8 @@ pub async fn update_user(
                                     "Your fxcloud account \"{name}\" has been activated.\n\n\
                                      Sign in whenever you like. And if you set a recovery\n\
                                      mailbox in Settings (if you have not already), a\n\
-                                     forgotten password will not be the end of the road."
+                                     forgotten password has two ways back: your mailbox,\n\
+                                     or your administrator."
                                 ),
                             )
                             .await;

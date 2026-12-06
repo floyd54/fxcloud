@@ -4052,9 +4052,9 @@
     }
   }
 
-  // The one-time nudge above the listing: no mailbox on file means a
-  // forgotten password is the end of the road - say so until the user
-  // acts or dismisses.
+  // The one-time nudge above the listing: without a mailbox on file the
+  // self-service reset is out (the administrator can still hand out a
+  // temporary password) - say so until the user acts or dismisses.
   function refreshEmailNudge() {
     const nudge = document.getElementById("email-nudge");
     if (!nudge || !meData) return;
