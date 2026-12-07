@@ -114,6 +114,8 @@
     <string name="show_more">Mostra di più</string>
     <string name="show_less">Mostra di meno</string>
     <string name="create">Nuovo</string>
+    <string name="editor_source">Sorgente</string>
+    <string name="editor_preview">Anteprima</string>
     <string name="no_public_links_for_this_item_yet">Ancora nessun link pubblico per questo elemento.</string>
     <string name="no_rules_yet_add_a_folder_pair">Ancora nessuna regola - aggiungi una coppia di cartelle.</string>
     <string name="no_versions_yet_they_appear_with_every_save_of_this_file">Ancora nessuna versione - compaiono con ogni salvataggio di questo file.</string>

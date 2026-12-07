@@ -114,6 +114,8 @@
     <string name="show_more">Mostrar más</string>
     <string name="show_less">Mostrar menos</string>
     <string name="create">Nuevo</string>
+    <string name="editor_source">Código</string>
+    <string name="editor_preview">Vista previa</string>
     <string name="no_public_links_for_this_item_yet">Aún sin enlaces públicos para este elemento.</string>
     <string name="no_rules_yet_add_a_folder_pair">Aún sin reglas - añade un par de carpetas.</string>
     <string name="no_versions_yet_they_appear_with_every_save_of_this_file">Aún sin versiones - aparecen con cada guardado de este archivo.</string>

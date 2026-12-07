@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -74,17 +75,21 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -2180,8 +2185,11 @@ class MainActivity : FragmentActivity() {
                     deleteConfirm = null
                     doTrash(items)
                 }) {
+                    // The count grows the label ("Move 1234 to trash"):
+                    // two lines max keeps it in the button row.
                     Text(
                         if (n == 1) "Move to trash" else "Move $n to trash",
+                        maxLines = 2,
                         color = MaterialTheme.colorScheme.error
                     )
                 }
@@ -3092,19 +3100,40 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ requestEditorClose() }) { Text(getString(R.string.u2190_back_7)) }
+                // The field report: the file name was squeezed between
+                // three wordy buttons - back is an arrow, Source/Preview
+                // a picture, and the name gets an ellipsis instead of a
+                // mid-word clip.
+                IconButton({ requestEditorClose() }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = getString(R.string.u2190_back_7),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Text(
                     row.name,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
                 )
                 if (editorMd) {
-                    TextButton(
+                    IconButton(
                         { editorMdPane = !editorMdPane },
                         enabled = !busy
-                    ) { Text(if (editorMdPane) "Source" else "Preview") }
+                    ) {
+                        Icon(
+                            if (editorMdPane) Icons.Default.Code
+                            else Icons.Default.Visibility,
+                            contentDescription = getString(
+                                if (editorMdPane) R.string.editor_source
+                                else R.string.editor_preview
+                            ),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
                 if (busy) {
                     CircularProgressIndicator(
@@ -3132,13 +3161,20 @@ class MainActivity : FragmentActivity() {
                         MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
                     },
                     modifier = Modifier.weight(1f),
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 val body = editorText.text
                 val lines = if (body.isEmpty()) 1 else body.count { it == '\n' } + 1
+                // The field report: the counter grew with the document
+                // and crushed the status - it may own at most half the
+                // line, and shrinks with it.
                 Text(
                     getString(R.string.s_1_lines_u00b7_2_chars, lines, body.length),
                     fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 150.dp),
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                 )
             }
@@ -3214,7 +3250,30 @@ class MainActivity : FragmentActivity() {
         AlertDialog(
             onDismissRequest = { editorCloseConfirm = false },
             title = { Text(getString(R.string.unsaved_changes)) },
-            text = { Text(getString(R.string.save_the_edits_to_1_before_closing, name)) },
+            text = {
+                Column {
+                    Text(
+                        getString(R.string.save_the_edits_to_1_before_closing, name)
+                    )
+                    // The field report: three buttons overflow the
+                    // dialog's button row - discard joins the content
+                    // (red, full width), Save and Cancel stay below.
+                    TextButton(
+                        {
+                            editorCloseConfirm = false
+                            closeEditorInternal()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        Text(
+                            getString(R.string.discard),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(
                     {
@@ -3225,14 +3284,8 @@ class MainActivity : FragmentActivity() {
                 ) { Text(getString(R.string.save)) }
             },
             dismissButton = {
-                Row {
-                    TextButton({ editorCloseConfirm = false }) { Text(getString(R.string.cancel_11)) }
-                    TextButton(
-                        {
-                            editorCloseConfirm = false
-                            closeEditorInternal()
-                        }
-                    ) { Text(getString(R.string.discard), color = MaterialTheme.colorScheme.error) }
+                TextButton({ editorCloseConfirm = false }) {
+                    Text(getString(R.string.cancel_11))
                 }
             }
         )
@@ -4388,15 +4441,21 @@ class MainActivity : FragmentActivity() {
                 .padding(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // A long group name may not wrap the quota away
+                // (the field report): one line, then ellipsis.
                 Text(
                     g.name,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     getString(R.string.s_1_2, formatSize(g.usedBytes), formatSize(g.quotaBytes)),
                     fontSize = 12.sp,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 8.dp),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                 )
             }
@@ -4504,7 +4563,15 @@ class MainActivity : FragmentActivity() {
                     TextButton(
                         { open = true },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(picked ?: "Pick a user") }
+                    ) {
+                        // A long username may not push "Hinzufügen"
+                        // (the field report) - one line, ellipsized.
+                        Text(
+                            picked ?: "Pick a user",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     DropdownMenu(open, { open = false }) {
                         if (candidates.isEmpty()) {
                             DropdownMenuItem(
@@ -5428,13 +5495,25 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                     syncPickingTarget -> {
-                        TextButton({ cancelSyncTargetPick() }) { Text(getString(R.string.cancel_6)) }
+                        IconButton({ cancelSyncTargetPick() }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = getString(R.string.cancel_6),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         TextButton({ confirmSyncTargetPick() }, enabled = !busy) {
                             Text(getString(R.string.use_this_folder))
                         }
                     }
                     transfer != null -> {
-                        TextButton({ cancelTransfer() }) { Text(getString(R.string.cancel_5)) }
+                        IconButton({ cancelTransfer() }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = getString(R.string.cancel_5),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         TextButton({ executeTransfer() }, enabled = !busy) {
                             Text(if (transfer!!.copy) "Copy here" else "Move here")
                         }
@@ -5578,6 +5657,7 @@ class MainActivity : FragmentActivity() {
                                 Text(
                                     row.name,
                                     maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (row.hashBad != 0) {
@@ -5599,14 +5679,19 @@ class MainActivity : FragmentActivity() {
                                     // The web's .group-badge: the group's
                                     // name in a pill - a personal and a
                                     // group root of the same name tell
-                                    // themselves apart (groups.md).
+                                    // themselves apart (groups.md). It
+                                    // may not eat the file name: one
+                                    // line, a third of the row at most.
                                     Text(
                                         g,
                                         fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFF6B3FB5),
                                         modifier = Modifier
                                             .padding(start = 6.dp)
+                                            .widthIn(max = 110.dp)
                                             .background(
                                                 Color(0xFFF1ECFB),
                                                 RoundedCornerShape(8.dp)
@@ -6146,20 +6231,35 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     shareOutgoing.forEach { s ->
+                        // The field report: the wordy revoke squeezed
+                        // username and permissions - a picture, and the
+                        // texts may shrink with an ellipsis.
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(s.username, fontSize = 15.sp)
+                                Text(
+                                    s.username,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     s.permissionNames.joinToString(", "),
                                     fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                                 )
                             }
-                            TextButton({ revokeShare(s.id) }, enabled = !busy) {
-                                Text(getString(R.string.revoke_2), color = MaterialTheme.colorScheme.error)
+                            IconButton({ revokeShare(s.id) }, enabled = !busy) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = getString(R.string.revoke_2),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -6257,6 +6357,9 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                         publicLinks.forEach { l ->
+                            // The field report: label + two dates + count
+                            // wrapped against "Widerrufen" - the button is
+                            // a picture and the texts shrink honestly.
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -6265,7 +6368,9 @@ class MainActivity : FragmentActivity() {
                                     Text(
                                         (if (l.label.isNotBlank()) "${l.label} · " else "") +
                                             l.permissionNames.joinToString(", "),
-                                        fontSize = 14.sp
+                                        fontSize = 14.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         listOf(
@@ -6279,15 +6384,22 @@ class MainActivity : FragmentActivity() {
                                             "${l.downloadCount} downloads"
                                         ).filter { it.isNotBlank() }.joinToString(" · "),
                                         fontSize = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                         color =
                                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                                     )
                                 }
-                                TextButton(
+                                IconButton(
                                     { revokePublic(single.id, l.id) },
                                     enabled = !busy
                                 ) {
-                                    Text(getString(R.string.revoke), color = MaterialTheme.colorScheme.error)
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = getString(R.string.revoke),
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
@@ -6316,14 +6428,19 @@ class MainActivity : FragmentActivity() {
                     )
                 },
                 confirmButton = {
-                    TextButton({
-                        rememberPeer(d.user, d.fp)
-                        shareDialog = null
-                        doSealShare(rows, d.user, d.pub, d.mask)
-                    }) { Text(getString(R.string.matches_share)) }
-                },
-                dismissButton = {
-                    TextButton({ shareDialog = null }) { Text(getString(R.string.cancel_4)) }
+                    // The field report: a long localized action plus
+                    // Cancel share one non-wrapping row - stacked, so
+                    // each label gets the line.
+                    Column {
+                        TextButton({
+                            rememberPeer(d.user, d.fp)
+                            shareDialog = null
+                            doSealShare(rows, d.user, d.pub, d.mask)
+                        }) { Text(getString(R.string.matches_share)) }
+                        TextButton({ shareDialog = null }) {
+                            Text(getString(R.string.cancel_4))
+                        }
+                    }
                 }
             )
             is ShareDialog.Changed -> AlertDialog(
@@ -6335,14 +6452,16 @@ class MainActivity : FragmentActivity() {
                     )
                 },
                 confirmButton = {
-                    TextButton({
-                        rememberPeer(d.user, d.fp)
-                        shareDialog = null
-                        doSealShare(rows, d.user, d.pub, d.mask)
-                    }) { Text(getString(R.string.verified_share_anyway)) }
-                },
-                dismissButton = {
-                    TextButton({ shareDialog = null }) { Text(getString(R.string.cancel_3)) }
+                    Column {
+                        TextButton({
+                            rememberPeer(d.user, d.fp)
+                            shareDialog = null
+                            doSealShare(rows, d.user, d.pub, d.mask)
+                        }) { Text(getString(R.string.verified_share_anyway)) }
+                        TextButton({ shareDialog = null }) {
+                            Text(getString(R.string.cancel_3))
+                        }
+                    }
                 }
             )
             is ShareDialog.NoKey -> AlertDialog(
@@ -6354,13 +6473,15 @@ class MainActivity : FragmentActivity() {
                     )
                 },
                 confirmButton = {
-                    TextButton({
-                        shareDialog = null
-                        doSealShare(rows, d.user, null, d.mask)
-                    }) { Text(getString(R.string.share_plaintext_anyway)) }
-                },
-                dismissButton = {
-                    TextButton({ shareDialog = null }) { Text(getString(R.string.cancel_2)) }
+                    Column {
+                        TextButton({
+                            shareDialog = null
+                            doSealShare(rows, d.user, null, d.mask)
+                        }) { Text(getString(R.string.share_plaintext_anyway)) }
+                        TextButton({ shareDialog = null }) {
+                            Text(getString(R.string.cancel_2))
+                        }
+                    }
                 }
             )
         }
@@ -6379,21 +6500,39 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({ preview = null }) { Text(getString(R.string.u2190_back)) }
+                // The field report: back + Edit + Rotate left the file
+                // name a sliver - all three become pictures (the
+                // toolbar's lesson), the name keeps an ellipsis.
+                IconButton({ preview = null }) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = getString(R.string.u2190_back),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Text(
                     p.row.name,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     fontWeight = FontWeight.Medium
                 )
                 if (p.kind == Kind.TEXT && p.allowRotate) {
-                    TextButton({ openEditor(p.row) }, enabled = !busy) {
-                        Text(getString(R.string.edit))
+                    IconButton({ openEditor(p.row) }, enabled = !busy) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = getString(R.string.edit),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
                 if (p.allowRotate && p.row.encVersion > 0 && !p.row.isDir && p.row.ownerId == myId) {
-                    TextButton({ rotateConfirm = true }, enabled = !busy) {
-                        Text(getString(R.string.rotate_2))
+                    IconButton({ rotateConfirm = true }, enabled = !busy) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = getString(R.string.rotate_2),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
                 if (busy) {

@@ -114,6 +114,8 @@
     <string name="show_more">lop yItu\'</string>
     <string name="show_less">puS yItu\'</string>
     <string name="create">chu\'</string>
+    <string name="editor_source">bogh</string>
+    <string name="editor_preview">legh</string>
     <string name="no_public_links_for_this_item_yet">natvam yuS ghajbe\'.</string>
     <string name="no_rules_yet_add_a_folder_pair">Qap chIm. bIQroq chop yIchen.</string>
     <string name="no_versions_yet_they_appear_with_every_save_of_this_file">QeS chIm - che\' qan chogh QeS chu\'.</string>
