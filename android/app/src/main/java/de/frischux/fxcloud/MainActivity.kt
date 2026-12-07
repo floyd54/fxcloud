@@ -78,9 +78,13 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -2756,23 +2760,38 @@ class MainActivity : FragmentActivity() {
                     getString(R.string.settings_language),
                     fontWeight = FontWeight.SemiBold
                 )
-                Row {
-                    // Endonyms, static like the web's switcher; an empty
-                    // code is the system default.
-                    listOf(
-                        "" to "System", "en" to "English",
-                        "de" to "Deutsch", "fr" to "Français",
-                        "es" to "Español", "it" to "Italiano",
-                        "tlh" to "tlhIngan Hol"
-                    ).forEach { (code, label) ->
-                        val active = langPref == code
-                        TextButton({ applyLangPref(code) }, enabled = !busy) {
-                            Text(
-                                label,
-                                color = if (active) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                fontWeight = if (active) FontWeight.SemiBold
-                                else FontWeight.Normal
+                // Endonyms, static like the web's switcher; an empty code
+                // is the system default. The field report: seven buttons
+                // in one row are unreachable on a phone - one button
+                // naming the current language, the rest a tap behind it.
+                val langs = listOf(
+                    "" to "System", "en" to "English",
+                    "de" to "Deutsch", "fr" to "Fran\u00e7ais",
+                    "es" to "Espa\u00f1ol", "it" to "Italiano",
+                    "tlh" to "tlhIngan Hol"
+                )
+                var langOpen by remember { mutableStateOf(false) }
+                Box {
+                    TextButton({ langOpen = true }, enabled = !busy) {
+                        Text(
+                            langs.firstOrNull { it.first == langPref }?.second
+                                ?: "System"
+                        )
+                    }
+                    DropdownMenu(langOpen, { langOpen = false }) {
+                        langs.forEach { (code, label) ->
+                            val active = langPref == code
+                            DropdownMenuItem(
+                                { Text(label) },
+                                trailingIcon = {
+                                    if (active) {
+                                        Icon(Icons.Default.Check, null)
+                                    }
+                                },
+                                onClick = {
+                                    applyLangPref(code)
+                                    langOpen = false
+                                }
                             )
                         }
                     }
@@ -3902,36 +3921,51 @@ class MainActivity : FragmentActivity() {
             }
             LazyColumn(Modifier.weight(1f)) {
                 items(visibleTrash, key = { it.row.id }) { t ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    // The field report: the date ran two columns wide
+                    // while the buttons squeezed behind it. The dates
+                    // get the line to themselves; restore and purge sit
+                    // under them as pictograms - the versions screen's
+                    // layout, learned twice.
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(t.row.name, maxLines = 2, fontSize = 15.sp)
-                            val dates = buildString {
-                                if (t.deletedAt.isNotEmpty()) {
-                                    append("deleted ")
-                                    append(formatDate(t.deletedAt))
-                                }
-                                if (t.purgeAt.isNotEmpty()) {
-                                    append(" \u00b7 purges ")
-                                    append(formatDate(t.purgeAt))
-                                }
+                        Text(t.row.name, maxLines = 2, fontSize = 15.sp)
+                        val dates = buildString {
+                            if (t.deletedAt.isNotEmpty()) {
+                                append("deleted ")
+                                append(formatDate(t.deletedAt))
                             }
-                            Text(
-                                dates,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                            )
+                            if (t.purgeAt.isNotEmpty()) {
+                                append(" \u00b7 purges ")
+                                append(formatDate(t.purgeAt))
+                            }
                         }
-                        TextButton(
-                            { restoreTrashed(t) },
-                            enabled = !busy
-                        ) { Text(getString(R.string.restore)) }
-                        TextButton(
-                            { purgeConfirm = t },
-                            enabled = !busy
-                        ) { Text(getString(R.string.purge), color = MaterialTheme.colorScheme.error) }
+                        Text(
+                            dates,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Spacer(Modifier.weight(1f))
+                            IconButton({ restoreTrashed(t) }, enabled = !busy) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = getString(R.string.restore),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton({ purgeConfirm = t }, enabled = !busy) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = getString(R.string.purge),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -4389,38 +4423,58 @@ class MainActivity : FragmentActivity() {
                     Column(Modifier.weight(1f)) {
                         Text(
                             m.displayName.ifBlank { m.username },
-                            fontSize = 14.sp
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (m.displayName.isNotBlank()) {
                             Text(
                                 m.username,
                                 fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                             )
                         }
                     }
-                    Text(
-                        if (m.role == 1L) "Manager" else "Member",
-                        fontSize = 12.sp,
-                        color = if (m.role == 1L) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(end = 4.dp)
-                    )
-                    TextButton(
-                        {
-                            val newRole = if (m.role == 1L) 0L else 1L
-                            runGroupAction("Role updated") {
-                                it.groupSetRole(g.id, m.userId, newRole)
-                            }
-                        },
-                        enabled = !busy
-                    ) {
-                        Text(
-                            if (m.role == 1L) "Make member" else "Make manager",
-                            fontSize = 13.sp
-                        )
+                    // The field report: role label + wordy make-* button +
+                    // x squeezed name and email into a sliver. The role
+                    // says itself in a dropdown (Manager/Member, direct)
+                    // and the removal is a picture.
+                    var roleOpen by remember(m.userId) { mutableStateOf(false) }
+                    Box {
+                        TextButton({ roleOpen = true }, enabled = !busy) {
+                            Text(
+                                if (m.role == 1L) "Manager" else "Member",
+                                fontSize = 12.sp,
+                                color = if (m.role == 1L) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                fontWeight = if (m.role == 1L) FontWeight.SemiBold
+                                else FontWeight.Normal
+                            )
+                        }
+                        DropdownMenu(roleOpen, { roleOpen = false }) {
+                            DropdownMenuItem(
+                                { Text("Manager") },
+                                onClick = {
+                                    roleOpen = false
+                                    runGroupAction("Role updated") {
+                                        it.groupSetRole(g.id, m.userId, 1L)
+                                    }
+                                }
+                            )
+                            DropdownMenuItem(
+                                { Text("Member") },
+                                onClick = {
+                                    roleOpen = false
+                                    runGroupAction("Role updated") {
+                                        it.groupSetRole(g.id, m.userId, 0L)
+                                    }
+                                }
+                            )
+                        }
                     }
-                    TextButton(
+                    IconButton(
                         {
                             runGroupAction("Member removed") {
                                 it.groupRemoveMember(g.id, m.userId)
@@ -4428,10 +4482,11 @@ class MainActivity : FragmentActivity() {
                         },
                         enabled = !busy
                     ) {
-                        Text(
-                            getString(R.string.u2715_2),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.error
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = getString(R.string.u2715_2),
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -5808,19 +5863,34 @@ class MainActivity : FragmentActivity() {
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
+                        // The field report: three wordy buttons overflow
+                        // the card - the pictures the toolbar learned.
+                        // The words stay as content descriptions.
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
+                            IconButton(
                                 { runSyncRules(listOf(rule)) },
                                 enabled = !running && syncRunningId == null
-                            ) { Text(getString(R.string.sync_now)) }
+                            ) {
+                                Icon(
+                                    Icons.Default.PlayArrow,
+                                    contentDescription = getString(R.string.sync_now),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                             if (rule.lastDetails != null) {
-                                TextButton(
+                                IconButton(
                                     { syncDetails = rule.lastDetails },
                                     enabled = syncRunningId == null
-                                ) { Text(getString(R.string.details)) }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Info,
+                                        contentDescription = getString(R.string.details),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                             Spacer(Modifier.weight(1f))
-                            TextButton(
+                            IconButton(
                                 {
                                     val kept = SyncStore.load(filesDir)
                                         .filterNot { it.id == rule.id }
@@ -5830,7 +5900,12 @@ class MainActivity : FragmentActivity() {
                                 },
                                 enabled = syncRunningId == null
                             ) {
-                                Text(getString(R.string.remove), color = MaterialTheme.colorScheme.error)
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = getString(R.string.remove),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -5905,28 +5980,36 @@ class MainActivity : FragmentActivity() {
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                     )
+                    // The field report: three buttons in the dialog's
+                    // button row overflow it - the links belong to the
+                    // content, one per full-width line, and only Close
+                    // stays below.
+                    TextButton(
+                        {
+                            try {
+                                ctx.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/floyd54/fxcloud")
+                                    )
+                                )
+                            } catch (e: Throwable) {
+                                // no browser to hand it to
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(getString(R.string.github)) }
+                    TextButton(
+                        {
+                            aboutOpen = false
+                            openHelp()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(getString(R.string.user_guide)) }
                 }
             },
             confirmButton = {
-                Row {
-                    TextButton({
-                        try {
-                            ctx.startActivity(
-                                Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://github.com/floyd54/fxcloud")
-                                )
-                            )
-                        } catch (e: Throwable) {
-                            // no browser to hand it to
-                        }
-                    }) { Text(getString(R.string.github)) }
-                    TextButton({
-                        aboutOpen = false
-                        openHelp()
-                    }) { Text(getString(R.string.user_guide)) }
-                    TextButton({ aboutOpen = false }) { Text(getString(R.string.close)) }
-                }
+                TextButton({ aboutOpen = false }) { Text(getString(R.string.close)) }
             }
         )
     }

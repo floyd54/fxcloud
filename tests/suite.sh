@@ -3839,7 +3839,12 @@ EXPECT=$(sha256sum "$ROOT/src/hashme.txt" | cut -d' ' -f1)
 # Damage the blob on disk behind the service's back: the scrub notices.
 BLOB=$(find "$DATA/blobs" -type f -name "$HID" | head -1)
 printf 'X' | dd of="$BLOB" bs=1 seek=0 conv=notrunc 2>/dev/null
-sleep 4
+# The scrub runs on its own schedule - a fixed 4s waited on luck under
+# load (one field-afternoon failure), so poll it up to 10s instead.
+for _i in 1 2 3 4 5; do
+  [ "$(sqlite3 "$DATA/fxcloud.db" "SELECT hash_bad FROM files WHERE id=$HID;")" = "1" ] && break
+  sleep 2
+done
 [ "$(sqlite3 "$DATA/fxcloud.db" "SELECT hash_bad FROM files WHERE id=$HID;")" = "1" ] \
   && ok "the blob scrub notices damaged content" \
   || bad "hash_bad after corruption: $(sqlite3 "$DATA/fxcloud.db" "SELECT hash_bad FROM files WHERE id=$HID;")"
