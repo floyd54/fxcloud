@@ -75,10 +75,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -3361,35 +3364,59 @@ class MainActivity : FragmentActivity() {
             }
             LazyColumn(Modifier.weight(1f)) {
                 items(versionItems, key = { it.id }) { v ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
+                    // The field report: the date ran two columns wide
+                    // while the options squeezed behind it. The date has
+                    // the line to itself now and the options sit under
+                    // it as pictograms (the toolbar's lesson).
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Text(
+                            getString(R.string.s_1_u00b7_2, formatDate(v.createdAt), formatSize(v.size)),
+                            fontSize = 14.sp
+                        )
+                        if (v.encVersion > 0) {
                             Text(
-                                getString(R.string.s_1_u00b7_2, formatDate(v.createdAt), formatSize(v.size)),
-                                fontSize = 14.sp
+                                getString(R.string.encrypted),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                             )
-                            if (v.encVersion > 0) {
-                                Text(
-                                    getString(R.string.encrypted),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                { previewVersion(row, v) },
+                                enabled = !busy
+                            ) {
+                                Icon(
+                                    Icons.Default.Visibility,
+                                    contentDescription = getString(R.string.view),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                { doRestoreVersion(row, v) },
+                                enabled = !busy
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = getString(R.string.restore_2),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(
+                                { deleteVersionConfirm = v },
+                                enabled = !busy
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = getString(R.string.delete_3),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
-                        TextButton(
-                            { previewVersion(row, v) },
-                            enabled = !busy
-                        ) { Text(getString(R.string.view)) }
-                        TextButton(
-                            { doRestoreVersion(row, v) },
-                            enabled = !busy
-                        ) { Text(getString(R.string.restore_2)) }
-                        TextButton(
-                            { deleteVersionConfirm = v },
-                            enabled = !busy
-                        ) { Text(getString(R.string.delete_3), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }
