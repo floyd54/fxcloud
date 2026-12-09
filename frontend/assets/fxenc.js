@@ -1904,6 +1904,29 @@
   }
 
   /**
+   * Write an office result back into an encrypted row (concepts/office.md
+   * section 16): the engine's plaintext gets re-encrypted under the row's
+   * own file key - the key does not change on overwrite (DECISION 5), so
+   * the row's key record travels back verbatim with the write.
+   */
+  async function encryptOfficeResult(entry, plain) {
+    if (state.status !== "unlocked") throw new Error(t("enc.err.open"));
+    if (!entry.enc_key) throw new Error(t("enc.err.unkeyed"));
+    const fileKey = await resolveFileKey(entry);
+    const out = await heavy("encryptBytes", [entry.id, fileKey, plain], [plain.buffer]);
+    const saved = await http(
+      "/api/files/content?id=" + entry.id + "&enc=1&key=" +
+        encodeURIComponent(entry.enc_key),
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: out.bytes,
+      }
+    ).then((r) => r.json());
+    return (saved && saved.entry) || entry;
+  }
+
+  /**
    * Read an encrypted row back as text for the editor.
    *
    * `/api/files/preview` refuses ciphertext outright - it has no plaintext
@@ -2150,6 +2173,7 @@
     writeText: writeText,
     download: download,
     previewBlob: previewBlob,
+    encryptOfficeResult: encryptOfficeResult,
     // capture dates of decrypted/uploaded plaintext (the timeline's
     // taken_at for encrypted rows)
     captureDateOf: captureDateOf,

@@ -547,3 +547,42 @@ Where the shipped code went past or beside the spec above:
 - **Not in v1:** the engine's `lang` parameter (engine UI keeps its own
   default), viewer mode (decision 11), locks (decision 7), PDF editing
   (PDF keeps the native preview).
+
+## 16. Encrypted rows: the hand-over round-trip
+
+v1's plaintext-only boundary (section 1) was a simplification, not a
+principle: E2EE means the *server* cannot decrypt, and a server-side
+engine necessarily reads plaintext while a document is open. The row's
+ciphertext never has to become the server's problem - the browser (or
+the app) already holds the key, so it does the two things the server
+cannot:
+
+1. **In:** `POST /api/office/enc-source?id=` carries the decrypted
+   source (bounded by `max_upload_bytes`, held in memory only - a TTL of
+   12 hours and a cap of 16 concurrent sessions in the state). Only an
+   encrypted row may use it; a plaintext row answers 409 (it has nothing
+   to hand over).
+2. The mint accepts an encrypted row only when its source exists;
+   `CheckFileInfo`'s `Size` then reports the source's length (the
+   ciphertext's would lie) and its `Version` is `e<millis>:<writes>` -
+   the row's own stamp plus the session's write count, because the row
+   never moves until the browser writes the result home.
+3. `GetFile` serves the hand-over source, `PutFile` stores the engine's
+   save **in the session** and answers the WOPI save fields - the row
+   itself is never touched (the suite pins the ciphertext byte-for-byte
+   across an engine save).
+4. **Out:** `GET /api/office/enc-result?id=` hands the latest save to
+   the client, which re-encrypts it under the row's own file key (the
+   key does not change on overwrite, DECISION 5 - the key record travels
+   back verbatim with `enc=1&key=`) and writes it as a new version.
+   `POST /api/office/enc-close?id=` then drops the session: the
+   plaintext leaves the process.
+
+The honest statement for the trust model: while an encrypted document is
+open in the engine, its plaintext exists in the engine's process and in
+this host's session memory - exactly as it would on any hosted office
+suite. At rest the file stays ciphertext, no key ever leaves the client,
+and outside the editing window the server holds nothing. The web and the
+app both run the full loop (`FXEnc.encryptOfficeResult` /
+`SyncEngine`'s streaming write), and the suite exercises the host half
+with a fake engine.

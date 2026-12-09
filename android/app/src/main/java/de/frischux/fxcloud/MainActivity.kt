@@ -199,8 +199,15 @@ private class Preview(
 )
 
 /** The office editor's session (concepts/office.md): the file name and
- *  the server's mint (target URL, token, embed flow). */
-private class Office(val name: String, val cfg: org.json.JSONObject)
+ *  the server's mint (target URL, token, embed flow). `encRow` is set
+ *  for an encrypted row - the session ran on the hand-over source, so
+ *  closing fetches the engine's save, re-encrypts and writes it back
+ *  (section 16). */
+private class Office(
+    val name: String,
+    val cfg: org.json.JSONObject,
+    val encRow: Row?
+)
 
 /** The confirmations the share flow needs before anything is sealed
  *  (TOFU and the web's no-key warning - app.js confirmFingerprint). */
@@ -1081,10 +1088,7 @@ class MainActivity : FragmentActivity() {
                 notice = null
             }
             feedbackOpen -> feedbackOpen = false
-            office != null -> {
-                office = null
-                loadTree()
-            }
+            office != null -> closeOffice()
             pendingShare.isNotEmpty() -> pendingShare = emptyList()
             preview != null -> {
                 preview = null
@@ -1331,27 +1335,89 @@ class MainActivity : FragmentActivity() {
         }.start()
     }
 
-    /** The office editor (concepts/office.md): one POST mints the WOPI
-     *  session and the response carries everything the WebView needs.
-     *  Encrypted rows never - the editor cannot handle ciphertext (the
-     *  web says no the same way). */
-    private fun openOffice(row: Row) {
-        val c = api ?: return
-        if (row.encVersion > 0) {
-            notice = getString(
-                R.string.preview_failed_1,
-                "encrypted files cannot open in the office editor"
-            )
+    /** Close the office editor. For an encrypted row the engine's save
+     *  comes home re-encrypted under the row's own key (the key does not
+     *  change on overwrite - DECISION 5 - so the record goes back
+     *  verbatim) as a new version; the row itself never held engine
+     *  plaintext (office.md section 16). 404 means nothing was saved. */
+    private fun closeOffice() {
+        val o = office ?: return
+        office = null
+        val row = o.encRow
+        val c = api
+        if (row == null || c == null) {
+            loadTree()
             return
         }
         busy = true
         notice = null
         Thread {
             try {
+                val plain = c.officeEncResult(row.id)
+                if (plain != null) {
+                    val rk = rootKey ?: throw RuntimeException("Locked - unlock first")
+                    val encKey = row.encKey
+                        ?: throw RuntimeException("This row carries no key record")
+                    val parentKey = Chain.keyFor(c, rk, row.parentId)
+                    val contentKey = FxCore.unwrapChild(parentKey, row.id, encKey)
+                    val header = FxCore.encryptHeader(contentKey)
+                    c.putContentRaw(row.id, encKey, false) { out ->
+                        out.write(header)
+                        var index = 0
+                        var off = 0
+                        while (off < plain.size) {
+                            val n = minOf(SyncEngine.ENC_CHUNK, plain.size - off)
+                            out.write(
+                                FxCore.encryptChunk(
+                                    row.id, contentKey, header, index,
+                                    plain.copyOfRange(off, off + n)
+                                )
+                            )
+                            off += n
+                            index++
+                        }
+                    }
+                }
+                c.officeEncClose(row.id)
+                runOnUiThread {
+                    busy = false
+                    loadTree()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = getString(R.string.preview_failed_1, e.message)
+                }
+            }
+        }.start()
+    }
+
+    /** The office editor (concepts/office.md): one POST mints the WOPI
+     *  session and the response carries everything the WebView needs.
+     *  An encrypted row hands its decrypted source over first (section
+     *  16) - the engine and the server never see a key, the row stays
+     *  ciphertext. */
+    private fun openOffice(row: Row) {
+        val c = api ?: return
+        busy = true
+        notice = null
+        Thread {
+            try {
+                if (row.encVersion > 0) {
+                    // decryptBody walks the key chain (root -> parent ->
+                    // content key) and turns the FXE1 container into the
+                    // plaintext the engine will edit.
+                    val plain = decryptBody(c, row, c.download(row.id))
+                    c.officeEncSource(row.id, plain)
+                }
                 val cfg = c.officeStart(row.id)
                 runOnUiThread {
                     busy = false
-                    office = Office(row.name, cfg)
+                    office = Office(
+                        row.name,
+                        cfg,
+                        if (row.encVersion > 0) row else null
+                    )
                 }
             } catch (e: Throwable) {
                 runOnUiThread {
@@ -1467,10 +1533,7 @@ class MainActivity : FragmentActivity() {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton({
-                    office = null
-                    loadTree()
-                }) {
+                TextButton({ closeOffice() }) {
                     Text(getString(R.string.u2190_back))
                 }
                 Text(

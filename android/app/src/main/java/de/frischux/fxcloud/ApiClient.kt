@@ -453,6 +453,40 @@ class ApiClient(var baseUrl: String) {
         return JSONObject(reply.body)
     }
 
+    /** POST /api/office/enc-source - the decrypted source of an encrypted
+     *  row, for the engine to edit (office.md section 16). The server
+     *  holds it in memory only, for the editing session. */
+    fun officeEncSource(id: Long, source: ByteArray) {
+        val conn = openRaw("/api/office/enc-source?id=$id", "POST", 120_000)
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/octet-stream")
+        conn.outputStream.use { it.write(source) }
+        val reply = read(conn)
+        if (reply.code != 200) serverError(reply, "Office")
+    }
+
+    /** GET /api/office/enc-result - the engine's latest save, or null
+     *  when nothing was saved yet (404). */
+    fun officeEncResult(id: Long): ByteArray? {
+        val conn = openRaw("/api/office/enc-result?id=$id", "GET", 60_000)
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+        conn.disconnect()
+        if (code == 404) return null
+        if (code !in 200..299) throw RuntimeException("office result: $code")
+        return bytes
+    }
+
+    /** POST /api/office/enc-close - the browser walked away (or wrote):
+     *  the plaintext leaves the server. */
+    fun officeEncClose(id: Long) {
+        val conn = openRaw("/api/office/enc-close?id=$id", "POST", 15_000)
+        conn.doOutput = true
+        conn.outputStream.use { it.write(ByteArray(0)) }
+        read(conn)
+    }
+
     /** GET /api/files/download - the body straight to a file. Media
      *  streams to disk (no memory ceiling, no preview cap); everything
      *  else uses the in-memory `download`. */

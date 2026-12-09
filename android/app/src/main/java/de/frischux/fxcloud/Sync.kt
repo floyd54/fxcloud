@@ -213,7 +213,11 @@ object SyncEngine {
      *  at a time - memory stays at one chunk whatever the file's size
      *  (the FXE1 format was built for exactly this; only the old API
      *  demanded the whole plaintext at once). */
-    private fun putEncrypted(
+    /** The streaming FXE1 write: header, then 4 MiB chunks, into the
+     *  same `putContentRaw` every other write takes. Public for the
+     *  office round-trip of an encrypted row (office.md section 16),
+     *  which re-encrypts the engine's save here. */
+    fun putEncrypted(
         c: ApiClient,
         id: Long,
         fileKey: ByteArray,

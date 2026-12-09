@@ -7,6 +7,7 @@
 //! `FXCLOUD_OFFICE_URL` is configured - the router does not register these
 //! paths at all then (decision 3).
 
+use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
@@ -197,6 +198,18 @@ fn iso_utc(t: &DateTime<Utc>) -> String {
     t.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
+/// The opaque WOPI Version for an encrypted row: the row's own stamp plus
+/// this session's write count. The row never moves until the browser
+/// writes the re-encrypted result - and then the stamp moves with it
+/// (concepts/office.md section 16).
+fn enc_version_string(entry: &FileEntry, state: &SharedState, user_id: i64) -> String {
+    format!(
+        "e{}:{}",
+        entry.modified_at.timestamp_millis(),
+        state.office_enc_writes(entry.id, user_id)
+    )
+}
+
 /// Token -> the acting user and the entry, with the *live* state checked on
 /// every call (concepts/office.md section 5): signature and expiry first,
 /// then the account still active, the entry still readable and not a folder,
@@ -268,10 +281,14 @@ pub async fn start(
     if entry.is_dir {
         return Err(AppError::BadRequest("folders have no office editor".into()));
     }
-    if entry.enc_version > 0 {
+    if entry.enc_version > 0 && state.office_enc_source_of(entry.id, user.id()).is_none() {
+        // An encrypted row edits through the browser's hand-over: the
+        // client decrypts and posts the source (enc-source) before the
+        // mint, so the engine never sees ciphertext and the server never
+        // holds a key (concepts/office.md section 16).
         return Err(AppError::Conflict(
-            "this file is encrypted; the office editor works on plaintext - \
-             open it in the built-in editor instead"
+            "this file is encrypted; hand the decrypted source over first \
+             (POST /api/office/enc-source), then open the editor"
                 .into(),
         ));
     }
@@ -324,11 +341,26 @@ pub async fn checkfileinfo(
     let token = q.access_token.ok_or(AppError::NotFound)?;
     let (claims, user, entry) = authenticate(&state, &token, file_id).await?;
     let engine = engine_label(entry.id, &entry.name, &entry.mime, entry.name_enc);
+    let version = if entry.enc_version > 0 {
+        enc_version_string(&entry, &state, claims.u)
+    } else {
+        version_string(&entry.modified_at)
+    };
+    // For an encrypted row the engine sees the hand-over source, so the
+    // size must be the source's - the ciphertext's length would lie.
+    let size = if entry.enc_version > 0 {
+        state
+            .office_enc_source_of(entry.id, claims.u)
+            .map(|s| s.len() as i64)
+            .unwrap_or(entry.size)
+    } else {
+        entry.size
+    };
     Ok(Json(json!({
         "BaseFileName": engine,
         "FileName": engine,
-        "Size": entry.size,
-        "Version": version_string(&entry.modified_at),
+        "Size": size,
+        "Version": version,
         "LastModifiedTime": iso_utc(&entry.modified_at),
         "UserId": user.id.to_string(),
         "UserFriendlyName": user.display_name,
@@ -354,7 +386,27 @@ pub async fn getfile(
     Query(q): Query<WopiTokenQuery>,
 ) -> Result<Response, AppError> {
     let token = q.access_token.ok_or(AppError::NotFound)?;
-    let (claims, _user, _entry) = authenticate(&state, &token, file_id).await?;
+    let (claims, _user, entry) = authenticate(&state, &token, file_id).await?;
+    // An encrypted row serves the browser's hand-over source: the engine
+    // edits plaintext, the row itself stays ciphertext (section 16).
+    if entry.enc_version > 0 {
+        let source = state
+            .office_enc_source_of(file_id, claims.u)
+            .ok_or(AppError::NotFound)?;
+        let response = Response::builder()
+            .status(axum::http::StatusCode::OK)
+            .header(header::CONTENT_TYPE, "application/octet-stream")
+            .header(header::CONTENT_LENGTH, source.len().to_string())
+            .header(
+                "X-WOPI-ItemVersion",
+                enc_version_string(&entry, &state, claims.u),
+            )
+            .body(Body::from(source.as_ref().clone()))
+            .map_err(|e| {
+                AppError::Internal(anyhow::anyhow!("building the WOPI GetFile response: {e}"))
+            })?;
+        return Ok(response.into_response());
+    }
     let (entry, file, len) = state.files.open_blob(claims.u, file_id).await?;
     let ranged = ranged_body(file, len as usize, ByteRange::Full).await?;
     let response = Response::builder()
@@ -389,11 +441,19 @@ pub async fn putfile(
     let token = q.access_token.ok_or(AppError::NotFound)?;
     let (claims, _user, entry) = authenticate(&state, &token, file_id).await?;
     if entry.enc_version > 0 {
-        return Err(AppError::Conflict(
-            "this file is encrypted; the office editor writes plaintext - \
-             open it in the built-in editor instead"
-                .into(),
-        ));
+        // The engine saved: keep the bytes in the session for the browser
+        // to fetch, re-encrypt and write back - the row itself never takes
+        // engine plaintext (section 16).
+        let result = axum::body::to_bytes(request.into_body(), state.config.max_upload_bytes)
+            .await
+            .map_err(|_| {
+                AppError::BadRequest("the office save is larger than the upload limit".into())
+            })?;
+        state.office_enc_record_result(file_id, claims.u, result.to_vec());
+        return Ok(Json(json!({
+            "LastModifiedTime": iso_utc(&entry.modified_at),
+            "Version": enc_version_string(&entry, &state, claims.u),
+        })));
     }
     // The body counts its way to disk; a rejection removes the temp file
     // before the error is returned (the save_content contract).
@@ -441,6 +501,75 @@ pub async fn putfile(
         "LastModifiedTime": iso_utc(&fresh.modified_at),
         "Version": version_string(&fresh.modified_at),
     })))
+}
+
+/// POST /api/office/enc-source - the browser's hand-over of an encrypted
+/// row's decrypted content (concepts/office.md section 16).
+///
+/// The plaintext lives in memory only, for as long as the editing session
+/// runs (the TTL and session cap in the state); the body is bounded by the
+/// upload limit. Only an encrypted row may use it - a plaintext row has
+/// nothing to hand over, and the engine reads plaintext rows from the
+/// store directly.
+pub async fn enc_source(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Query(q): Query<OfficeStartQuery>,
+    request: Request,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let entry = state
+        .db
+        .entry_for_read(user.id(), q.id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if entry.is_dir {
+        return Err(AppError::BadRequest("cannot edit a folder".into()));
+    }
+    if entry.enc_version == 0 {
+        return Err(AppError::Conflict("this file is not encrypted".into()));
+    }
+    state.db.require_update(user.id(), entry.id).await?;
+    let source = axum::body::to_bytes(request.into_body(), state.config.max_upload_bytes)
+        .await
+        .map_err(|_| AppError::BadRequest("the source is larger than the upload limit".into()))?;
+    if source.is_empty() {
+        return Err(AppError::BadRequest("the source is empty".into()));
+    }
+    state.office_enc_source(entry.id, user.id(), source.to_vec());
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// GET /api/office/enc-result?id= - the engine's latest save, for the
+/// browser to fetch, re-encrypt (FXE1 + key record) and write back as a
+/// new version of the row. 404 while nothing was saved yet.
+pub async fn enc_result(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Query(q): Query<OfficeStartQuery>,
+) -> Result<Response, AppError> {
+    let result = state
+        .office_enc_result_of(q.id, user.id())
+        .ok_or(AppError::NotFound)?;
+    let response = Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header(header::CONTENT_LENGTH, result.len().to_string())
+        .body(Body::from(result.as_ref().clone()))
+        .map_err(|e| {
+            AppError::Internal(anyhow::anyhow!("building the enc-result response: {e}"))
+        })?;
+    Ok(response.into_response())
+}
+
+/// POST /api/office/enc-close?id= - the browser wrote the result back (or
+/// walked away): the plaintext leaves the process.
+pub async fn enc_close(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Query(q): Query<OfficeStartQuery>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    state.office_enc_clear(q.id, user.id());
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[cfg(test)]

@@ -11,6 +11,14 @@ use crate::files::FileService;
 /// How long a prepared ZIP download may take before its token expires.
 const ZIP_JOB_TTL_MINUTES: i64 = 5;
 
+/// An encrypted row's office session lives as long as the office writes
+/// (concepts/office.md section 6): the browser hands the decrypted source
+/// over, the engine's saves wait here for the browser to re-encrypt.
+const OFFICE_ENC_TTL_HOURS: i64 = 12;
+/// A cap on concurrent encrypted sessions: the source is held in full
+/// (bounded by max_upload_bytes at the endpoint), memory is the limit.
+const OFFICE_ENC_MAX_SESSIONS: usize = 16;
+
 /// A prepared ZIP download: who asked for which ids, and until when.
 ///
 /// Tokens are handed out by `POST /api/files/zip` and redeemed once by
@@ -184,8 +192,23 @@ pub struct AppState {
     /// pre-session state and foreign writes (WebDAV, built-in editor) land
     /// in history, the session's own autosaves do not accumulate.
     office_writes: Mutex<HashMap<(i64, i64), DateTime<Utc>>>,
+    /// An encrypted row's office session (concepts/office.md section 16),
+    /// keyed by `(file_id, user_id)`: the decrypted source the browser
+    /// handed over, the engine's saves waiting for the browser to fetch,
+    /// re-encrypt and write back. Memory only - the plaintext transits the
+    /// host exactly as long as the editing session runs; the row itself
+    /// stays ciphertext.
+    office_enc: Mutex<HashMap<(i64, i64), OfficeEncSession>>,
     /// Administrator emails (src/mailer.rs) - `None` when unconfigured.
     pub mailer: Option<Arc<crate::mailer::Mailer>>,
+}
+
+/// One encrypted office session's memory (see `AppState::office_enc`).
+struct OfficeEncSession {
+    source: Arc<Vec<u8>>,
+    result: Option<Arc<Vec<u8>>>,
+    writes: u64,
+    created: DateTime<Utc>,
 }
 
 impl AppState {
@@ -214,6 +237,7 @@ impl AppState {
                 uploads: HashMap::new(),
             }),
             office_writes: Mutex::new(HashMap::new()),
+            office_enc: Mutex::new(HashMap::new()),
         }
     }
 
@@ -245,6 +269,81 @@ impl AppState {
             writes.clear();
         }
         writes.insert((file_id, opened_at), modified_at);
+    }
+
+    /// Hand the decrypted source of an encrypted row over
+    /// (POST /api/office/enc-source). One session per (file, user); old
+    /// sessions expire on access and the map is capped - the source is
+    /// the memory hog, and the endpoint bounds its size already.
+    pub fn office_enc_source(&self, file_id: i64, user_id: i64, source: Vec<u8>) {
+        let mut sessions = self.office_enc.lock().unwrap_or_else(|p| p.into_inner());
+        let cutoff = Utc::now() - Duration::hours(OFFICE_ENC_TTL_HOURS);
+        sessions.retain(|_, s| s.created > cutoff);
+        let key = (file_id, user_id);
+        if !sessions.contains_key(&key) && sessions.len() >= OFFICE_ENC_MAX_SESSIONS {
+            if let Some(oldest) = sessions
+                .iter()
+                .min_by_key(|(_, s)| s.created)
+                .map(|(k, _)| *k)
+            {
+                sessions.remove(&oldest);
+            }
+        }
+        sessions.insert(
+            key,
+            OfficeEncSession {
+                source: Arc::new(source),
+                result: None,
+                writes: 0,
+                created: Utc::now(),
+            },
+        );
+    }
+
+    /// The decrypted source this session handed over (the WOPI GetFile of
+    /// an encrypted row), while the session lives.
+    pub fn office_enc_source_of(&self, file_id: i64, user_id: i64) -> Option<Arc<Vec<u8>>> {
+        let sessions = self.office_enc.lock().unwrap_or_else(|p| p.into_inner());
+        sessions
+            .get(&(file_id, user_id))
+            .map(|s| Arc::clone(&s.source))
+    }
+
+    /// The engine saved: keep the bytes for the browser's re-encrypt and
+    /// count the write (the session's WOPI Version moves with it).
+    pub fn office_enc_record_result(&self, file_id: i64, user_id: i64, result: Vec<u8>) {
+        let mut sessions = self.office_enc.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(s) = sessions.get_mut(&(file_id, user_id)) {
+            s.result = Some(Arc::new(result));
+            s.writes += 1;
+        }
+    }
+
+    /// The engine's latest save, for the browser to fetch, re-encrypt and
+    /// write back as a new version of the encrypted row.
+    pub fn office_enc_result_of(&self, file_id: i64, user_id: i64) -> Option<Arc<Vec<u8>>> {
+        let sessions = self.office_enc.lock().unwrap_or_else(|p| p.into_inner());
+        sessions
+            .get(&(file_id, user_id))
+            .and_then(|s| s.result.as_ref().map(Arc::clone))
+    }
+
+    /// How many times the engine saved in this session: the opaque WOPI
+    /// Version for an encrypted row (the row's own modified_at never moves
+    /// until the browser writes the re-encrypted result).
+    pub fn office_enc_writes(&self, file_id: i64, user_id: i64) -> u64 {
+        let sessions = self.office_enc.lock().unwrap_or_else(|p| p.into_inner());
+        sessions
+            .get(&(file_id, user_id))
+            .map(|s| s.writes)
+            .unwrap_or(0)
+    }
+
+    /// The browser wrote (or walked away): the plaintext leaves the
+    /// process.
+    pub fn office_enc_clear(&self, file_id: i64, user_id: i64) {
+        let mut sessions = self.office_enc.lock().unwrap_or_else(|p| p.into_inner());
+        sessions.remove(&(file_id, user_id));
     }
 
     /// Register a ZIP download and return its single-use token.

@@ -1869,6 +1869,26 @@
   // the same line, and the menu/row only offer the entry when the server
   // could accept the mint anyway.
   async function openOffice(entry) {
+    // An encrypted row: hand the decrypted source over first - the engine
+    // and the server never see a key, the row itself stays ciphertext
+    // (concepts/office.md section 16). The mint then finds the source.
+    if (entry.enc_version > 0) {
+      try {
+        if (!FXEnc.unlocked() && !(await FXEnc.requestKeys())) return;
+        const blob = await FXEnc.previewBlob(entry);
+        const src = new Uint8Array(await blob.arrayBuffer());
+        const sent = await fetch("/api/office/enc-source?id=" + entry.id, {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          credentials: "same-origin",
+          body: src,
+        });
+        if (!sent.ok) throw new Error(await sent.text());
+      } catch (e) {
+        alert(t("office.failed"));
+        return;
+      }
+    }
     let res = null;
     try {
       res = await fetch("/api/office/start", {
@@ -1885,7 +1905,7 @@
       return;
     }
     const cfg = await res.json();
-    buildOfficeOverlay(entry.name, cfg);
+    buildOfficeOverlay(entry.name, cfg, entry);
   }
 
   // Full-bleed overlay: a thin toolbar over the engine's frame, so the
@@ -1895,7 +1915,8 @@
   // route), `iframe` carries it in the URL (Collabora's route). Closing
   // drops the frame - the engine flushes its document on unload - and
   // refreshes the listing so size and mtime show the save.
-  function buildOfficeOverlay(name, cfg) {
+  function buildOfficeOverlay(name, cfg, entry) {
+    const encEntry = entry && entry.enc_version > 0 ? entry : null;
     const overlay = document.createElement("div");
     overlay.className = "office-overlay";
 
@@ -1945,9 +1966,29 @@
     overlay.append(bar, frame);
     document.body.appendChild(overlay);
 
-    const shutdown = () => {
+    const shutdown = async () => {
       if (form) form.remove();
       overlay.remove();
+      // An encrypted row: fetch the engine's save, re-encrypt under the
+      // row's own key and write it back as a new version - the row never
+      // held engine plaintext (section 16). 404 means nothing was saved.
+      if (encEntry) {
+        try {
+          const res = await fetch("/api/office/enc-result?id=" + encEntry.id, {
+            credentials: "same-origin",
+          });
+          if (res.ok) {
+            const plain = new Uint8Array(await res.arrayBuffer());
+            await FXEnc.encryptOfficeResult(encEntry, plain);
+          }
+          await fetch("/api/office/enc-close?id=" + encEntry.id, {
+            method: "POST",
+            credentials: "same-origin",
+          });
+        } catch (e) {
+          alert(t("office.failed"));
+        }
+      }
       // The save lands on close; reload so the row shows it.
       loadFiles(currentParent).catch((e) => alert(e.message));
     };

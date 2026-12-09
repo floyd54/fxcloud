@@ -4580,7 +4580,7 @@ grep -q 'FXCLOUD_OFFICE_URL' "$REPO/src/config.rs" \
   && ok "the three office knobs are configurable" \
   || bad "office env knobs missing from config.rs"
 grep -q 'enc_version > 0' "$REPO/src/web/routes/office.rs" \
-  && ok "the mint refuses encrypted rows (plaintext only, section 7)" \
+  && ok "the office code gates encrypted rows (hand-over first, section 16)" \
   || bad "no encryption gate in office.rs"
 grep -q 'require_update' "$REPO/src/web/routes/office.rs" \
   && ok "every office call re-checks the UPDATE grant live (decision 11)" \
@@ -4741,6 +4741,73 @@ VN=$(req GET "/api/files/versions?id=$BRIEF" "$JA" | grep -o '"id"' | wc -l)
 [ -n "$SAVE3" ] && [ "$VN" -eq 3 ] \
   && ok "the next office save pins content this session did not write" \
   || bad "expected 3 versions, got $VN"
+
+# ---- the encrypted row's office round-trip (office.md section 16) ----
+# The browser hands the decrypted source over, the engine edits
+# plaintext, and the save comes home re-encrypted by the client - the
+# row itself never holds engine plaintext.
+RC=$(reqcode POST "/api/office/enc-source?id=$BRIEF" "$JA" "PLAINTEXT-FOR-A-PLAIN-ROW")
+[ "$RC" = "409" ] \
+  && ok "a plaintext row has no hand-over (409)" \
+  || bad "plaintext enc-source: $RC"
+
+printf 'KLARTEXT-DOCX-QUELLE' > "$ROOT/enc-plain2.txt"
+reqsave POST /api/files/file "$JA" "$ROOT/k.json" "{\"parent_id\":$DOC,\"name\":\"geheim.docx\"}" >/dev/null
+E2=$(jget "$(cat "$ROOT/k.json")" entry.id)
+EKEY2=$("$NODE" "$FXTOOL" encrypt "$FXS" "$E2" "$ROOT/enc-plain2.txt" "$ROOT/enc-cipher2.bin" 2>/dev/null)
+[ -n "$EKEY2" ] && ok "the encrypted office fixture is built" || bad "fxtool encrypt (office)"
+RC=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -b "$JA" -H 'Content-Type: application/octet-stream' \
+  --data-binary "@$ROOT/enc-cipher2.bin" \
+  "$BASE/api/files/content?id=$E2&enc=1&key=$(urlencode "$EKEY2")")
+[ "$RC" = "200" ] || bad "the office fixture PUT failed: $RC"
+
+RC=$(reqcode POST /api/office/start "$JA" "{\"id\":$E2}")
+[ "$RC" = "409" ] \
+  && ok "the mint waits for the hand-over on an encrypted row" \
+  || bad "enc mint without source: $RC"
+
+printf 'KLARTEXT-QUELLE-NEU' > "$ROOT/enc-src.txt"
+RC=$(reqcode POST "/api/office/enc-source?id=$E2" "$JA" "$(cat "$ROOT/enc-src.txt")")
+[ "$RC" = "200" ] \
+  && ok "the decrypted source is handed over (200)" \
+  || bad "enc-source: $RC"
+
+E2TOK=$(jget "$(req POST /api/office/start "$JA" "{\"id\":$E2}")" access_token)
+[ -n "$E2TOK" ] \
+  && ok "the mint accepts an encrypted row once the source exists" \
+  || bad "enc mint with source failed"
+
+BODY=$(req GET "/wopi/files/$E2/contents?access_token=$E2TOK" "$JA")
+[ "$BODY" = "KLARTEXT-QUELLE-NEU" ] \
+  && ok "GetFile serves the hand-over source to the engine" \
+  || bad "enc GetFile: [$BODY]"
+
+CF=$(req GET "/wopi/files/$E2?access_token=$E2TOK" "$JA")
+ESIZE=$(wc -c < "$ROOT/enc-src.txt")
+[ "$(jget "$CF" Size)" = "$ESIZE" ] \
+  && ok "CheckFileInfo's Size is the source's, not the ciphertext's" \
+  || bad "enc Size: $(jget "$CF" Size) vs $ESIZE"
+
+SAVE=$(req POST "/wopi/files/$E2/contents?access_token=$E2TOK" "$JA" "GEAENDERT-IM-ENGINE")
+echo "$SAVE" | grep -q '"Version"' \
+  && ok "the engine's save of an encrypted row is answered" \
+  || bad "enc save: $SAVE"
+curl -s -o "$ROOT/enc-dl2.bin" -b "$JA" "$BASE/api/files/download?id=$E2"
+cmp -s "$ROOT/enc-cipher2.bin" "$ROOT/enc-dl2.bin" \
+  && ok "the row still holds the original ciphertext after the engine save" \
+  || bad "the engine save leaked into the row"
+
+RES=$(req GET "/api/office/enc-result?id=$E2" "$JA")
+[ "$RES" = "GEAENDERT-IM-ENGINE" ] \
+  && ok "enc-result hands the engine's save to the browser" \
+  || bad "enc-result: [$RES]"
+
+RC=$(reqcode POST "/api/office/enc-close?id=$E2" "$JA")
+[ "$RC" = "200" ] && ok "enc-close clears the session" || bad "enc-close: $RC"
+RC=$(reqcode GET "/api/office/enc-result?id=$E2" "$JA")
+[ "$RC" = "404" ] \
+  && ok "after close the plaintext is gone (404)" \
+  || bad "plaintext survived close: $RC"
 
 # The second embed flow (Collabora's), same one-shot restart pattern.
 kill "$(cat "$ROOT/server.pid")" 2>/dev/null

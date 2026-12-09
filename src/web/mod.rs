@@ -334,6 +334,12 @@ pub fn build_router(state: SharedState) -> Router {
     // office route exists at all (decision 3), which the suite pins.
     let api = if state.config.office_url.is_some() {
         api.route("/office/start", post(routes::office::start))
+            // The encrypted-row hand-over (concepts/office.md section 16):
+            // the browser's decrypted source in, the engine's saves out for
+            // the browser to re-encrypt, and the plaintext's farewell.
+            .route("/office/enc-source", post(routes::office::enc_source))
+            .route("/office/enc-result", get(routes::office::enc_result))
+            .route("/office/enc-close", post(routes::office::enc_close))
     } else {
         api
     };
