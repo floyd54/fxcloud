@@ -74,6 +74,18 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # The Gradle dependencies: the Maven-429 flakes came from
+      # re-downloading them on every run - cache the caches (keyed on
+      # the build scripts, restored on any older match).
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       # The runner ships an Android SDK; its sdkmanager is simply not on
       # PATH (it lives under cmdline-tools/<version>/bin). Install exactly
       # the packages cargo-ndk and AGP read from there. setup-android@v3
