@@ -22,7 +22,18 @@ jobs:
           targets: x86_64-unknown-linux-musl
 
       - name: Install musl tools
-        run: sudo apt-get update && sudo apt-get install -y musl-tools
+        run: |
+          sudo apt-get update
+          # The runner image's package lists are not always fresh
+          # (observed 2026-12-10: "Unable to locate package musl-tools"
+          # straight after an update that only refreshed one source) -
+          # retry once from a clean refresh.
+          sudo apt-get install -y musl-tools || {
+            sudo apt-get clean
+            sudo rm -rf /var/lib/apt/lists/*
+            sudo apt-get update
+            sudo apt-get install -y musl-tools
+          }
 
       - name: Build static binary
         run: cargo build --release --target x86_64-unknown-linux-musl
