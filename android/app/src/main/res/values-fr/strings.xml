@@ -114,6 +114,9 @@
     <string name="show_more">Afficher plus</string>
     <string name="show_less">Afficher moins</string>
     <string name="create">Nouveau</string>
+    <string name="download">Télécharger</string>
+    <string name="download_failed">Échec du téléchargement : %1$s</string>
+    <string name="download_saved">Enregistré : %1$s</string>
     <string name="editor_source">Source</string>
     <string name="editor_preview">Aperçu</string>
     <string name="no_public_links_for_this_item_yet">Pas encore de liens publics pour cet élément.</string>

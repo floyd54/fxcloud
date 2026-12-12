@@ -116,6 +116,9 @@
     <string name="show_more">Show more</string>
     <string name="show_less">Show less</string>
     <string name="create">New</string>
+    <string name="download">Download</string>
+    <string name="download_failed">Download failed: %1$s</string>
+    <string name="download_saved">Saved: %1$s</string>
     <string name="editor_source">Source</string>
     <string name="editor_preview">Preview</string>
     <string name="no_public_links_for_this_item_yet">No public links for this item yet.</string>

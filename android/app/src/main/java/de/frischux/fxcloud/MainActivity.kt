@@ -385,6 +385,17 @@ class MainActivity : FragmentActivity() {
             if (uri != null) doUploadTree(uri)
         }
 
+    /** Save-to-device (the field report: files come in but cannot go
+     *  out): the user picks the destination - ACTION_CREATE_DOCUMENT
+     *  hands back a writable Uri, so no storage permission is needed at
+     *  any API level. The row waiting for its destination travels in
+     *  downloadRow until the picker answers. */
+    private var downloadRow by mutableStateOf<Row?>(null)
+    private val saveDocument =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+            if (uri != null) finishDownload(uri)
+        }
+
     /** The source picker behind "Add folder pair" (folder sync): the
      *  grant is taken persistently (the rule must read the tree again
      *  tomorrow, from a worker too), then the target pick follows in
@@ -600,6 +611,12 @@ class MainActivity : FragmentActivity() {
         // made the resources follow it) so the switcher can show the
         // current choice.
         langPref = prefs.getString("lang", "") ?: ""
+        // The theme too: a recreate() (the language change) resets this
+        // state to "system", and the async load afterwards flashed light
+        // over a dark pref (field report: "in dark mode, changing the
+        // language falls back to light"). The pref is local and instant,
+        // so the first frame is already right.
+        themeMode = prefs.getString("thememode", null) ?: themeMode
         // Back walks the tree instead of closing the app: up one level,
         // at the passphrase back to the sign-in, at the root out.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -2131,7 +2148,115 @@ class MainActivity : FragmentActivity() {
 
     // ------------------------------------------------- row actions (S5 early)
 
-    /** The ⋮ menu of one row: share, copy, move, delete. */
+    /** Save-to-device: a file's bytes (decrypted here when the row is
+     *  encrypted), or a folder as a zip - the server packs plaintext
+     *  subtrees itself (it walks them), while an encrypted subtree is
+     *  packed here, member by member, because the server holds no keys
+     *  (files.rs, DECISION 8). */
+    private fun startDownload(row: Row) {
+        downloadRow = row
+        saveDocument.launch(if (row.isDir) row.name + ".zip" else row.name)
+    }
+
+    private fun finishDownload(uri: Uri) {
+        val row = downloadRow ?: return
+        downloadRow = null
+        val c = api ?: return
+        busy = true
+        notice = null
+        Thread {
+            try {
+                val out = contentResolver.openOutputStream(uri)
+                    ?: throw RuntimeException("no stream for the destination")
+                out.use { dst ->
+                    when {
+                        row.isDir && !subtreeHasEncrypted(c, row) -> {
+                            val reply = c.post(
+                                "/api/files/zip",
+                                JSONObject().put("ids", org.json.JSONArray().put(row.id))
+                            )
+                            if (reply.code != 200) {
+                                throw RuntimeException(
+                                    JSONObject(reply.body).optString("error", "zip failed")
+                                )
+                            }
+                            val token = JSONObject(reply.body).getString("token")
+                            c.downloadTo("/api/files/zip?token=$token", dst)
+                        }
+                        row.isDir -> zipEncryptedSubtree(c, row, dst)
+                        row.encVersion > 0 ->
+                            dst.write(decryptBody(c, row, c.download(row.id)))
+                        else -> c.downloadTo("/api/files/download?id=${row.id}", dst)
+                    }
+                }
+                runOnUiThread {
+                    busy = false
+                    notice = getString(R.string.download_saved, row.name)
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = getString(R.string.download_failed, e.message)
+                }
+            }
+        }.start()
+    }
+
+    /** Any encrypted member below this row? The server's zip refuses
+     *  ciphertext (it has no keys to write plaintext members), so those
+     *  subtrees are packed on this side. */
+    private fun subtreeHasEncrypted(c: ApiClient, dir: Row): Boolean {
+        val reply = c.get("/api/files?parent=${dir.id}")
+        if (reply.code != 200) throw RuntimeException("Listing failed (${reply.code})")
+        val arr = JSONObject(reply.body).getJSONArray("entries")
+        for (i in 0 until arr.length()) {
+            val e = Row.from(arr.getJSONObject(i))
+            if (e.encVersion > 0) return true
+            if (e.isDir && subtreeHasEncrypted(c, e)) return true
+        }
+        return false
+    }
+
+    /** Pack an encrypted subtree here: one member in memory at a time
+     *  (the FXE1 decrypt is whole-buffer), plaintext members stream
+     *  through untouched. */
+    private fun zipEncryptedSubtree(c: ApiClient, root: Row, out: java.io.OutputStream) {
+        val zip = java.util.zip.ZipOutputStream(out.buffered())
+        fun walk(dir: Row, prefix: String) {
+            val reply = c.get("/api/files?parent=${dir.id}")
+            if (reply.code != 200) throw RuntimeException("Listing failed (${reply.code})")
+            val arr = JSONObject(reply.body).getJSONArray("entries")
+            for (i in 0 until arr.length()) {
+                val e = Row.from(arr.getJSONObject(i))
+                val path = prefix + e.name
+                if (e.isDir) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path + "/"))
+                    zip.closeEntry()
+                    walk(e, path + "/")
+                } else {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path))
+                    if (e.encVersion > 0) {
+                        // Whole-buffer decrypt: one file at a time, and a
+                        // cap so a multi-GB member cannot take the app down.
+                        if (e.size > 512L * 1024 * 1024) {
+                            throw RuntimeException("file too large to decrypt in memory")
+                        }
+                        zip.write(decryptBody(c, e, c.download(e.id)))
+                    } else {
+                        c.downloadTo("/api/files/download?id=${e.id}", zip)
+                    }
+                    zip.closeEntry()
+                }
+            }
+        }
+        zip.putNextEntry(java.util.zip.ZipEntry(root.name + "/"))
+        zip.closeEntry()
+        walk(root, root.name + "/")
+        zip.finish()
+        zip.flush()
+    }
+
+    /** The ⋮ menu of one row: share, copy, move, download, delete. */
     @Composable
     private fun RowMenuUi(row: Row) {
         AlertDialog(
@@ -2142,6 +2267,12 @@ class MainActivity : FragmentActivity() {
                     ActionRow(getString(R.string.share_3)) {
                         rowMenu = null
                         openShare(listOf(row))
+                    }
+                    // The field report: files come in but cannot go out -
+                    // the row menu gains its way out (files and folders).
+                    ActionRow(getString(R.string.download)) {
+                        rowMenu = null
+                        startDownload(row)
                     }
                     if (!row.isDir) {
                         ActionRow(getString(R.string.versions)) {

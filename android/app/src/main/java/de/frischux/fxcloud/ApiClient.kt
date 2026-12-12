@@ -504,6 +504,21 @@ class ApiClient(var baseUrl: String) {
         }
     }
 
+    /** GET a download straight into a caller's stream (the save-to-device
+     *  flow): a file's bytes, or the server's zip for a folder. The stream
+     *  stays the caller's - nothing buffers the whole body here. */
+    fun downloadTo(path: String, out: java.io.OutputStream) {
+        val conn = open(path, "GET", null)
+        try {
+            if (conn.responseCode != 200) {
+                throw RuntimeException("Download failed (${conn.responseCode})")
+            }
+            conn.inputStream.use { input -> input.copyTo(out) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** GET /api/files/thumb - a resized JPEG for the grid's tiles
      *  (null when the row has no thumbnail: encrypted, non-image,
      *  unreadable - the tile keeps its icon). */

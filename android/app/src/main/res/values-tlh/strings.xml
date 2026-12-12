@@ -114,6 +114,9 @@
     <string name="show_more">lop yItu\'</string>
     <string name="show_less">puS yItu\'</string>
     <string name="create">chu\'</string>
+    <string name="download">tIq</string>
+    <string name="download_failed">tIqQo\' moH: %1$s</string>
+    <string name="download_saved">nop: %1$s</string>
     <string name="editor_source">bogh</string>
     <string name="editor_preview">legh</string>
     <string name="no_public_links_for_this_item_yet">natvam yuS ghajbe\'.</string>
