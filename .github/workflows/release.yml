@@ -89,6 +89,18 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # The Gradle dependencies: without this cache the bundle build
+      # re-fetches everything and meets Maven's rate limit (the v0.4.23
+      # first attempt:429 on four artifacts at once).
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       # The runner ships an Android SDK; its sdkmanager is simply not on
       # PATH - the same find as the test workflow's android job.
       - name: SDK packages (platform, build-tools, NDK)
