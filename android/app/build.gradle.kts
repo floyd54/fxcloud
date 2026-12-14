@@ -57,7 +57,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Play's DEX-optimization notice (2026-12): obfuscation was
+            // 0%. R8 shrinks and renames now; proguard-rules.pro keeps
+            // the JNI name contract and the WorkManager workers.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.findByName("play")
                 ?.takeIf { it.storeFile != null }
                 ?: signingConfigs.getByName("debug")

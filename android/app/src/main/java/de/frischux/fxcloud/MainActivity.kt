@@ -30,6 +30,7 @@ import android.widget.TextView
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -607,6 +608,11 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Edge-to-edge (Play's notice for targetSdk 35+): the bars go
+        // transparent and the content runs under them - the XML root's
+        // fitsSystemWindows keeps the header and the list clear of the
+        // status and navigation bars.
+        enableEdgeToEdge()
         // The in-app language: applied here (after attachBaseContext
         // made the resources follow it) so the switcher can show the
         // current choice.
