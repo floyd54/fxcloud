@@ -116,6 +116,10 @@
     <string name="show_more">Show more</string>
     <string name="show_less">Show less</string>
     <string name="create">New</string>
+    <string name="sign_out">Sign out</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="download">Download</string>
     <string name="download_failed">Download failed: %1$s</string>
     <string name="download_saved">Saved: %1$s</string>

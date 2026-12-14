@@ -114,6 +114,10 @@
     <string name="show_more">Mostra di più</string>
     <string name="show_less">Mostra di meno</string>
     <string name="create">Nuovo</string>
+    <string name="sign_out">Esci</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Chiaro</string>
+    <string name="theme_dark">Scuro</string>
     <string name="download">Scarica</string>
     <string name="download_failed">Download non riuscito: %1$s</string>
     <string name="download_saved">Salvato: %1$s</string>

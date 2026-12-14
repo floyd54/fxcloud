@@ -2930,7 +2930,9 @@ class MainActivity : FragmentActivity() {
                 Text(getString(R.string.theme), fontWeight = FontWeight.SemiBold)
                 Row {
                     listOf(
-                        "system" to "System", "light" to "Light", "dark" to "Dark"
+                        "system" to getString(R.string.theme_system),
+                        "light" to getString(R.string.theme_light),
+                        "dark" to getString(R.string.theme_dark)
                     ).forEach { (value, label) ->
                         val active = themeMode == value
                         TextButton({ saveTheme(value) }, enabled = !busy) {
@@ -3903,26 +3905,29 @@ class MainActivity : FragmentActivity() {
     /** The web's user dropdown, on the header's name: settings, help,
      *  sign out - the app has no admin dialog, that stays web. */
     private fun showUserMenu(anchor: View) {
+        // The field report: this menu was English in every language -
+        // every entry takes its string now (the settings, groups, help
+        // and about resources existed all along).
         val popup = PopupMenu(this, anchor)
-        popup.menu.add("Settings").setOnMenuItemClickListener {
+        popup.menu.add(getString(R.string.settings)).setOnMenuItemClickListener {
             openSettings()
             true
         }
         if (myIsAdmin) {
-            popup.menu.add("Manage groups").setOnMenuItemClickListener {
+            popup.menu.add(getString(R.string.groups)).setOnMenuItemClickListener {
                 openGroups()
                 true
             }
         }
-        popup.menu.add("Help").setOnMenuItemClickListener {
+        popup.menu.add(getString(R.string.help)).setOnMenuItemClickListener {
             openHelp()
             true
         }
-        popup.menu.add("Folder sync").setOnMenuItemClickListener {
+        popup.menu.add(getString(R.string.folder_sync)).setOnMenuItemClickListener {
             openSync()
             true
         }
-        popup.menu.add("About").setOnMenuItemClickListener {
+        popup.menu.add(getString(R.string.about_fxcloud)).setOnMenuItemClickListener {
             openAbout()
             true
         }
@@ -3930,7 +3935,7 @@ class MainActivity : FragmentActivity() {
             feedbackOpen = true
             true
         }
-        popup.menu.add("Sign out").setOnMenuItemClickListener {
+        popup.menu.add(getString(R.string.sign_out)).setOnMenuItemClickListener {
             logout()
             true
         }

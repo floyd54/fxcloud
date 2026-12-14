@@ -114,6 +114,10 @@
     <string name="show_more">lop yItu\'</string>
     <string name="show_less">puS yItu\'</string>
     <string name="create">chu\'</string>
+    <string name="sign_out">yItaS</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">wov</string>
+    <string name="theme_dark">qIj</string>
     <string name="download">tIq</string>
     <string name="download_failed">tIqQo\' moH: %1$s</string>
     <string name="download_saved">nop: %1$s</string>

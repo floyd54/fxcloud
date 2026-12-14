@@ -114,6 +114,10 @@
     <string name="show_more">Afficher plus</string>
     <string name="show_less">Afficher moins</string>
     <string name="create">Nouveau</string>
+    <string name="sign_out">Se déconnecter</string>
+    <string name="theme_system">Système</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
     <string name="download">Télécharger</string>
     <string name="download_failed">Échec du téléchargement : %1$s</string>
     <string name="download_saved">Enregistré : %1$s</string>
