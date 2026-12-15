@@ -16,9 +16,10 @@
              header carries the name and the Logout. -->
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
-        <!-- Keep the system strip the window's own colour instead of the
-             light theme's default, so the top of the screen stays one
-             dark unit (the icons flip to light automatically). -->
-        <item name="android:statusBarColor">#14161B</item>
+        <!-- The status strip keeps the window's own dark colour: with
+             edge-to-edge the window background shows through and the
+             XML header's #14161B continues under the icons. The old
+             statusBarColor parameter is deprecated since Android 15
+             (Play's notice) and edge-to-edge ignores it anyway. -->
     </style>
 </resources>

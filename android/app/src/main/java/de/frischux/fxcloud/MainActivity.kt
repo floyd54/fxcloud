@@ -137,6 +137,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.doOnNextLayout
 import androidx.fragment.app.FragmentActivity
 import java.io.ByteArrayInputStream
@@ -623,6 +624,7 @@ class MainActivity : FragmentActivity() {
         // language falls back to light"). The pref is local and instant,
         // so the first frame is already right.
         themeMode = prefs.getString("thememode", null) ?: themeMode
+        applyBarIcons(isDarkNow())
         // Back walks the tree instead of closing the app: up one level,
         // at the passphrase back to the sign-in, at the root out.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -2806,12 +2808,32 @@ class MainActivity : FragmentActivity() {
         // The call lambda explicit: a trailing one would bind to onDone.
         saveMe("Display name saved", { it.updateMe(displayName = name) })
 
+    /** The bars over our window after edge-to-edge: the status strip
+     *  always shows the dark window background (the header's colour),
+     *  so its icons stay light in every theme; the navigation strip
+     *  sits over the content and follows the app's dark state. The old
+     *  theme parameter that used to colour the strip is deprecated
+     *  (Play's notice) - the appearance is set here instead. */
+    private fun applyBarIcons(dark: Boolean) {
+        val ctrl = WindowCompat.getInsetsController(window, window.decorView)
+        ctrl.isAppearanceLightStatusBars = false
+        ctrl.isAppearanceLightNavigationBars = !dark
+    }
+
+    /** The current dark state: the theme's own mode, "system" asking
+     *  the configuration. */
+    private fun isDarkNow(mode: String = themeMode): Boolean =
+        mode == "dark" || (mode == "system" &&
+            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES)
+
     /** The phone's theme is the phone's choice (the web keeps its own
      *  per account, and the server knows only light|dark): three modes
      *  in prefs, "system" never travels. */
     private fun saveTheme(theme: String) {
         prefs.edit().putString("thememode", theme).apply()
         themeMode = theme
+        applyBarIcons(isDarkNow(theme))
         notice = getString(R.string.theme_saved)
     }
 
