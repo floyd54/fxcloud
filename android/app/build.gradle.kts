@@ -57,15 +57,14 @@ android {
 
     buildTypes {
         release {
-            // Play's DEX-optimization notice (2026-12): obfuscation was
-            // 0%. R8 shrinks and renames now; proguard-rules.pro keeps
-            // the JNI name contract and the WorkManager workers.
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            // Play's DEX-optimization notice asked for obfuscation, and
+            // the first R8 build (0.4.24/0.5.0-rc) crashed at startup -
+            // without a stacktrace the keep rules cannot be trusted yet.
+            // Minify stays off until the trace says which class R8 ate;
+            // proguard-rules.pro (JNI contract, WorkManager) is ready for
+            // that day, and the notice's deadline is February 2027.
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.findByName("play")
                 ?.takeIf { it.storeFile != null }
                 ?: signingConfigs.getByName("debug")

@@ -587,13 +587,16 @@ class FolderSyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, par
     companion object {
         private const val WORK = "folder-sync"
 
-        /** Enqueue the15-minute catch-up once (KEEP: the platform's
-         *  floor, and no second worker ever piles up). */
+        /** Enqueue the hourly catch-up once (KEEP: no second worker
+         *  ever piles up). The platform's 15-minute floor was the first
+         *  choice and Play's battery notice disagreed - an hour of
+         *  background catch-up is plenty when a manual sync button
+         *  exists for the fast path. */
         fun enqueue(ctx: Context) {
             WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
                 WORK,
-                ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<FolderSyncWorker>(15, TimeUnit.MINUTES)
+                ExistingPeriodicWorkPolicy.REPLACE,
+                PeriodicWorkRequestBuilder<FolderSyncWorker>(60, TimeUnit.MINUTES)
                     .build()
             )
         }
