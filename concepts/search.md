@@ -1,0 +1,161 @@
+# Concept: search (filename and full-text)
+
+Status: **proposed** 2026-12-22 - the field request is "a simple search
+by file name, and if possible full-text search in the text files", in
+the web app **and** in the Android app. This document is the plan;
+implementation follows it.
+
+## 1. Goal and non-goals
+
+Goal: find files by name across everything the account can read, and
+find text inside the plaintext text files, from both frontends with one
+backend.
+
+Non-goals (v1):
+
+- **No search inside encrypted content.** E2EE means the server holds
+  ciphertext it cannot read; a content search over it would require
+  the server to have keys it must never have. The same boundary
+  WebDAV already draws (ENCRYPTION.md 7). Plaintext files are searched;
+  encrypted ones are not - and that is said out loud in the UI.
+- **No matching of names stored encrypted at rest (N3).** The server
+  cannot compare a name it cannot read. Phase 2 brings a client-side
+  index (the clients hold the keys).
+- No fuzzy matching, no regex, no stemming, no ranking machinery.
+- No OCR or media transcription; no PDF text extraction (PDF keeps its
+  native preview; the editor's text kinds are the searchable ones).
+- No persistent index in v1: one walk per query, under caps. If the
+  caps ever start truncating real collections, phase 3 adds an index
+  for plaintext content (rebuilt on write).
+
+## 2. What it builds on (current state)
+
+- `readable_subtree(user_id, root)` walks everything readable below a
+  root (src/db/file.rs) - the zip and the audit already use it. The
+  roots are the same ones the root listing shows (own root, group
+  roots, mounts).
+- `extension_type(name)` (src/web/routes/files.rs) is the shared
+  "is this a text file" predicate: the editor's list (`txt`, `md`,
+  `csv`, `json`, `xml`, `yml`, `log`, ...). One predicate, one truth.
+- The listing's row JSON (`{"entries": [...]}`) is the shape both
+  frontends already parse (the web's `renderRows`, the app's
+  `Row.from`). The search returns rows in exactly this shape.
+- File contents are **blobs on disk, not database rows** - a content
+  search reads files, which is why it needs caps.
+- Auth: a live session plus the same live permission checks as every
+  listing call (the search must not become a side channel).
+
+## 3. The API
+
+`GET /api/search?q=<term>` (signed-in user).
+
+- `q`: trimmed, at least 2 characters (400 otherwise), at most 100.
+- The walk: for each root the account can read, `readable_subtree` -
+  one flat pass, entries deduplicated by id (a group folder can be
+  reachable twice).
+- **Name match**: case-insensitive substring on `name` (Rust
+  `to_lowercase` on both sides - Unicode-aware, no SQL LIKE games).
+- **Text match**: only for a row that is *not* encrypted, *not* a
+  folder, has a text kind (`extension_type`) and is at most
+  `TEXT_MAX_BYTES` (1 MiB). The blob is read and scanned
+  case-insensitively.
+- **Caps**, all constants in v1:
+  - at most `TEXT_SCAN_MAX` files scanned per query (1000);
+  - at most 3 seconds of wall clock for the whole query;
+  - at most `RESULT_MAX` rows returned (200).
+  When a cap is hit the response says `"truncated": true` - a partial
+  answer is honest, a silent one is not.
+- **Response**: `{"entries": [...], "truncated": bool}` where every
+  entry is the listing's row plus:
+  - `"match": "name" | "text"`
+  - `"snippet": null | string` - for text matches, the first match
+    with up to 80 characters on either side, cut on UTF-8 boundaries
+    (never mid-codepoint).
+- **Order**: name matches first, then text matches, each in walk order.
+  No scoring - predictability beats cleverness here.
+
+## 4. The web UI
+
+- A search field in the toolbar (the icon-button family, a text input
+  beside it), debounced 300 ms, searching from 2 characters.
+- While a query is active the listing area becomes the **results
+  view**: the same rows through the same renderer, plus the match kind
+  as a small badge and the snippet as a second line under the name.
+- Clicking a result runs the listing's own dispatch (folders open,
+  files preview, office rows open the engine) - a search hit behaves
+  like the file in its folder.
+- Clearing the field, pressing Esc, or opening a folder returns to the
+  normal listing. The query lives in memory only (decision 8).
+- The empty state says the truth: "no matches" (and, for an account
+  with encrypted rows, that encrypted content is not searched).
+
+## 5. The Android UI
+
+- A search pictogram in the file toolbar (the layout lesson: pictures,
+  not words) opening a search screen: a field on top, the results as
+  the app's usual rows (name, size, the snippet under it, the match
+  badge), tap = preview, exactly like the listing.
+- The app runs the same endpoint with the same caps; names decrypt
+  client-side as they already do for listings. The N3 gap (encrypted
+  names at rest) is the same as the server's - phase 2.
+
+## 6. The honest boundary (E2EE, in the UI)
+
+The result view says what it searched: plaintext names and plaintext
+text. An encrypted file can still be *found by its name* (the name is
+plaintext unless N3 is on), but its **contents are never read** - not
+by the server, not by the search. This is not a limitation to hide
+behind a settings page; it is one line under the results.
+
+## 7. Decisions (summary)
+
+1. One endpoint, the listing's row shape - both frontends reuse the
+   renderer they already have.
+2. Plaintext-only content search (section 6); the server never gets
+   keys.
+3. Name match = case-insensitive substring; no regex/fuzzy in v1.
+4. Text kinds = the editor's extension list (`extension_type`), one
+   predicate.
+5. Caps: 1 MiB per file, 1000 files scanned, 3 s, 200 results - and
+   `"truncated"` says when they bit.
+6. Snippet = first match ±80 chars, UTF-8 safe.
+7. N3 (encrypted names at rest): not matched in v1; phase 2 is a
+   client-side index (the clients hold the keys).
+8. The query is view state, not URL state (v1) - no shareable search
+   links yet.
+9. The app gets a pictogram entry and the same endpoint/caps.
+10. Order: name matches before text matches; no scoring.
+
+## 8. Testing
+
+The suite (the fake engine pattern's sibling - HTTP against the real
+server):
+
+- a plaintext `.txt` containing a known word → found with
+  `match: "text"` and a snippet that contains the word;
+- a substring of a plaintext file's name → `match: "name"`;
+- an encrypted file: its **content** word is not found (the boundary),
+  its **name** is found;
+- a text file over `TEXT_MAX_BYTES` → its content word is not found
+  (the size cap);
+- `q` shorter than 2 characters → 400;
+- a folder id in the results behaves like a folder (the dispatch).
+
+The app rides the API contract above; its UI is verified by hand (the
+JVM vectors are crypto, not Compose).
+
+## 9. Size: **M**
+
+The endpoint (the walk, the scan, the caps) plus two frontends (the
+web field and results view, the app search screen), six locales of
+strings on each side, and the suite block. No migration, no new
+dependency.
+
+## 10. Phases
+
+- **Phase 1 (this document):** the endpoint, the web UI, the app UI.
+- **Phase 2:** N3 names - the client-side index (the web and the app
+  already hold the keys; the shape is a follow-up document), plus
+  snippets wherever they fit.
+- **Phase 3 (only if the caps bite in practice):** a plaintext content
+  index rebuilt on write.
