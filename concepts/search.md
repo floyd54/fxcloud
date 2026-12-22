@@ -21,7 +21,9 @@ Non-goals (v1):
 - **No matching of names stored encrypted at rest (N3).** The server
   cannot compare a name it cannot read. Phase 2 brings a client-side
   index (the clients hold the keys).
-- No fuzzy matching, no regex, no stemming, no ranking machinery.
+- No fuzzy matching, no stemming, no ranking machinery - and no regex
+  in v1 (the plan for it is section 7: it ships as phase 2, on the
+  same endpoint, with linear-time matching).
 - No OCR or media transcription; no PDF text extraction (PDF keeps its
   native preview; the editor's text kinds are the searchable ones).
 - No persistent index in v1: one walk per query, under caps. If the
@@ -107,26 +109,63 @@ plaintext unless N3 is on), but its **contents are never read** - not
 by the server, not by the search. This is not a limitation to hide
 behind a settings page; it is one line under the results.
 
-## 7. Decisions (summary)
+## 7. Regex search (the plan - phase 2, not v1)
+
+Regex is the frequent ask. It fits the same endpoint and the same
+caps, so it is a small phase, not a redesign.
+
+- **Where**: the same walk, the same rows. `GET /api/search` gains
+  `mode=regex` (default `substring`); `q` becomes the pattern for both
+  the name and the content match. No second endpoint.
+- **Flavor**: the Rust `regex` crate - the one new dependency this
+  feature adds. It compiles a pattern to a finite automaton and
+  matches in **linear time**: catastrophic backtracking is structurally
+  impossible, so a hostile pattern cannot pin a server thread (the
+  classic ReDoS does not exist in this design). The price is honest
+  and documented: no backreferences and no lookaround - `(?=...)`,
+  `(?!...)`, `\1` fail to compile, and the 400 carries the crate's own
+  message.
+- **Defaults**: unanchored (a pattern finds a substring unless it
+  carries `^`/`$`), case-insensitive like the plain mode, and
+  Unicode-aware (`\w`, `.`, classes follow the crate's Unicode mode).
+- **Validation**: `q` at most 200 characters, compiled **before** the
+  walk; an invalid pattern answers 400 with the compiler's message -
+  the UI shows it under the field, never a silent fallback to
+  substring.
+- **Caps**: unchanged (1 MiB per file, 1000 files, 3 s, 200 results).
+  Linear-time matching makes the per-file cost predictable; the caps
+  bound the bytes.
+- **Snippet**: the match's own span ±80 chars (`Match::start/end`) -
+  a regex snippet shows what the pattern actually caught.
+- **UI**: a small `.*` pill beside the field toggles the mode in both
+  frontends; the state is always visible (the pill stays lit) and
+  never inferred from the pattern's shape - a pattern that merely
+  looks like a substring must not silently become one.
+
+## 8. Decisions (summary)
 
 1. One endpoint, the listing's row shape - both frontends reuse the
    renderer they already have.
 2. Plaintext-only content search (section 6); the server never gets
    keys.
-3. Name match = case-insensitive substring; no regex/fuzzy in v1.
+3. Name match = case-insensitive substring; no fuzzy matching in v1.
 4. Text kinds = the editor's extension list (`extension_type`), one
    predicate.
 5. Caps: 1 MiB per file, 1000 files scanned, 3 s, 200 results - and
    `"truncated"` says when they bit.
 6. Snippet = first match ±80 chars, UTF-8 safe.
-7. N3 (encrypted names at rest): not matched in v1; phase 2 is a
+7. N3 (encrypted names at rest): not matched in v1; phase 3 is a
    client-side index (the clients hold the keys).
 8. The query is view state, not URL state (v1) - no shareable search
    links yet.
 9. The app gets a pictogram entry and the same endpoint/caps.
 10. Order: name matches before text matches; no scoring.
+11. Regex (section 7): the `regex` crate for linear-time matching,
+    `mode=regex` on the same endpoint, compile-before-walk, errors
+    surfaced verbatim.
+12. The mode is explicit (a pill), never inferred from the pattern.
 
-## 8. Testing
+## 9. Testing
 
 The suite (the fake engine pattern's sibling - HTTP against the real
 server):
@@ -139,23 +178,30 @@ server):
 - a text file over `TEXT_MAX_BYTES` → its content word is not found
   (the size cap);
 - `q` shorter than 2 characters → 400;
-- a folder id in the results behaves like a folder (the dispatch).
+- a folder id in the results behaves like a folder (the dispatch);
+- **regex (phase 2):** a pattern no substring search would match
+  (e.g. `^IMG_\d{4}` against names), an invalid pattern → 400 with
+  the compiler's message, and the ReDoS shape `(a+)+$` against a long
+  non-matching input completing inside the budget - the linear-time
+  guarantee as a test, not a claim.
 
 The app rides the API contract above; its UI is verified by hand (the
 JVM vectors are crypto, not Compose).
 
-## 9. Size: **M**
+## 10. Size: **M**
 
 The endpoint (the walk, the scan, the caps) plus two frontends (the
 web field and results view, the app search screen), six locales of
-strings on each side, and the suite block. No migration, no new
-dependency.
+strings on each side, and the suite block. No migration; the regex
+phase adds exactly one dependency (`regex`).
 
-## 10. Phases
+## 11. Phases
 
 - **Phase 1 (this document):** the endpoint, the web UI, the app UI.
-- **Phase 2:** N3 names - the client-side index (the web and the app
+- **Phase 2 (section 7):** regex search - independent of the crypto
+  work, so it can follow v1 directly.
+- **Phase 3:** N3 names - the client-side index (the web and the app
   already hold the keys; the shape is a follow-up document), plus
   snippets wherever they fit.
-- **Phase 3 (only if the caps bite in practice):** a plaintext content
+- **Phase 4 (only if the caps bite in practice):** a plaintext content
   index rebuilt on write.
