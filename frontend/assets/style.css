@@ -279,6 +279,52 @@ tbody tr { cursor: pointer; }
   font-size: 13px;
   cursor: pointer;
 }
+/* The search field (concepts/search.md) dressed as a toolbar control. */
+.search-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.search-wrap .btn-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+.search-wrap .btn-ico svg { width: 16px; height: 16px; }
+#search-input {
+  width: 170px;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+#search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 130, 201, 0.12);
+}
+/* The result rows: the kind as a badge, the context as a second line. */
+.match-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e8f1fb;
+  color: #14639c;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.match-snippet {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+  word-break: break-word;
+}
 .name-cell .meta-mobile { display: none; }
 
 /* Three-dot row menu */

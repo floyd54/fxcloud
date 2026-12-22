@@ -3458,12 +3458,13 @@ perl -0777 -e '
 # the tooltip on desktop and the long-press tooltip on touch.
 ICO_N=$(grep -c 'class="btn-ico"' "$IDX")
 LBL_N=$(grep -c 'class="btn-label"' "$IDX")
-# The view dropdown carries its label in the select itself (the
-# testers' wish: every view at once) - the icon still pairs with text.
+# The view dropdown and the search field carry their text themselves
+# (concepts/search.md): every icon has one of the three as a partner.
 SEL_N=$(grep -c 'id="view-select"' "$IDX")
-[ "$ICO_N" = "9" ] && [ "$((LBL_N + SEL_N))" = "9" ] \
-  && ok "every toolbar button splits icon and label ($ICO_N/$((LBL_N + SEL_N)))" \
-  || bad "icon/label spans: icons=$ICO_N labels=$LBL_N selects=$SEL_N (want 9/9)"
+SRCH_N=$(grep -c 'id="search-input"' "$IDX")
+[ "$ICO_N" = "$((LBL_N + SEL_N + SRCH_N))" ] && [ "$ICO_N" = "10" ] \
+  && ok "every toolbar icon splits into icon and text ($ICO_N = $LBL_N labels + $SEL_N select + $SRCH_N search)" \
+  || bad "icon/label spans: icons=$ICO_N labels=$LBL_N selects=$SEL_N search=$SRCH_N (want 10 = 8+1+1)"
 TF=$(grep -c 'data-i18n-title="files\.\(new\|newFolder\|upload\|uploadFolder\|trash\|emptyTrash\|showHiddenHint\)"' "$IDX")
 TG=$(grep -c 'data-i18n-title="group.newFolder"' "$IDX")
 [ "$TF" = "7" ] && [ "$TG" = "1" ] \
@@ -4837,6 +4838,51 @@ RC=$(reqcode GET "/wopi/files/1?access_token=x" "$JA")
 [ "$RC" = "404" ] \
   && ok "back in plain mode the office routes are gone again" \
   || bad "office routes survived the restart: $RC"
+
+# ---- search: names and plaintext content (concepts/search.md) ----
+note "search: names, plaintext content, and the boundary"
+printf 'the quick brown fox jumps over the lazy dog\n' > "$ROOT/src/searchable.txt"
+up "$JA" "$DOC" searchable.txt >/dev/null
+SID=$(idof "$(req GET "/api/files?parent=$DOC" "$JA")" searchable.txt)
+[ -n "$SID" ] && ok "search fixture uploaded" || bad "search fixture upload"
+# A word that exists only in the content, and a substring of a name.
+SR=$(req GET "/api/search?q=brown%20fox" "$JA")
+echo "$SR" | grep -q '"match":"text"' \
+  && echo "$SR" | grep -q 'jumps over' \
+  && ok "a content word is found with match=text and a snippet" \
+  || bad "content search: $SR"
+SR=$(req GET "/api/search?q=searchab" "$JA")
+echo "$SR" | grep -q '"match":"name"' \
+  && ok "a name substring is found with match=name" \
+  || bad "name search: $SR"
+# The boundary: an encrypted row's contents are never read - its name
+# (plaintext) still matches.
+SR=$(req GET "/api/search?q=KLARTEXT" "$JA")
+echo "$SR" | grep -q '"entries":\[\]' \
+  && ok "encrypted content is not searched (the boundary)" \
+  || bad "encrypted content leaked into results: $SR"
+SR=$(req GET "/api/search?q=geheim" "$JA")
+echo "$SR" | grep -q '"match":"name"' \
+  && ok "an encrypted row is still findable by its name" \
+  || bad "encrypted name search: $SR"
+# The size cap: a text file over 1 MiB is not scanned.
+head -c 1100000 /dev/zero | tr '\0' 'x' > "$ROOT/src/bigtext.txt"
+printf 'needleword' >> "$ROOT/src/bigtext.txt"
+up "$JA" "$DOC" bigtext.txt >/dev/null
+BID=$(idof "$(req GET "/api/files?parent=$DOC" "$JA")" bigtext.txt)
+[ -n "$BID" ] && ok "the oversize fixture uploaded" || bad "oversize fixture upload"
+SR=$(req GET "/api/search?q=needleword" "$JA")
+echo "$SR" | grep -q '"entries":\[\]' \
+  && ok "a text file over the size cap is not scanned" \
+  || bad "size cap: $SR"
+# Below two characters the query is refused; folders are results too.
+RC=$(reqcode GET "/api/search?q=a" "$JA")
+[ "$RC" = "400" ] && ok "one character is refused (400)" || bad "short query: $RC"
+req POST /api/files/folder "$JA" "{\"parent_id\":$DOC,\"name\":\"suchordner\"}" >/dev/null
+SR=$(req GET "/api/search?q=suchord" "$JA")
+echo "$SR" | grep -q '"is_dir":true' \
+  && ok "a folder is a result like any row" \
+  || bad "folder search: $SR"
 
 # ---- install.sh, Dockerfile, --version: the shipped routines ----
 note "one-line install/update and the container build"

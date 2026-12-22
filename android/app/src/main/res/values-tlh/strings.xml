@@ -121,6 +121,12 @@
     <string name="download">tIq</string>
     <string name="download_failed">tIqQo\' moH: %1$s</string>
     <string name="download_saved">nop: %1$s</string>
+    <string name="search_placeholder">Search</string>
+    <string name="search_empty">pagh</string>
+    <string name="search_in_name">pong</string>
+    <string name="search_in_text">Content</string>
+    <string name="search_truncated">Only part of the results fits - refine the query.</string>
+    <string name="search_failed">Search failed: %1$s</string>
     <string name="editor_source">bogh</string>
     <string name="editor_preview">legh</string>
     <string name="no_public_links_for_this_item_yet">natvam yuS ghajbe\'.</string>

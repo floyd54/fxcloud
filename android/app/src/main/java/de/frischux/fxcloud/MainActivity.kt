@@ -91,6 +91,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -199,6 +200,10 @@ private class Preview(
     /** False for a version stand: rotation acts on the current file. */
     val allowRotate: Boolean = true
 )
+
+/** One search result: the row as the listing knows it, plus the two
+ *  keys the search adds - which side matched, and the context line. */
+private class SearchHit(val row: Row, val match: String, val snippet: String?)
 
 /** The office editor's session (concepts/office.md): the file name and
  *  the server's mint (target URL, token, embed flow). `encRow` is set
@@ -397,6 +402,14 @@ class MainActivity : FragmentActivity() {
         registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
             if (uri != null) finishDownload(uri)
         }
+
+    /** The search (concepts/search.md): the field's text, the hits
+     *  (null until a query ran) and the note (empty, truncated, or the
+     *  failure). */
+    private var searchOpen by mutableStateOf(false)
+    private var searchQuery by mutableStateOf("")
+    private var searchResults by mutableStateOf<List<SearchHit>?>(null)
+    private var searchNote by mutableStateOf("")
 
     /** The source picker behind "Add folder pair" (folder sync): the
      *  grant is taken persistently (the rule must read the tree again
@@ -1123,6 +1136,7 @@ class MainActivity : FragmentActivity() {
             // preview still returns to the list it came from.
             editorRow != null -> requestEditorClose()
             versionsOpen -> closeVersions()
+            searchOpen -> closeSearch()
             selection.isNotEmpty() -> selection = emptySet()
             transfer != null -> cancelTransfer()
             step == Step.FILES && history.isNotEmpty() -> {
@@ -5057,6 +5071,7 @@ class MainActivity : FragmentActivity() {
                     versionsOpen && vrow != null -> VersionsUi(vrow)
                     groupsOpen -> GroupsUi()
                     syncOpen -> SyncUi()
+                    searchOpen -> SearchUi()
                     step == Step.LOGIN -> LoginUi()
                     step == Step.PASSPHRASE -> UnlockUi()
                     else -> FilesUi()
@@ -5534,6 +5549,179 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** Open the search screen (the toolbar's pictogram). */
+    private fun openSearch() {
+        searchOpen = true
+        searchQuery = ""
+        searchResults = null
+        searchNote = ""
+    }
+
+    private fun closeSearch() {
+        searchOpen = false
+        searchQuery = ""
+        searchResults = null
+        searchNote = ""
+    }
+
+    /** Run one query (debounced by the field's own button; the server
+     *  walks the tree under the caps - concepts/search.md). */
+    private fun runSearch(q: String) {
+        val c = api ?: return
+        if (q.trim().length < 2) {
+            searchResults = null
+            searchNote = ""
+            return
+        }
+        busy = true
+        notice = null
+        Thread {
+            try {
+                val res = c.search(q)
+                val arr = res.getJSONArray("entries")
+                val hits = ArrayList<SearchHit>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    hits.add(
+                        SearchHit(
+                            Row.from(o),
+                            o.optString("match", "name"),
+                            o.optString("snippet")
+                        )
+                    )
+                }
+                runOnUiThread {
+                    busy = false
+                    searchResults = hits
+                    searchNote =
+                        if (res.optBoolean("truncated")) getString(R.string.search_truncated)
+                        else ""
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    searchResults = emptyList()
+                    searchNote = getString(R.string.search_failed, e.message)
+                }
+            }
+        }.start()
+    }
+
+    /** A hit behaves like the file in its folder: folders open, files
+     *  preview (the search screen stays underneath). */
+    private fun onSearchHit(row: Row) {
+        if (row.isDir) {
+            closeSearch()
+            openFolder(row.id)
+        } else {
+            loadPreview(row)
+        }
+    }
+
+    /** The search screen: the field on top, the hits as the listing's
+     *  rows - name, meta, the context line, and which side matched. */
+    @Composable
+    private fun SearchUi() {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton({ closeSearch() }) { Text(getString(R.string.u2190_back_5)) }
+                OutlinedTextField(
+                    searchQuery,
+                    { searchQuery = it },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(getString(R.string.search_placeholder)) }
+                )
+                IconButton({ runSearch(searchQuery) }, enabled = !busy) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = getString(R.string.search_placeholder),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            searchNote.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    it,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+            val hits = searchResults
+            if (hits != null && hits.isEmpty() && searchNote.isBlank()) {
+                Text(
+                    getString(R.string.search_empty),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+                )
+            }
+            if (hits != null && hits.isNotEmpty()) {
+                LazyColumn(Modifier.weight(1f)) {
+                    items(hits, key = { it.row.id }) { hit -> SearchRow(hit) }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun SearchRow(hit: SearchHit) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { onSearchHit(hit.row) }
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        hit.row.name,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (hit.match == "name") getString(R.string.search_in_name)
+                        else getString(R.string.search_in_text),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .background(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+                val meta = listOf(
+                    formatSize(hit.row.size),
+                    hit.row.modifiedAt?.takeIf { it.isNotBlank() }?.let { formatDate(it) }
+                ).filter { !it.isNullOrBlank() }.joinToString(" · ")
+                Text(
+                    meta,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                )
+                hit.snippet?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        it,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun FilesUi() {
@@ -5595,6 +5783,16 @@ class MainActivity : FragmentActivity() {
                 // The web's hidden-toggle in the toolbar: dot-entries
                 // are off by default, this flips them for the listing
                 // (and the gallery swipe) without a refetch.
+                // The search (concepts/search.md): a picture, like the
+                // rest of the toolbar - the field lives on its own
+                // screen so the list keeps its width.
+                IconButton({ openSearch() }, enabled = !busy) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = getString(R.string.search_placeholder),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 // The toolbar carries pictograms now (field report: the
                 // words "hide, sort, view" together do not fit a phone
                 // width) - the eye says hidden-files just as well.

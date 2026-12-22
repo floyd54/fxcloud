@@ -121,6 +121,12 @@
     <string name="download">Télécharger</string>
     <string name="download_failed">Échec du téléchargement : %1$s</string>
     <string name="download_saved">Enregistré : %1$s</string>
+    <string name="search_placeholder">Rechercher</string>
+    <string name="search_empty">Aucun résultat</string>
+    <string name="search_in_name">Nom de fichier</string>
+    <string name="search_in_text">Contenu</string>
+    <string name="search_truncated">Seuls une partie des résultats tient - affinez la requête.</string>
+    <string name="search_failed">La recherche a échoué : %1$s</string>
     <string name="editor_source">Source</string>
     <string name="editor_preview">Aperçu</string>
     <string name="no_public_links_for_this_item_yet">Pas encore de liens publics pour cet élément.</string>

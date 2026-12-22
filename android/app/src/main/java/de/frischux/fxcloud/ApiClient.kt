@@ -453,6 +453,17 @@ class ApiClient(var baseUrl: String) {
         return JSONObject(reply.body)
     }
 
+    /** GET /api/search?q= - filenames and plaintext full-text across
+     *  every readable root (concepts/search.md). The response carries
+     *  the listing's rows plus `match` ("name"|"text"), `snippet` and
+     *  a `truncated` flag when a cap bit. */
+    fun search(query: String): JSONObject {
+        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val reply = get("/api/search?q=$q")
+        if (reply.code != 200) serverError(reply, "Search")
+        return JSONObject(reply.body)
+    }
+
     /** POST /api/office/enc-source - the decrypted source of an encrypted
      *  row, for the engine to edit (office.md section 16). The server
      *  holds it in memory only, for the editing session. */

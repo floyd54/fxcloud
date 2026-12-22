@@ -762,7 +762,7 @@
     }
   }
 
-  function renderRows(entries) {
+  function renderRows(entries, opts) {
     rawEntries = entries; // the unfiltered listing, for the toggle and sort to repaint
     rowsEl.innerHTML = "";
     // Drop dot-entries unless the toggle is on, then sort what is left, so
@@ -770,6 +770,10 @@
     // what is on screen: selection and the row index handed to shift-select
     // match the rows the user can actually see.
     entries = showHidden ? entries : entries.filter((e) => !e.name.startsWith("."));
+    // Search results keep the server's order (name matches before text
+    // matches - concepts/search.md decision 10); a folder keeps the
+    // view's sort.
+    if (!(opts && opts.keepOrder)) entries = sortEntries(entries);
     entries = sortEntries(entries);
     currentEntries = entries;
     if (entries.length === 0) {
@@ -1408,6 +1412,100 @@
       // decoration only: no banner, no notice
     }
   }
+
+  // The search (concepts/search.md): debounced, from two characters,
+  // the results replace the listing until the field is cleared - and a
+  // result behaves exactly like the file in its folder (the rows carry
+  // the same dispatch). The server walks the tree; the caps, the
+  // plaintext boundary and the name-first order live there, not here.
+  let searchTimer = 0;
+  let searchSeq = 0;
+  let searchActive = false;
+
+  function clearSearch() {
+    if (!searchActive) return;
+    searchActive = false;
+    loadFiles(currentParent).catch((e) => alert(e.message));
+  }
+
+  async function runSearch(q) {
+    const seq = ++searchSeq;
+    let res;
+    try {
+      res = await api("/api/search?q=" + encodeURIComponent(q)).then((r) => r.json());
+    } catch (e) {
+      if (seq === searchSeq) renderSearchNote(t("search.failed"));
+      return;
+    }
+    if (seq !== searchSeq) return;
+    const entries = res.entries || [];
+    // Names at rest (N2): the server cannot match what it only stores
+    // as a blob - decrypt what is decryptable here.
+    await FXEnc.decryptNames(entries, null);
+    if (!entries.length) {
+      renderSearchNote(t("search.empty"));
+      return;
+    }
+    renderSearchResults(entries, !!res.truncated);
+  }
+
+  function renderSearchNote(msg) {
+    searchActive = true;
+    rowsEl.innerHTML =
+      '<tr><td colspan="5"><div class="empty">' + escapeHtml(msg) + "</div></td></tr>";
+    currentEntries = [];
+    renderGrid([]);
+  }
+
+  function renderSearchResults(entries, truncated) {
+    searchActive = true;
+    renderRows(entries, { keepOrder: true });
+    // The badge and the snippet ride on the rows the renderer just
+    // built (matched by data-id).
+    for (const e of entries) {
+      const tr = rowsEl.querySelector('tr[data-id="' + e.id + '"]');
+      if (!tr) continue;
+      const wrap = tr.querySelector(".name-cell > div");
+      if (!wrap) continue;
+      const badge = document.createElement("span");
+      badge.className = "match-badge";
+      badge.textContent = e.match === "name" ? t("search.inName") : t("search.inText");
+      if (wrap.children[0]) wrap.children[0].appendChild(badge);
+      if (e.snippet) {
+        const snip = document.createElement("div");
+        snip.className = "match-snippet";
+        snip.textContent = e.snippet;
+        wrap.insertBefore(snip, wrap.children[1] || null);
+      }
+    }
+    if (truncated) {
+      const note = document.createElement("tr");
+      note.innerHTML =
+        '<td colspan="5"><div class="match-snippet">' +
+        escapeHtml(t("search.truncated")) + "</div></td>";
+      rowsEl.appendChild(note);
+    }
+  }
+
+  const searchInput = document.getElementById("search-input");
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    const q = searchInput.value.trim();
+    if (q.length < 2) {
+      searchSeq++; // a pending request must not land on a cleared field
+      clearSearch();
+      return;
+    }
+    searchTimer = setTimeout(() => runSearch(q), 300);
+  });
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      searchInput.value = "";
+      searchSeq++;
+      clearSearch();
+      searchInput.blur();
+    }
+  });
 
   async function loadFiles(parent) {
     const url = parent == null ? "/api/files" : `/api/files?parent=${parent}`;
@@ -5213,6 +5311,22 @@
   // remembered like Show hidden - and the last listing repaints without
   // a round trip.
   document.getElementById("view-select").addEventListener("change", (e) => {
+    // Switching views answers "show me the folder again" - the query
+    // leaves with it, and the refetch renders for the new view (the
+    // stale results must not show up as tiles).
+    if (searchActive) {
+      document.getElementById("search-input").value = "";
+      searchSeq++;
+      searchActive = false;
+      viewMode = e.target.value;
+      try {
+        window.localStorage.setItem("fxcloud.view", viewMode);
+      } catch (err) {
+        /* private mode: the choice simply does not survive */
+      }
+      loadFiles(currentParent).catch((err) => alert(err.message));
+      return;
+    }
     viewMode = e.target.value;
     try {
       window.localStorage.setItem("fxcloud.view", viewMode);

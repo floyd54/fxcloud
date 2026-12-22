@@ -56,7 +56,7 @@ pub async fn list(
 /// next listing. Failures are swallowed here on purpose: a missing date
 /// just falls back to `modified_at`, while a failed listing would be
 /// felt immediately.
-async fn fill_taken_dates(state: &SharedState, entries: &mut [FileEntry]) {
+pub(crate) async fn fill_taken_dates(state: &SharedState, entries: &mut [FileEntry]) {
     const PROBE_BATCH: usize = 256;
     let mut pending: Vec<(usize, PathBuf, PathBuf, Option<String>, bool)> = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
@@ -721,8 +721,10 @@ pub async fn version_delete(
 /// This table decides the `Content-Type` of `/api/files/preview` and is
 /// mirrored in `previewKind()` in `frontend/assets/app.js`, which decides
 /// whether a click opens the lightbox instead of downloading. The server is
-/// the authority on what actually gets served.
-fn extension_type(name: &str) -> Option<&'static str> {
+/// the authority on what actually gets served. The extension -> mime
+/// decision itself is shared: the upload sniff, the editor's "is this
+/// text" question and the search (concepts/search.md) all ask it.
+pub fn extension_type(name: &str) -> Option<&'static str> {
     let ext = name.rsplit('.').next()?.to_ascii_lowercase();
     Some(match ext.as_str() {
         "png" | "apng" => "image/png",

@@ -8,4 +8,5 @@ pub mod meta;
 pub mod office;
 pub mod passkeys;
 pub mod public;
+pub mod search;
 pub mod shares;

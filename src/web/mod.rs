@@ -195,6 +195,9 @@ pub fn build_router(state: SharedState) -> Router {
         .route("/users", get(routes::auth::list_users))
         // Files
         .route("/files", get(routes::files::list))
+        // concepts/search.md: filenames and plaintext full-text across
+        // every readable root, under the documented caps.
+        .route("/search", get(routes::search::search))
         .route("/files/folder", post(routes::files::create_folder))
         .route("/files/file", post(routes::files::create_file))
         .route("/files/taken", post(routes::files::taken))

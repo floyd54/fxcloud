@@ -27,6 +27,10 @@ with sharing, quotas and version history. New to fxcloud? The
   a lightbox (HTML/SVG sandboxed, byte ranges make media seeking work);
   text files edit in a built-in editor with live Markdown preview
   ([concepts/preview.md](concepts/preview.md)).
+- **Search** - find files by name across everything the account can
+  read, and full-text inside plaintext text files (bounded: the server
+  never reads ciphertext, and the caps say so when they bite)
+  ([concepts/search.md](concepts/search.md)).
 - **Version history** - every content replacement keeps a restorable
   version: download, restore, delete - restoring is itself undoable
   ([concepts/versioning.md](concepts/versioning.md)).
