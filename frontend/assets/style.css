@@ -306,6 +306,23 @@ tbody tr { cursor: pointer; }
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(0, 130, 201, 0.12);
 }
+/* The regex mode pill (concepts/search.md section 7). */
+.search-regex {
+  padding: 6px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.search-regex.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
 /* The result rows: the kind as a badge, the context as a second line. */
 .match-badge {
   display: inline-block;

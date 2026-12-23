@@ -26,6 +26,12 @@ r2d2_sqlite = "0.25"
 argon2 = "0.5"
 rand = "0.8"
 
+# Search in regex mode (concepts/search.md section 7): the crate
+# compiles to a finite automaton and matches in linear time - the one
+# dependency this feature adds, chosen because catastrophic
+# backtracking is structurally impossible with it.
+regex = "1"
+
 # Serialization
 serde = { version = "1", features = ["derive"] }
 

@@ -456,10 +456,12 @@ class ApiClient(var baseUrl: String) {
     /** GET /api/search?q= - filenames and plaintext full-text across
      *  every readable root (concepts/search.md). The response carries
      *  the listing's rows plus `match` ("name"|"text"), `snippet` and
-     *  a `truncated` flag when a cap bit. */
-    fun search(query: String): JSONObject {
+     *  a `truncated` flag when a cap bit. `regex` switches the matcher
+     *  to the crate's linear-time patterns (section 7). */
+    fun search(query: String, regex: Boolean = false): JSONObject {
         val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
-        val reply = get("/api/search?q=$q")
+        val mode = if (regex) "&mode=regex" else ""
+        val reply = get("/api/search?q=$q$mode")
         if (reply.code != 200) serverError(reply, "Search")
         return JSONObject(reply.body)
     }

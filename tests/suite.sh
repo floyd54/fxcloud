@@ -4884,6 +4884,36 @@ echo "$SR" | grep -q '"is_dir":true' \
   && ok "a folder is a result like any row" \
   || bad "folder search: $SR"
 
+# Regex (concepts/search.md section 7): a pattern no substring search
+# would match, content matched by shape not by letters, an invalid
+# pattern with the crate's words, and the ReDoS shape finishing inside
+# the budget instead of pinning a thread.
+printf 'nothing here\n' > "$ROOT/src/IMG_2026_probe.txt"
+up "$JA" "$DOC" IMG_2026_probe.txt >/dev/null
+RG=$(urlencode '^IMG_\d{4}')
+SR=$(req GET "/api/search?q=$RG&mode=regex" "$JA")
+echo "$SR" | grep -q '"match":"name"' \
+  && ok "regex finds what a substring cannot (^IMG_\\d{4})" \
+  || bad "regex name search: $SR"
+RS=$(urlencode 'brown\s+fox')
+SR=$(req GET "/api/search?q=$RS&mode=regex" "$JA")
+echo "$SR" | grep -q '"match":"text"' \
+  && ok "regex matches content by shape (brown\\s+fox)" \
+  || bad "regex content search: $SR"
+RC=$(reqcode GET "/api/search?q=%28%3F%3Dfx%29&mode=regex" "$JA")
+[ "$RC" = "400" ] && ok "an invalid pattern answers 400" || bad "invalid pattern: $RC"
+# The ReDoS shape (a+)+$ against a long non-matching input: on a
+# backtracking engine this explodes, on the regex crate it is linear -
+# the query must simply answer.
+head -c 400000 /dev/zero | tr '\0' 'a' > "$ROOT/src/redos.txt"
+printf 'zz' >> "$ROOT/src/redos.txt"
+up "$JA" "$DOC" redos.txt >/dev/null
+RP=$(urlencode '(a+)+$')
+RC=$(reqcode GET "/api/search?q=$RP&mode=regex" "$JA")
+[ "$RC" = "200" ] \
+  && ok "the ReDoS shape answers instead of hanging (linear time)" \
+  || bad "redos shape: $RC"
+
 # ---- install.sh, Dockerfile, --version: the shipped routines ----
 note "one-line install/update and the container build"
 # --version must answer and exit, not start a server (timeout would fire).

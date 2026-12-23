@@ -410,6 +410,9 @@ class MainActivity : FragmentActivity() {
     private var searchQuery by mutableStateOf("")
     private var searchResults by mutableStateOf<List<SearchHit>?>(null)
     private var searchNote by mutableStateOf("")
+    /** The regex mode (concepts/search.md section 7): explicit, like
+     *  the web's pill - never a guess from the pattern's shape. */
+    private var searchRegex by mutableStateOf(false)
 
     /** The source picker behind "Add folder pair" (folder sync): the
      *  grant is taken persistently (the rule must read the tree again
@@ -5577,7 +5580,7 @@ class MainActivity : FragmentActivity() {
         notice = null
         Thread {
             try {
-                val res = c.search(q)
+                val res = c.search(q, searchRegex)
                 val arr = res.getJSONArray("entries")
                 val hits = ArrayList<SearchHit>(arr.length())
                 for (i in 0 until arr.length()) {
@@ -5635,6 +5638,15 @@ class MainActivity : FragmentActivity() {
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(getString(R.string.search_placeholder)) }
                 )
+                // The regex mode pill (concepts/search.md section 7).
+                TextButton({ searchRegex = !searchRegex }) {
+                    Text(
+                        ".*",
+                        fontWeight = if (searchRegex) FontWeight.Bold else FontWeight.Normal,
+                        color = if (searchRegex) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    )
+                }
                 IconButton({ runSearch(searchQuery) }, enabled = !busy) {
                     Icon(
                         Icons.Default.Search,

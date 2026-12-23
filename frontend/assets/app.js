@@ -1421,6 +1421,9 @@
   let searchTimer = 0;
   let searchSeq = 0;
   let searchActive = false;
+  // The regex mode is explicit (decision 12): a pill, never a guess
+  // from the pattern's shape.
+  let searchRegex = false;
 
   function clearSearch() {
     if (!searchActive) return;
@@ -1430,11 +1433,23 @@
 
   async function runSearch(q) {
     const seq = ++searchSeq;
+    const mode = searchRegex ? "&mode=regex" : "";
     let res;
     try {
-      res = await api("/api/search?q=" + encodeURIComponent(q)).then((r) => r.json());
+      res = await api("/api/search?q=" + encodeURIComponent(q) + mode).then((r) => r.json());
     } catch (e) {
-      if (seq === searchSeq) renderSearchNote(t("search.failed"));
+      if (seq === searchSeq) {
+        // A bad pattern answers with the regex crate's own words
+        // (decision 11): show them, not a generic line.
+        let msg = t("search.failed");
+        try {
+          const body = JSON.parse(String(e.message));
+          if (body && body.error) msg = body.error;
+        } catch (ignored) {
+          /* not JSON - the generic line stays */
+        }
+        renderSearchNote(msg);
+      }
       return;
     }
     if (seq !== searchSeq) return;
@@ -1504,6 +1519,22 @@
       searchSeq++;
       clearSearch();
       searchInput.blur();
+    }
+  });
+
+  const searchRegexBtn = document.getElementById("search-regex");
+  searchRegexBtn.addEventListener("click", () => {
+    searchRegex = !searchRegex;
+    searchRegexBtn.classList.toggle("active", searchRegex);
+    // The mode changed: run the current query again under the new rule
+    // (below the minimum the field simply returns to the folder).
+    clearTimeout(searchTimer);
+    const q = searchInput.value.trim();
+    if (q.length >= 2) {
+      searchTimer = setTimeout(() => runSearch(q), 0);
+    } else {
+      searchSeq++;
+      clearSearch();
     }
   });
 

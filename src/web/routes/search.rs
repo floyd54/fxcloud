@@ -25,6 +25,9 @@ use crate::web::state::SharedState;
 /// The query bounds (concepts/search.md section 3).
 const Q_MIN: usize = 2;
 const Q_MAX: usize = 100;
+/// The regex pattern's own bound (concepts/search.md section 7): a
+/// pattern is code in disguise, so it gets a length too.
+const PATTERN_MAX: usize = 200;
 /// Content search is capped hard: a personal collection is walked, not
 /// indexed, so one query reads at most this much per file and this
 /// many files, for this long - and says so when a cap bites.
@@ -37,6 +40,73 @@ const SNIPPET_PAD: usize = 80;
 #[derive(Deserialize)]
 pub struct SearchQuery {
     pub q: String,
+    /// `substring` (default) or `regex` - explicit, never inferred
+    /// from the pattern's shape (decision 12).
+    pub mode: Option<String>,
+}
+
+/// What one query matches with. Both variants are case-insensitive and
+/// unanchored: a regex finds a substring unless it carries `^`/`$`,
+/// exactly like the plain mode.
+enum Matcher {
+    Substring { needle: String, lower: String },
+    Regex(regex::Regex),
+}
+
+impl Matcher {
+    fn new(q: &str, mode: &str) -> Result<Matcher, AppError> {
+        match mode {
+            "substring" => {
+                if q.chars().count() > Q_MAX {
+                    return Err(AppError::BadRequest("search query is too long".into()));
+                }
+                Ok(Matcher::Substring {
+                    needle: q.to_string(),
+                    lower: q.to_lowercase(),
+                })
+            }
+            "regex" => {
+                if q.chars().count() > PATTERN_MAX {
+                    return Err(AppError::BadRequest("pattern is too long".into()));
+                }
+                // Compile before the walk: an invalid pattern costs one
+                // error, not a traversal. The crate's message travels
+                // verbatim (decision 11).
+                regex::RegexBuilder::new(q)
+                    .case_insensitive(true)
+                    .build()
+                    .map(Matcher::Regex)
+                    .map_err(|e| AppError::BadRequest(format!("invalid pattern: {e}")))
+            }
+            _ => Err(AppError::BadRequest(
+                "mode must be substring or regex".into(),
+            )),
+        }
+    }
+
+    fn name_match(&self, name: &str) -> bool {
+        match self {
+            Matcher::Substring { lower, .. } => name.to_lowercase().contains(lower),
+            Matcher::Regex(r) => r.is_match(name),
+        }
+    }
+
+    /// The content match with its span (the snippet shows what was
+    /// actually caught). The substring variant prefers the exact-case
+    /// offset, the folded one is a fallback.
+    fn content_match(&self, text: &str) -> Option<(usize, usize)> {
+        match self {
+            Matcher::Substring { needle, lower } => text
+                .find(needle)
+                .map(|s| (s, s + needle.len()))
+                .or_else(|| {
+                    text.to_lowercase()
+                        .find(lower)
+                        .map(|s| (s, s + lower.len()))
+                }),
+            Matcher::Regex(r) => r.find(text).map(|m| (m.start(), m.end())),
+        }
+    }
 }
 
 /// GET /api/search?q=... - find files by name (and, for plaintext text
@@ -47,16 +117,12 @@ pub async fn search(
     Query(q): Query<SearchQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let needle = q.q.trim();
-    let len = needle.chars().count();
-    if len < Q_MIN {
+    if needle.chars().count() < Q_MIN {
         return Err(AppError::BadRequest(
             "search needs at least 2 characters".into(),
         ));
     }
-    if len > Q_MAX {
-        return Err(AppError::BadRequest("search query is too long".into()));
-    }
-    let lower = needle.to_lowercase();
+    let matcher = Matcher::new(needle, q.mode.as_deref().unwrap_or("substring"))?;
     let started = Instant::now();
 
     // Every root the root listing shows, then everything readable
@@ -92,7 +158,7 @@ pub async fn search(
                 truncated = true;
                 break 'roots;
             }
-            if e.name.to_lowercase().contains(&lower) {
+            if matcher.name_match(&e.name) {
                 name_hits.push(e);
                 continue;
             }
@@ -123,14 +189,8 @@ pub async fn search(
                 continue;
             }
             let text = String::from_utf8_lossy(&buf);
-            // Exact case first (the offset is then exact), the folded
-            // copy as the fallback (its offset is snapped to char
-            // boundaries in the snippet).
-            let pos = text
-                .find(needle)
-                .or_else(|| text.to_lowercase().find(&lower));
-            if let Some(pos) = pos {
-                text_hits.push((e, snippet_of(&text, pos)));
+            if let Some((start, end)) = matcher.content_match(&text) {
+                text_hits.push((e, snippet_of(&text, start, end)));
             }
         }
     }
@@ -181,27 +241,30 @@ fn row_json(e: &FileEntry, kind: &str, snippet: Option<&str>) -> serde_json::Val
     v
 }
 
-/// The match's context: up to SNIPPET_PAD bytes either side, cut on
-/// char boundaries - a lowercased offset can drift a little for
-/// non-ASCII, and a snippet is never split mid-codepoint.
-fn snippet_of(text: &str, pos: usize) -> String {
+/// The match's context: the span itself plus up to SNIPPET_PAD bytes
+/// on either side, cut on char boundaries - a lowercased offset can
+/// drift a little for non-ASCII, and a snippet is never split
+/// mid-codepoint.
+fn snippet_of(text: &str, start: usize, end: usize) -> String {
     let bytes = text.as_bytes();
-    let mut start = pos.min(bytes.len()).saturating_sub(SNIPPET_PAD);
-    while start < pos && !text.is_char_boundary(start) {
-        start += 1;
+    let len = bytes.len();
+    let end = end.min(len);
+    let mut from = start.min(end).saturating_sub(SNIPPET_PAD);
+    while from < start && !text.is_char_boundary(from) {
+        from += 1;
     }
-    let mut end = (pos.saturating_add(SNIPPET_PAD)).min(bytes.len());
-    while end > pos && end > start && !text.is_char_boundary(end) {
-        end -= 1;
+    let mut to = end.saturating_add(SNIPPET_PAD).min(len);
+    while to > end && to > from && !text.is_char_boundary(to) {
+        to -= 1;
     }
     let mut out = String::new();
-    if start > 0 {
+    if from > 0 {
         out.push_str("...");
     }
-    if start < end {
-        out.push_str(&text[start..end]);
+    if from < to {
+        out.push_str(&text[from..to]);
     }
-    if end < bytes.len() {
+    if to < len {
         out.push_str("...");
     }
     out
