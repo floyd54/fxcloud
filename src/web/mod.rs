@@ -198,6 +198,10 @@ pub fn build_router(state: SharedState) -> Router {
         // concepts/search.md: filenames and plaintext full-text across
         // every readable root, under the documented caps.
         .route("/search", get(routes::search::search))
+        // The client's index build and its encrypted home (section 12).
+        .route("/search/tree", get(routes::search::tree))
+        .route("/search/index", get(routes::search::index_get))
+        .route("/search/index", put(routes::search::index_put))
         .route("/files/folder", post(routes::files::create_folder))
         .route("/files/file", post(routes::files::create_file))
         .route("/files/taken", post(routes::files::taken))

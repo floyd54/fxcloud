@@ -1927,6 +1927,49 @@
   }
 
   /**
+   * The search index's envelope (concepts/search.md section 12): the
+   * plaintext index sealed under a dedicated child key of the root and
+   * wrapped inside a small JSON envelope the server can store as-is.
+   * The AAD is a fixed id (0) - the index is not a row, it borrows
+   * the container format.
+   */
+  const INDEX_ID = 0;
+
+  /** Seal an index. A previous envelope's key is reused, so rebuilds
+   *  keep one record valid across saves (rotation re-wraps, nothing
+   *  re-encrypts). */
+  async function encryptIndex(plain, previousEnvelope) {
+    if (state.status !== "unlocked") throw new Error(t("enc.err.open"));
+    let key = null;
+    if (previousEnvelope) {
+      try {
+        const prev =
+          typeof previousEnvelope === "string"
+            ? JSON.parse(previousEnvelope)
+            : previousEnvelope;
+        key = await FX().unwrapChildKey(state.session.rootKey, INDEX_ID, prev.rec);
+      } catch (e) {
+        key = null; // a foreign or broken envelope: a fresh key, the old blob dies
+      }
+    }
+    if (!key) key = FX().randomBytes(32);
+    const out = await heavy("encryptBytes", [INDEX_ID, key, plain], [plain.buffer]);
+    const rec = await FX().wrapChildKey(state.session.rootKey, INDEX_ID, key);
+    return JSON.stringify({ v: 1, rec: rec, idx: b64url(out.bytes) });
+  }
+
+  /** Open an index envelope back into its plaintext bytes. */
+  async function decryptIndex(envelope) {
+    if (state.status !== "unlocked") throw new Error(t("enc.err.open"));
+    const env =
+      typeof envelope === "string" ? JSON.parse(envelope) : envelope;
+    const key = await FX().unwrapChildKey(state.session.rootKey, INDEX_ID, env.rec);
+    const bytes = b64urlDecode(env.idx);
+    const out = await heavy("decryptBytes", [INDEX_ID, key, bytes], [bytes.buffer]);
+    return out.bytes;
+  }
+
+  /**
    * Read an encrypted row back as text for the editor.
    *
    * `/api/files/preview` refuses ciphertext outright - it has no plaintext
@@ -2174,6 +2217,8 @@
     download: download,
     previewBlob: previewBlob,
     encryptOfficeResult: encryptOfficeResult,
+    encryptIndex: encryptIndex,
+    decryptIndex: decryptIndex,
     // capture dates of decrypted/uploaded plaintext (the timeline's
     // taken_at for encrypted rows)
     captureDateOf: captureDateOf,

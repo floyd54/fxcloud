@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
@@ -300,6 +300,23 @@ impl Db {
     /// folders (badged) and incoming share mounts; a foreign parent folder
     /// is listed when a covering share grants READ, a group folder whenever
     /// the requester is a member with READ.
+    /// The newest write anywhere in the tree: the freshness stamp for
+    /// the search index (concepts/search.md section 12). A client
+    /// whose index is older rebuilds; a change outside the account's
+    /// readable set also moves the stamp, and a needless rebuild is
+    /// cheaper than a stale result.
+    pub async fn newest_modified_at(&self) -> Result<DateTime<Utc>, AppError> {
+        self.run(move |conn| {
+            let at: Option<String> =
+                conn.query_row("SELECT MAX(modified_at) FROM files", [], |r| r.get(0))?;
+            match at {
+                Some(s) => Ok(parse_ts(&s, 0)?),
+                None => Ok(Utc::now()),
+            }
+        })
+        .await
+    }
+
     pub async fn list_children(
         &self,
         user_id: i64,

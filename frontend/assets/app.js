@@ -1435,8 +1435,11 @@
     const seq = ++searchSeq;
     const mode = searchRegex ? "&mode=regex" : "";
     let res;
+    let treeStamp = "";
     try {
-      res = await api("/api/search?q=" + encodeURIComponent(q) + mode).then((r) => r.json());
+      const raw = await api("/api/search?q=" + encodeURIComponent(q) + mode);
+      treeStamp = raw.headers.get("X-Tree-Stamp") || "";
+      res = await raw.json();
     } catch (e) {
       if (seq === searchSeq) {
         // A bad pattern answers with the regex crate's own words
@@ -1457,11 +1460,234 @@
     // Names at rest (N2): the server cannot match what it only stores
     // as a blob - decrypt what is decryptable here.
     await FXEnc.decryptNames(entries, null);
-    if (!entries.length) {
+
+    // The index half (section 12): what the walk cannot see - encrypted
+    // content and N3 names - answered locally from the account's own
+    // ciphertext. Optional: any failure leaves the walk's answer alone.
+    let idxNames = [];
+    let idxTexts = [];
+    let idxPartial = false;
+    if (FXEnc.unlocked()) {
+      try {
+        await ensureSearchIndex(treeStamp);
+        const m = matchSearchIndex(q, searchRegex);
+        idxNames = m.names;
+        idxTexts = m.texts;
+        idxPartial = !!(SearchIndex.plain && SearchIndex.plain.partial);
+      } catch (e) {
+        /* the index is a bonus; the walk already answered */
+      }
+    }
+
+    // Name matches first, then text matches - one order, two sources,
+    // deduplicated by id (a plaintext row can match in both).
+    const seen = new Set();
+    const merged = [];
+    for (const src of [
+      entries.filter((e) => e.match === "name"),
+      idxNames,
+      entries.filter((e) => e.match === "text"),
+      idxTexts,
+    ]) {
+      for (const e of src) {
+        if (seen.has(e.id)) continue;
+        seen.add(e.id);
+        merged.push(e);
+      }
+    }
+
+    if (!merged.length) {
       renderSearchNote(t("search.empty"));
       return;
     }
-    renderSearchResults(entries, !!res.truncated);
+    renderSearchResults(merged, !!res.truncated, idxPartial);
+  }
+
+  // ---------- the encrypted search index (concepts/search.md section 12) ----------
+  // The client builds it (the whole readable tree plus the text it can
+  // read), seals it under the account's root key, and the server stores
+  // ciphertext it cannot read. Freshness is the stamp: a search carries
+  // the tree's newest write, an older index rebuilds in the background
+  // while this search uses what is loaded. The concept's per-write
+  // increment is the refinement; the stamp is what makes a rebuild
+  // correct on its own.
+  const SearchIndex = {
+    plain: null, // {v, partial, rows:[], texts:{}} once opened
+    envelope: null, // the ciphertext, as the server gave it
+    stamp: "", // the tree stamp of the last PUT/GET
+    building: false,
+  };
+  const INDEX_TEXT_MAX = 1024 * 1024; // the server's scan rule, mirrored
+  const INDEX_BUDGET = 10 * 1024 * 1024; // plaintext budget; the sealed blob stays under the server's 16 MiB
+
+  /** One row's text: the server's `text` flag decides (one predicate),
+   *  plaintext through the preview endpoint, encrypted through the
+   *  vault. An unreadable file is not a build failure. */
+  async function readIndexText(e) {
+    try {
+      if (e.enc_version > 0) return await FXEnc.readText(e);
+      return await api("/api/files/preview?id=" + e.id).then((r) => r.text());
+    } catch (err) {
+      return null;
+    }
+  }
+
+  async function fetchIndexEnvelope() {
+    try {
+      const r = await fetch("/api/search/index", { credentials: "same-origin" });
+      if (!r.ok) return null;
+      return {
+        env: await r.text(),
+        stamp: r.headers.get("X-Tree-Stamp") || "",
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** The plaintext index: the whole readable tree, plus the text of
+   *  every text row within the budget (beyond it the index says so). */
+  async function buildIndexPlain() {
+    const tree = await api("/api/search/tree").then((r) => r.json());
+    const rows = tree.entries || [];
+    await FXEnc.decryptNames(rows, null);
+    const texts = {};
+    let used = 0;
+    let partial = false;
+    for (const e of rows) {
+      if (!e.text || e.is_dir || e.size > INDEX_TEXT_MAX) continue;
+      if (used + e.size > INDEX_BUDGET) {
+        partial = true;
+        break;
+      }
+      const text = await readIndexText(e);
+      if (text != null) {
+        texts[e.id] = text;
+        used += e.size;
+      }
+    }
+    return JSON.stringify({
+      v: 1,
+      built_at: Date.now(),
+      partial: partial,
+      rows: rows,
+      texts: texts,
+    });
+  }
+
+  /** Seal and store; the local copy stays usable even when the PUT is
+   *  refused (too big for the server's ceiling - the session keeps
+   *  searching, the server keeps nothing new). */
+  async function rebuildSearchIndex(previousEnvelope) {
+    const plain = await buildIndexPlain();
+    const env = await FXEnc.encryptIndex(plain, previousEnvelope);
+    SearchIndex.plain = JSON.parse(plain);
+    SearchIndex.envelope = env;
+    try {
+      const r = await fetch("/api/search/index", {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        credentials: "same-origin",
+        body: env,
+      });
+      if (r.ok) {
+        const body = await r.json();
+        SearchIndex.stamp = body.stamp || "";
+      }
+    } catch (e) {
+      /* the local copy still answers this session */
+    }
+  }
+
+  /** A usable index for this session: fetch it, build it when missing,
+   *  rebuild in the background when the tree moved on. */
+  async function ensureSearchIndex(treeStamp) {
+    if (!FXEnc.unlocked() || SearchIndex.building) return;
+    if (!SearchIndex.plain) {
+      SearchIndex.building = true;
+      try {
+        const got = await fetchIndexEnvelope();
+        if (got && got.env) {
+          SearchIndex.envelope = got.env;
+          SearchIndex.stamp = got.stamp;
+          const bytes = await FXEnc.decryptIndex(got.env);
+          SearchIndex.plain = JSON.parse(new TextDecoder().decode(bytes));
+        } else {
+          await rebuildSearchIndex(null);
+        }
+      } finally {
+        SearchIndex.building = false;
+      }
+      return;
+    }
+    if (treeStamp && SearchIndex.stamp < treeStamp) {
+      // Stale: rebuild behind this search (it answers from the loaded
+      // copy); the next query sees the fresh one.
+      SearchIndex.building = true;
+      rebuildSearchIndex(SearchIndex.envelope)
+        .catch(() => {})
+        .finally(() => {
+          SearchIndex.building = false;
+        });
+    }
+  }
+
+  /** Match a query against the loaded index: the walk's semantics
+   *  (case-insensitive, unanchored; regex in JS). The walk's Rust
+   *  validation already passed, and a JS-syntax surprise simply
+   *  yields nothing here - the walk's answer stands. */
+  function matchSearchIndex(q, regex) {
+    const index = SearchIndex.plain;
+    const names = [];
+    const texts = [];
+    if (!index) return { names: names, texts: texts };
+    let lower = null;
+    let re = null;
+    if (regex) {
+      try {
+        re = new RegExp(q, "i");
+      } catch (e) {
+        return { names: names, texts: texts };
+      }
+    } else {
+      lower = q.toLowerCase();
+    }
+    const nameHit = (s) => (regex ? re.test(s || "") : (s || "").toLowerCase().includes(lower));
+    const contentHit = (s) => {
+      if (regex) {
+        const m = re.exec(s);
+        return m ? { start: m.index, end: m.index + m[0].length } : null;
+      }
+      const at = s.toLowerCase().indexOf(lower);
+      return at < 0 ? null : { start: at, end: at + lower.length };
+    };
+    for (const row of index.rows) {
+      if (nameHit(row.name)) {
+        names.push({ ...row, match: "name", snippet: null });
+        continue;
+      }
+      if (!row.text || row.is_dir) continue;
+      const hay = index.texts[row.id];
+      if (!hay) continue;
+      const at = contentHit(hay);
+      if (at) texts.push({ ...row, match: "text", snippet: snippetAround(hay, at.start, at.end) });
+    }
+    return { names: names, texts: texts };
+  }
+
+  /** The match's context (the server's rule, ported): up to 80
+   *  characters either side, never splitting a surrogate pair. */
+  function snippetAround(text, start, end) {
+    const clamp = (i) => {
+      let k = Math.max(0, Math.min(i, text.length));
+      // Never land between the halves of a surrogate pair.
+      const c = text.charCodeAt(k);
+      if (c >= 0xdc00 && c <= 0xdfff) k -= 1;
+      return k;
+    };
+    const from = clamp(start - 80);
+    const to = clamp(end + 80);
+    return (from > 0 ? "..." : "") + text.slice(from, to) + (to < text.length ? "..." : "");
   }
 
   function renderSearchNote(msg) {
@@ -1472,7 +1698,7 @@
     renderGrid([]);
   }
 
-  function renderSearchResults(entries, truncated) {
+  function renderSearchResults(entries, truncated, indexPartial) {
     searchActive = true;
     renderRows(entries, { keepOrder: true });
     // The badge and the snippet ride on the rows the renderer just
@@ -1493,11 +1719,12 @@
         wrap.insertBefore(snip, wrap.children[1] || null);
       }
     }
-    if (truncated) {
+    if (truncated || indexPartial) {
       const note = document.createElement("tr");
       note.innerHTML =
         '<td colspan="5"><div class="match-snippet">' +
-        escapeHtml(t("search.truncated")) + "</div></td>";
+        escapeHtml(truncated ? t("search.truncated") : t("search.indexPartial")) +
+        "</div></td>";
       rowsEl.appendChild(note);
     }
   }

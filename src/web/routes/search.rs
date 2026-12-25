@@ -10,7 +10,9 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use axum::extract::{Query, State};
+use axum::extract::{Query, Request, State};
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
@@ -36,6 +38,9 @@ const TEXT_SCAN_MAX: usize = 1000;
 const BUDGET: Duration = Duration::from_secs(3);
 const RESULT_MAX: usize = 200;
 const SNIPPET_PAD: usize = 80;
+/// The encrypted index's ceiling (section 12): above it the client
+/// gets a 413 with words, never a silent truncation of its own data.
+const INDEX_MAX_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Deserialize)]
 pub struct SearchQuery {
@@ -115,7 +120,7 @@ pub async fn search(
     State(state): State<SharedState>,
     user: AuthUser,
     Query(q): Query<SearchQuery>,
-) -> Result<Json<serde_json::Value>, AppError> {
+) -> Result<Response, AppError> {
     let needle = q.q.trim();
     if needle.chars().count() < Q_MIN {
         return Err(AppError::BadRequest(
@@ -229,7 +234,18 @@ pub async fn search(
         }
     }
 
-    Ok(Json(json!({ "entries": entries, "truncated": truncated })))
+    // The freshness signal (section 12): the tree's newest write, so a
+    // client can tell whether its index is older than the truth.
+    let stamp = state.db.newest_modified_at().await?;
+    let mut response = Json(json!({ "entries": entries, "truncated": truncated })).into_response();
+    response.headers_mut().insert(
+        "X-Tree-Stamp",
+        stamp
+            .to_rfc3339()
+            .parse()
+            .unwrap_or_else(|_| header::HeaderValue::from_static("")),
+    );
+    Ok(response)
 }
 
 /// The listing's row, plus the two keys the search adds (the frontends
@@ -268,4 +284,122 @@ fn snippet_of(text: &str, start: usize, end: usize) -> String {
         out.push_str("...");
     }
     out
+}
+
+/// Where an account's index lives: ciphertext under the data dir, out
+/// of the file tree on purpose (no quota, no versions, no trash -
+/// section 12).
+fn index_paths(state: &SharedState, user_id: i64) -> (std::path::PathBuf, std::path::PathBuf) {
+    let dir = state.config.data_dir.join("search-index");
+    (
+        dir.join(format!("{user_id}.fxidx")),
+        dir.join(format!("{user_id}.stamp")),
+    )
+}
+
+/// GET /api/search/tree - every readable row, for the client's index
+/// build (section 12): the same walk as the search, without the
+/// matching. The rows carry what the index needs to answer without
+/// asking the server again (metadata for every hit).
+pub async fn tree(
+    State(state): State<SharedState>,
+    user: AuthUser,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let roots = state.db.list_children(user.id(), None).await?;
+    let mut seen: HashSet<i64> = HashSet::new();
+    let mut entries: Vec<FileEntry> = Vec::new();
+    for root in roots {
+        if !seen.insert(root.id) {
+            continue;
+        }
+        entries.push(root.clone());
+        if root.is_dir {
+            for (_, e) in state.db.readable_subtree(user.id(), root.id).await? {
+                if seen.insert(e.id) {
+                    entries.push(e);
+                }
+            }
+        }
+    }
+    fill_taken_dates(&state, &mut entries).await;
+    // The text flag rides along: the index build must use the server's
+    // "is this a text file" decision (extension_type), not a second
+    // list in the client (one predicate, one truth).
+    let rows: Vec<serde_json::Value> = entries
+        .iter()
+        .map(|e| {
+            let mut v = serde_json::to_value(e).unwrap_or(serde_json::Value::Null);
+            v["text"] = json!(extension_type(&e.name)
+                .map(|m| m.starts_with("text/"))
+                .unwrap_or(false));
+            v
+        })
+        .collect();
+    Ok(Json(json!({ "entries": rows })))
+}
+
+/// GET /api/search/index - the account's encrypted index: ciphertext
+/// the server cannot read, plus the tree stamp that tells the client
+/// when to rebuild. 404 before the first PUT.
+pub async fn index_get(
+    State(state): State<SharedState>,
+    user: AuthUser,
+) -> Result<Response, AppError> {
+    let (blob, stamp_path) = index_paths(&state, user.id());
+    if !blob.exists() {
+        return Err(AppError::NotFound);
+    }
+    let bytes = tokio::fs::read(&blob)
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("reading the search index: {e}")))?;
+    let stamp = tokio::fs::read_to_string(&stamp_path)
+        .await
+        .unwrap_or_default();
+    let response = Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .header("X-Tree-Stamp", stamp.trim())
+        .body(axum::body::Body::from(bytes))
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("building the index response: {e}")))?;
+    Ok(response.into_response())
+}
+
+/// PUT /api/search/index - store the client-built index (bounded) and
+/// stamp it with the tree's newest write. The client re-encrypts on
+/// every save; the server holds ciphertext and a timestamp, nothing
+/// else.
+pub async fn index_put(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    request: Request,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let bytes = axum::body::to_bytes(request.into_body(), INDEX_MAX_BYTES + 1)
+        .await
+        .map_err(|_| {
+            AppError::PayloadTooLarge(format!(
+                "the index is larger than {} MiB - too much text to index",
+                INDEX_MAX_BYTES / (1024 * 1024)
+            ))
+        })?;
+    if bytes.len() > INDEX_MAX_BYTES {
+        return Err(AppError::PayloadTooLarge(format!(
+            "the index is larger than {} MiB - too much text to index",
+            INDEX_MAX_BYTES / (1024 * 1024)
+        )));
+    }
+    let at = state.db.newest_modified_at().await?;
+    let (blob, stamp_path) = index_paths(&state, user.id());
+    if let Some(parent) = blob.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("creating the index dir: {e}")))?;
+    }
+    tokio::fs::write(&blob, &bytes)
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("writing the search index: {e}")))?;
+    tokio::fs::write(&stamp_path, at.to_rfc3339())
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("writing the index stamp: {e}")))?;
+    Ok(Json(json!({ "ok": true, "stamp": at.to_rfc3339() })))
 }

@@ -4914,6 +4914,47 @@ RC=$(reqcode GET "/api/search?q=$RP&mode=regex" "$JA")
   && ok "the ReDoS shape answers instead of hanging (linear time)" \
   || bad "redos shape: $RC"
 
+# The index's host half (section 12): the tree with the server's text
+# flag, the blob's round-trip, the freshness stamp, 404 before the
+# first PUT, and the ceiling that answers 413.
+TR=$(req GET "/api/search/tree" "$JA")
+echo "$TR" | grep -q '"text":' \
+  && ok "the tree carries the server's text flag" \
+  || bad "tree: ${TR:0:160}"
+RC=$(reqcode GET "/api/search/index" "$JA")
+[ "$RC" = "404" ] && ok "no index yet answers 404" || bad "index before PUT: $RC"
+printf 'opaque-index-bytes' > "$ROOT/idx.bin"
+RC=$(curl -s -o /dev/null -w '%{http_code}' -b "$JA" -X PUT \
+  -H 'Content-Type: application/octet-stream' --data-binary "@$ROOT/idx.bin" \
+  "$BASE/api/search/index")
+[ "$RC" = "200" ] && ok "the client stores its index (PUT 200)" || bad "index PUT: $RC"
+IDX=$(req GET "/api/search/index" "$JA")
+[ "$IDX" = "opaque-index-bytes" ] \
+  && ok "the index comes back byte-identical" \
+  || bad "index GET: [$IDX]"
+STAMP=$(curl -sD - -o /dev/null -b "$JA" "$BASE/api/search/index" \
+  | tr -d '\r' | grep -i '^x-tree-stamp:' | cut -d' ' -f2)
+[ -n "$STAMP" ] && ok "the index carries the tree stamp" || bad "no stamp header"
+# A write moves the tree: the next PUT gets a newer stamp.
+sleep 1
+printf 'after-write' > "$ROOT/src/after-write.txt"
+up "$JA" "$DOC" after-write.txt >/dev/null
+RC=$(curl -s -o /dev/null -w '%{http_code}' -b "$JA" -X PUT \
+  -H 'Content-Type: application/octet-stream' --data-binary "@$ROOT/idx.bin" \
+  "$BASE/api/search/index")
+NEWSTAMP=$(curl -sD - -o /dev/null -b "$JA" "$BASE/api/search/index" \
+  | tr -d '\r' | grep -i '^x-tree-stamp:' | cut -d' ' -f2)
+[ "$RC" = "200" ] && [ "$NEWSTAMP" \> "$STAMP" ] \
+  && ok "a write moves the stamp (the index knows it is stale)" \
+  || bad "stamp: [$STAMP] -> [$NEWSTAMP] (PUT $RC)"
+# The ceiling: above 16 MiB the server refuses with 413, never a
+# silent truncation of the client's own data.
+head -c 17000000 /dev/zero > "$ROOT/bigidx.bin"
+RC=$(curl -s -o /dev/null -w '%{http_code}' -b "$JA" -X PUT \
+  -H 'Content-Type: application/octet-stream' --data-binary "@$ROOT/bigidx.bin" \
+  "$BASE/api/search/index")
+[ "$RC" = "413" ] && ok "an oversized index is refused (413)" || bad "413: $RC"
+
 # ---- install.sh, Dockerfile, --version: the shipped routines ----
 note "one-line install/update and the container build"
 # --version must answer and exit, not start a server (timeout would fire).
