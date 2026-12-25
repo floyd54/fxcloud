@@ -205,3 +205,53 @@ phase adds exactly one dependency (`regex`).
   snippets wherever they fit.
 - **Phase 4 (only if the caps bite in practice):** a plaintext content
   index rebuilt on write.
+
+## 12. The encrypted search index (phase 3 plan)
+
+The field's idea, and a good one: **build the index on the client,
+store it server-side as an encrypted blob.** The server keeps
+ciphertext it cannot read; the client holds the key and searches
+locally. This closes the phase-3 gap (N3 names and encrypted content)
+without the server ever seeing a key.
+
+- **What is in it.** The plaintext of the searchable set - the same
+  rule the server-side scan uses (text kinds, size-capped) - plus a
+  row for every readable entry: id, name, parent, size, modified,
+  is_dir. Raw text, not an inverted index: an inverted index would be
+  smaller but would break regex (section 7 promises it), and at this
+  scale the trade is free - measured on the box: 79 encrypted text
+  files, **0.8 MB** of indexable text. Cap the blob at 16 MB and
+  answer 413 with "too much text to index" above it (honest, not
+  silent).
+- **Where it lives.** A dedicated per-account blob, not a file-tree
+  row: it must not count against quota, must not appear in listings,
+  must not grow versions or land in the trash. `GET`/`PUT
+  /api/search/index`, session-authenticated, stored under the data
+  directory keyed by account.
+- **Which key.** The account's root key - the same chain both
+  clients already hold - with the index sealed under a dedicated
+  child key wrapped under it (the 5.4 pattern: a rotation re-wraps
+  the record without re-encrypting the blob). The root key already
+  unlocks every file; the index adds no new secret.
+- **Freshness: incremental.** Every write the client performs
+  (upload, editor save, office save-back, rename, delete) updates its
+  entry in the same flow - the client knows the change as it makes
+  it. The server stamps each `PUT` with the tree's newest
+  `modified_at` (it can read that) and `GET` returns the stamp; a
+  client whose index is older than the tree rebuilds in the
+  background. First build is seconds at this scale.
+- **Who searches it.** The same account, merged with the walk: the
+  server-side search answers what it can (fresh, plaintext) and the
+  index answers the rest (encrypted, stamped), deduplicated by id.
+  One query, two honest sources.
+- **Shares.** An index is per-account over what *that* account can
+  read: a sharee builds their own from their own keys. Duplicated
+  storage across accounts is fine - it is their quota and their
+  ciphertext.
+- **Format.** Versioned (`fxidx1` header + the built_at stamp), the
+  same bytes in web and app; the detailed layout is the phase-3 spec
+  and grows with it.
+- **Testing.** The suite pins the host half (PUT/GET, the stamp, the
+  413, the session gate); the client half rides the crypto harness
+  (a fixture index round-trips and a search over it finds a word the
+  server cannot see).
