@@ -2219,6 +2219,50 @@ restart_server || { bad "server did not restart after the budget test"; exit 1; 
   && ok "a restart clears the counters (memory-only, like the auth limiter)" \
   || bad "still blocked after a restart"
 
+# ---- the password door (public_links.md section 14) -------------
+note "public links: an optional password gates the visitor session"
+PASS1=$(req POST /api/links "$JA" "{\"file_id\":$PUB,\"permissions\":1,\"expiry_mode\":\"never\",\"password\":\"geheim123\"}")
+PTOK=$(jget "$PASS1" token)
+PID=$(jget "$PASS1" link.id)
+[ -n "$PTOK" ] && [ "$(jget "$PASS1" link.has_password)" = "1" ] \
+  && ok "a link mints with a password (the overview says so)" \
+  || bad "mint with password: $PASS1"
+: > "$ROOT/pwjar"
+BODY=$(req GET "/api/public/$PTOK/meta" "$ROOT/pwjar")
+[ "$(reqcode GET "/api/public/$PTOK/meta" "$ROOT/pwjar")" = "401" ] \
+  && echo "$BODY" | grep -q '"code":"password_required"' \
+  && ok "the token alone does not open it (401 password_required)" \
+  || bad "gate: $BODY"
+# The right password sets the scoped cookie; with it the doors open.
+rm -f "$ROOT/pjar"
+RC=$(curl -s -o /dev/null -w '%{http_code}' -c "$ROOT/pjar" -X POST \
+  -H 'Content-Type: application/json' -d '{"password":"geheim123"}' \
+  "$BASE/api/public/$PTOK/unlock")
+[ "$RC" = "200" ] && ok "the right password unlocks (200)" || bad "unlock: $RC"
+[ "$(reqcode GET "/api/public/$PTOK/meta" "$ROOT/pjar")" = "200" ] \
+  && ok "the cookie opens meta" || bad "cookie meta"
+[ "$(reqcode GET "/api/public/$PTOK/list" "$ROOT/pjar")" = "200" ] \
+  && ok "the cookie opens the listing" || bad "cookie list"
+# The cookie is scoped to its link (name and path): a second password
+# link does not open with the first one's proof.
+PASS2=$(req POST /api/links "$JA" "{\"file_id\":$PUB,\"permissions\":1,\"expiry_mode\":\"never\",\"password\":\"auchgeheim\"}")
+BTOK=$(jget "$PASS2" token)
+[ "$(reqcode GET "/api/public/$BTOK/meta" "$ROOT/pjar")" = "401" ] \
+  && ok "one link's cookie does not open another (name- and path-scoped)" \
+  || bad "cross-link cookie"
+# Five wrong passwords lock the (link, peer) pair; the sixth is 429
+# before any hashing (the login's escalation, mirrored).
+for i in 1 2 3 4 5; do
+  RC=$(reqcode POST "/api/public/$BTOK/unlock" "$ROOT/pjar" '{"password":"falsch"}')
+  [ "$RC" = "401" ] || bad "wrong password $i: $RC"
+done
+RC=$(reqcode POST "/api/public/$BTOK/unlock" "$ROOT/pjar" '{"password":"falsch"}')
+[ "$RC" = "429" ] && ok "five wrong passwords lock the pair (429)" || bad "lockout: $RC"
+# Clearing restores open access (the secret goes with the hash).
+[ "$(reqcode PUT "/api/links/$PID" "$JA" '{"password":""}')" = "200" ] \
+  && [ "$(reqcode GET "/api/public/$PTOK/meta" "$ROOT/pwjar")" = "200" ] \
+  && ok "clearing the password opens the link again" || bad "clear"
+
 # ---- client-side encryption (ENCRYPTION.md) -------------------------------
 # The server stores wrapped blobs it cannot open. What it must not do is leak
 # them, believe a client that says "this is encrypted" without looking, or let

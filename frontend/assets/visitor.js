@@ -59,6 +59,13 @@
     if (!res.ok) {
       var body = null;
       try { body = await res.json(); } catch (_) { /* not JSON */ }
+      if (body && body.code === "password_required") {
+        // The second door: ask once (the form loops on a wrong
+        // password), then retry this very request - the unlock set the
+        // cookie that opens it.
+        var unlocked = await askPassword();
+        if (unlocked) return api(url, options);
+      }
       var message;
       if (body && body.code === "gone") message = t("visitor.expired");
       else if (body && body.code === "not_found") message = t("visitor.notFound");
@@ -87,6 +94,48 @@
     $("v-status").classList.add("visitor-hidden");
     $("v-body").classList.remove("visitor-hidden");
   }
+
+  // ---- the password door (public_links.md section 14) ----
+  var passwordResolve = null;
+  function askPassword() {
+    return new Promise(function (resolve) {
+      passwordResolve = resolve;
+      $("v-status").classList.add("visitor-hidden");
+      $("v-body").classList.add("visitor-hidden");
+      $("v-password").classList.remove("visitor-hidden");
+      $("v-password-error").textContent = "";
+      $("v-password-input").focus();
+    });
+  }
+  $("v-password").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var input = $("v-password-input");
+    var err = $("v-password-error");
+    err.textContent = "";
+    try {
+      var res = await fetch(BASE + "/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: input.value }),
+      });
+      if (!res.ok) {
+        // The wrong password keeps the form up (one line, no detail -
+        // the server's answer is deliberately uniform).
+        err.textContent = t("visitor.wrongPassword");
+        input.select();
+        return;
+      }
+      input.value = "";
+      $("v-password").classList.add("visitor-hidden");
+      $("v-body").classList.remove("visitor-hidden");
+      if (passwordResolve) {
+        passwordResolve(true);
+        passwordResolve = null;
+      }
+    } catch (e2) {
+      err.textContent = t("err.request_failed", { status: 0 });
+    }
+  });
 
   // ---- render ----
   function renderCrumb() {

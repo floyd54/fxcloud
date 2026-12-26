@@ -88,6 +88,8 @@
     <string name="hidden">Nascosti</string>
     <string name="hidden_files">File nascosti</string>
     <string name="label_optional">Etichetta (facoltativo)</string>
+    <string name="public_password">Password (facoltativa)</string>
+    <string name="public_locked">protetto da password</string>
     <string name="last_run_1">Ultima esecuzione: %1$s</string>
     <string name="last_run_details">Ultima esecuzione - dettagli</string>
     <string name="link_revoked">Link revocato</string>

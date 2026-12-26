@@ -22,6 +22,17 @@
          visible; the script replaces it once the link resolves. -->
     <div class="visitor-status" id="v-status" data-i18n="visitor.loading">Loading...</div>
 
+    <!-- The second door (public_links.md section 14): shown when the
+         API answers password_required; the unlock sets a scoped cookie
+         and the script retries the request that asked. -->
+    <form class="visitor-hidden" id="v-password">
+      <div class="visitor-status" data-i18n="visitor.passwordHint">This link is password protected.</div>
+      <input type="password" id="v-password-input" autocomplete="current-password"
+             data-i18n-aria="visitor.unlock" aria-label="Password" />
+      <button class="btn" type="submit" data-i18n="visitor.unlock">Unlock</button>
+      <div class="visitor-status error" id="v-password-error"></div>
+    </form>
+
     <div class="visitor-hidden" id="v-body">
       <div class="visitor-crumb" id="v-crumb"></div>
       <div class="visitor-toolbar">

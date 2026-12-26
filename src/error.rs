@@ -29,6 +29,12 @@ pub enum AppError {
     #[error("unauthorized")]
     Unauthorized,
 
+    /// A password-protected public link without (or with a wrong)
+    /// password: its own code, so the visitor page can tell it apart
+    /// from 404/410 (public_links.md section 14).
+    #[error("password required")]
+    PasswordRequired,
+
     #[error("forbidden: missing permission")]
     Forbidden,
 
@@ -99,6 +105,7 @@ impl AppError {
             }
             AppError::NotFound => "not_found",
             AppError::Gone => "gone",
+            AppError::PasswordRequired => "password_required",
             AppError::Unauthorized => "unauthorized",
             AppError::Forbidden | AppError::ForbiddenDetail(_) => "forbidden",
             AppError::InactiveAccount => "inactive_account",
@@ -118,6 +125,7 @@ impl AppError {
             AppError::NotFound => StatusCode::NOT_FOUND,
             AppError::Gone => StatusCode::GONE,
             AppError::Unauthorized => StatusCode::UNAUTHORIZED,
+            AppError::PasswordRequired => StatusCode::UNAUTHORIZED,
             AppError::Forbidden | AppError::ForbiddenDetail(_) | AppError::InactiveAccount => {
                 StatusCode::FORBIDDEN
             }

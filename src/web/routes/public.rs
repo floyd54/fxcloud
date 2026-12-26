@@ -2,11 +2,15 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use axum::extract::{ConnectInfo, Multipart, Path, Query, State};
-use axum::http::{header, HeaderValue};
+use axum::http::{header, HeaderMap, HeaderValue};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Json;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use serde_json::json;
+use sha2::Sha256;
 
 use crate::db::link::{hash_link_token, LinkState};
 use crate::error::AppError;
@@ -16,10 +20,63 @@ use crate::web::state::SharedState;
 
 use super::files::{file_stream, stream_field_to_temp};
 
+type HmacSha256 = Hmac<Sha256>;
+
+/// The visitor's proof for one link (section 14): an HMAC over the link
+/// id, keyed by the link's own secret. Stateless - a restart keeps every
+/// visitor - and scoped by cookie name and path, so two links never
+/// share a cookie.
+fn link_cookie_value(secret_b64: &str, link_id: i64) -> Result<String, AppError> {
+    let key = URL_SAFE_NO_PAD
+        .decode(secret_b64.trim())
+        .map_err(|_| AppError::Internal(anyhow::anyhow!("link secret is not base64")))?;
+    let mut mac = <HmacSha256 as KeyInit>::new_from_slice(&key)
+        .map_err(|_| AppError::Internal(anyhow::anyhow!("link secret has the wrong length")))?;
+    mac.update(link_id.to_string().as_bytes());
+    Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+}
+
+/// The cookie's name and path for one link: both carry the link, so a
+/// proof for one link cannot be presented for another.
+fn link_cookie_name(link_id: i64) -> String {
+    format!("link_ok_{link_id}")
+}
+
+fn link_cookie_path(token: &str) -> String {
+    format!("/api/public/{token}")
+}
+
+/// Constant-time check of the visitor's proof against this link's
+/// secret: recompute and compare the MAC bytes, never the string.
+fn verify_link_cookie(
+    secret_b64: &str,
+    link_id: i64,
+    cookie_value: &str,
+) -> Result<bool, AppError> {
+    let key = URL_SAFE_NO_PAD
+        .decode(secret_b64.trim())
+        .map_err(|_| AppError::Internal(anyhow::anyhow!("link secret is not base64")))?;
+    let mut mac = <HmacSha256 as KeyInit>::new_from_slice(&key)
+        .map_err(|_| AppError::Internal(anyhow::anyhow!("link secret has the wrong length")))?;
+    mac.update(link_id.to_string().as_bytes());
+    let expected = URL_SAFE_NO_PAD
+        .decode(cookie_value.trim())
+        .unwrap_or_default();
+    Ok(mac.verify_truncated_left(&expected).is_ok())
+}
+
 /// One entry id, as the visitor names it.
 #[derive(Deserialize)]
 pub struct IdQuery {
     pub id: i64,
+}
+
+/// The listing's own query: `id` is optional and defaults to the
+/// link's source (section 6's promise) - a bare `/list` shows the
+/// shared folder itself.
+#[derive(Deserialize)]
+pub struct ListQuery {
+    pub id: Option<i64>,
 }
 
 /// The embedded visitor page (concepts/public_links.md section 7).
@@ -72,10 +129,103 @@ async fn resolve_visitor(
     state: &SharedState,
     source: &str,
     token: &str,
+    headers: &HeaderMap,
 ) -> Result<PublicLink, AppError> {
-    let outcome = resolve_visitor_inner(state, source, token).await;
+    let outcome = match resolve_visitor_inner(state, source, token).await {
+        // The password is the second door (section 14): the token
+        // resolved the link, now the visitor session must prove it.
+        Ok(link) => require_link_password(&link, headers).await.map(|()| link),
+        Err(e) => Err(e),
+    };
     log_link_access(source, &outcome);
     outcome
+}
+
+/// The second door (section 14): a password-protected link demands its
+/// visitor cookie before anything else is served. `None` password = an
+/// open link, straight through.
+async fn require_link_password(link: &PublicLink, headers: &HeaderMap) -> Result<(), AppError> {
+    let Some(secret) = link.pass_secret.as_deref() else {
+        return Ok(());
+    };
+    let jar = headers
+        .get(header::COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let name = link_cookie_name(link.id);
+    let proof = jar
+        .split(';')
+        .map(str::trim)
+        .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
+        .unwrap_or("");
+    if proof.is_empty() {
+        return Err(AppError::PasswordRequired);
+    }
+    if verify_link_cookie(secret, link.id, proof)? {
+        Ok(())
+    } else {
+        Err(AppError::PasswordRequired)
+    }
+}
+
+/// The visitor's proof as a cookie string, in the session cookie's own
+/// shape (HttpOnly + SameSite=Lax, `Secure` when the deployment says
+/// so) - scoped to this link's API path.
+fn link_cookie(value: &str, link_id: i64, token: &str, max_age: i64, secure: bool) -> String {
+    let secure_attr = if secure { "; Secure" } else { "" };
+    format!(
+        "{}={value}; HttpOnly; SameSite=Lax; Path={}; Max-Age={max_age}{secure_attr}",
+        link_cookie_name(link_id),
+        link_cookie_path(token),
+    )
+}
+
+/// POST /api/public/:token/unlock {password} - the visitor's proof for
+/// one password-protected link (section 14). Success sets the scoped
+/// cookie; failure counts against the (link, peer) pair with the
+/// login's escalation. The token resolves first: an expired or unknown
+/// link answers 404/410 before any password talk.
+#[derive(Deserialize)]
+pub struct UnlockRequest {
+    pub password: String,
+}
+
+pub async fn unlock(
+    State(state): State<SharedState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Path(token): Path<String>,
+    Json(req): Json<UnlockRequest>,
+) -> Result<Response, AppError> {
+    let source = addr.ip().to_string();
+    let link = resolve_visitor_inner(&state, &source, &token).await?;
+    let (Some(hash), Some(secret)) = (link.pass_hash.as_deref(), link.pass_secret.as_deref())
+    else {
+        // No password on this link: nothing to prove, nothing to set.
+        return Ok(Json(json!({ "ok": true })).into_response());
+    };
+    state.link_password_gate(link.id, &source)?;
+    if !crate::auth::verify_password(&req.password, hash) {
+        state.link_password_failed(link.id, &source);
+        tracing::info!(
+            target: "fxcloud::public_link",
+            link = link.id,
+            ip = %source,
+            outcome = "password_wrong",
+            "public link access"
+        );
+        return Err(AppError::PasswordRequired);
+    }
+    state.link_password_ok(link.id, &source);
+    let value = link_cookie_value(secret, link.id)?;
+    let cookie = link_cookie(&value, link.id, &token, 86_400, state.config.secure_cookie);
+    let mut response = Json(json!({ "ok": true })).into_response();
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        HeaderValue::from_str(&cookie)
+            .map_err(|e| AppError::Internal(anyhow::anyhow!("building the cookie: {e}")))?,
+    );
+    visitor_headers(&mut response);
+    Ok(response)
 }
 
 /// One line per public-link access: who (peer IP), when (the
@@ -108,6 +258,7 @@ fn public_outcome(e: &AppError) -> &'static str {
     match e {
         AppError::Gone => "expired",
         AppError::NotFound => "unknown_token",
+        AppError::PasswordRequired => "password_required",
         AppError::RateLimited { .. } => "rate_limited",
         _ => "refused",
     }
@@ -123,7 +274,7 @@ async fn resolve_visitor_inner(
     match state.db.resolve_public_link(hash).await? {
         LinkState::Active(link) => {
             state.public_hit_gate(source)?;
-            Ok(link)
+            Ok(*link)
         }
         LinkState::Expired => {
             state.public_missed(source);
@@ -144,9 +295,10 @@ pub async fn meta(
     State(state): State<SharedState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(token): Path<String>,
+    headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let source = addr.ip().to_string();
-    let link = resolve_visitor(&state, &source, &token).await?;
+    let link = resolve_visitor(&state, &source, &token, &headers).await?;
     // Any successful visit keeps a rolling link alive (section 3).
     state.db.touch_public_link(link.id, false).await?;
 
@@ -178,17 +330,20 @@ pub async fn list(
     State(state): State<SharedState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(token): Path<String>,
-    Query(q): Query<IdQuery>,
+    headers: HeaderMap,
+    Query(q): Query<ListQuery>,
 ) -> Result<Response, AppError> {
     let source = addr.ip().to_string();
-    let link = resolve_visitor(&state, &source, &token).await?;
+    let link = resolve_visitor(&state, &source, &token, &headers).await?;
     if !grants(link.permissions, PERM_READ) {
         return Err(AppError::Forbidden);
     }
-    // The requested folder must sit inside the link's subtree.
+    // The requested folder must sit inside the link's subtree; without
+    // an id the shared folder itself is the answer.
+    let id = q.id.unwrap_or(link.source_id);
     let parent = state
         .db
-        .public_entry_in_subtree(link.source_id, q.id)
+        .public_entry_in_subtree(link.source_id, id)
         .await?
         .ok_or(AppError::NotFound)?;
     if !parent.is_dir {
@@ -228,10 +383,11 @@ pub async fn download(
     State(state): State<SharedState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(token): Path<String>,
+    headers: HeaderMap,
     Query(q): Query<IdQuery>,
 ) -> Result<Response, AppError> {
     let source = addr.ip().to_string();
-    let link = resolve_visitor(&state, &source, &token).await?;
+    let link = resolve_visitor(&state, &source, &token, &headers).await?;
     if !grants(link.permissions, PERM_READ) {
         return Err(AppError::Forbidden);
     }
@@ -295,10 +451,11 @@ pub async fn upload(
     State(state): State<SharedState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(token): Path<String>,
+    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, AppError> {
     let source = addr.ip().to_string();
-    let link = resolve_visitor(&state, &source, &token).await?;
+    let link = resolve_visitor(&state, &source, &token, &headers).await?;
     if !grants(link.permissions, PERM_CREATE) {
         return Err(AppError::Forbidden);
     }
@@ -425,10 +582,11 @@ pub async fn delete_entry(
     State(state): State<SharedState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Path(token): Path<String>,
+    headers: HeaderMap,
     Query(q): Query<IdQuery>,
 ) -> Result<Response, AppError> {
     let source = addr.ip().to_string();
-    let link = resolve_visitor(&state, &source, &token).await?;
+    let link = resolve_visitor(&state, &source, &token, &headers).await?;
     if !grants(link.permissions, PERM_DELETE) {
         return Err(AppError::Forbidden);
     }

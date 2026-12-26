@@ -90,6 +90,8 @@
     <string name="hidden">Hidden</string>
     <string name="hidden_files">Hidden files</string>
     <string name="label_optional">Label (optional)</string>
+    <string name="public_password">Password (optional)</string>
+    <string name="public_locked">password protected</string>
     <string name="last_run_1">Last run: %1$s</string>
     <string name="last_run_details">Last run - details</string>
     <string name="link_revoked">Link revoked</string>

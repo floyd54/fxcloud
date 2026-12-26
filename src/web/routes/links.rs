@@ -55,6 +55,9 @@ fn link_json(l: &PublicLink) -> serde_json::Value {
         "last_access_at": l.last_access_at,
         "download_count": l.download_count,
         "created_at": l.created_at,
+        // The only password fact that leaves the server: a yes/no
+        // (section 14) - never the hash, never the secret.
+        "has_password": l.has_password,
     })
 }
 
@@ -84,6 +87,16 @@ pub async fn create(
                 .into(),
         ));
     }
+    // The password travels clear over TLS and is hashed right here -
+    // the accounts' hasher, so a database dump yields nothing usable.
+    // An empty string means "no password" (the field is optional).
+    let pass = match req.password.as_deref().map(str::trim) {
+        Some(p) if !p.is_empty() => Some((
+            crate::auth::hash_password(p)?,
+            crate::db::link::generate_link_secret(),
+        )),
+        _ => None,
+    };
     let (link, token) = state
         .db
         .create_public_link(
@@ -93,6 +106,7 @@ pub async fn create(
             req.expiry_mode,
             req.expires_in_days,
             req.label,
+            pass,
         )
         .await?;
     crate::web::log_share_event(
@@ -136,5 +150,32 @@ pub async fn revoke(
 ) -> Result<Json<serde_json::Value>, AppError> {
     state.db.revoke_public_link(user.id(), id).await?;
     crate::web::log_share_event("link_revoked", user.id(), None, "link", Some(id), None);
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// The password half of a link (public_links.md section 14): set with
+/// a value, cleared with an empty one. Hashed right here (argon2, like
+/// an account password); the clear text never touches the disk.
+#[derive(Deserialize)]
+pub struct SetPasswordRequest {
+    pub password: String,
+}
+
+/// PUT /api/links/:id - set or clear a link's password (owner only,
+/// the same row guard as revoke: nobody else's link answers).
+pub async fn set_password(
+    State(state): State<SharedState>,
+    user: AuthUser,
+    Path(id): Path<i64>,
+    Json(req): Json<SetPasswordRequest>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let pass = match req.password.trim() {
+        "" => None,
+        p => Some((
+            crate::auth::hash_password(p)?,
+            crate::db::link::generate_link_secret(),
+        )),
+    };
+    state.db.set_link_password(user.id(), id, pass).await?;
     Ok(Json(json!({ "ok": true })))
 }

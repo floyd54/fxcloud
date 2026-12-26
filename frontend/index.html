@@ -200,6 +200,11 @@
           </select>
           <input type="text" id="public-label" maxlength="200"
                  data-i18n-ph="share.public.label" placeholder="Label (optional)" />
+          <!-- Optional password (public_links.md section 14): the
+               server hashes it; empty means an open link. -->
+          <input type="password" id="public-password" autocomplete="new-password"
+                 maxlength="200" data-i18n-ph="share.public.password"
+                 placeholder="Password (optional)" />
           <div class="public-actions">
             <button class="btn" id="public-create-btn" type="button" data-i18n="share.public.create">Create link</button>
           </div>

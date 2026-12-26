@@ -88,6 +88,8 @@
     <string name="hidden">Cachés</string>
     <string name="hidden_files">Fichiers cachés</string>
     <string name="label_optional">Étiquette (facultative)</string>
+    <string name="public_password">Mot de passe (facultatif)</string>
+    <string name="public_locked">protégé par mot de passe</string>
     <string name="last_run_1">Dernier passage : %1$s</string>
     <string name="last_run_details">Dernier passage - détails</string>
     <string name="link_revoked">Lien révoqué</string>

@@ -196,6 +196,8 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>',
     warn:
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v5M12 17.5v.5"/></svg>',
+    lock:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10 L7 7 A5 5 0 0 1 17 7 L17 10"/><rect x="5" y="10" width="14" height="10" rx="2"/></svg>',
   };
 
   function iconSvg(name, extraClass) {
@@ -3705,7 +3707,13 @@
         : t("share.public.usedNever");
       const dl = t("share.public.downloads", { n: l.download_count });
       info.innerHTML =
-        '<span class="share-user">' + label + perms + "</span>" +
+        '<span class="share-user">' +
+        (l.has_password
+          ? '<span class="enc-mark" title="' +
+            escapeHtml(t("share.public.locked")) +
+            '">' + ICON_SVG.lock + "</span> "
+          : "") +
+        label + perms + "</span>" +
         '<span class="share-perms">' + escapeHtml([when, used, dl].filter(Boolean).join(" · ")) + "</span>";
       row.appendChild(info);
       const rm = document.createElement("button");
@@ -3746,6 +3754,7 @@
     const perms = Number(document.getElementById("public-preset").value);
     const expiry = document.getElementById("public-expiry").value;
     const label = document.getElementById("public-label").value.trim();
+    const password = document.getElementById("public-password").value;
     let expiry_mode = null;
     let expires_in_days = null;
     if (expiry !== "never") {
@@ -3765,9 +3774,14 @@
           expiry_mode,
           expires_in_days,
           label: label || undefined,
+          // Empty means an open link (the server treats it as absent).
+          password: password || undefined,
         }),
       });
       const out = await res.json();
+      // The clear text lived only in this field: it goes with the
+      // one-time URL display.
+      document.getElementById("public-password").value = "";
       // One-time display: fill the box, reveal it, and never again.
       const url = location.origin + out.url;
       const box = document.getElementById("public-created");

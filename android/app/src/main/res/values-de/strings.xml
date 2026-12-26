@@ -88,6 +88,8 @@
     <string name="hidden">Versteckt</string>
     <string name="hidden_files">Versteckte Dateien</string>
     <string name="label_optional">Bezeichnung (optional)</string>
+    <string name="public_password">Passwort (optional)</string>
+    <string name="public_locked">passwortgeschützt</string>
     <string name="last_run_1">Letzter Lauf: %1$s</string>
     <string name="last_run_details">Letzter Lauf - Details</string>
     <string name="link_revoked">Link widerrufen</string>

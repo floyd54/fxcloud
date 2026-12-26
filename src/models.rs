@@ -794,6 +794,16 @@ pub struct PublicLink {
     pub last_access_at: Option<DateTime<Utc>>,
     pub download_count: i64,
     pub created_at: DateTime<Utc>,
+    /// Optional password (public_links.md section 14): the argon2 PHC,
+    /// `None` = open. Server-side material - never serialized.
+    #[serde(skip)]
+    pub pass_hash: Option<String>,
+    /// The signing key for this link's visitor cookie. Server-side
+    /// material - never serialized, never logged.
+    #[serde(skip)]
+    pub pass_secret: Option<String>,
+    /// What the overview may say: this link demands a password.
+    pub has_password: bool,
 }
 
 /// Payload to mint a public link.
@@ -814,6 +824,11 @@ pub struct CreatePublicLinkRequest {
     /// Owner's note, shown in their overview only.
     #[serde(default)]
     pub label: Option<String>,
+    /// Optional password for the link (public_links.md section 14):
+    /// sent in clear over TLS, hashed here's caller (argon2, like an
+    /// account password). Absent or empty = an open link.
+    #[serde(default)]
+    pub password: Option<String>,
 }
 
 /// Payload to move or copy an entry into another folder.

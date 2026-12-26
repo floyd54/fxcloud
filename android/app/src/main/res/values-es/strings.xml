@@ -88,6 +88,8 @@
     <string name="hidden">Ocultos</string>
     <string name="hidden_files">Archivos ocultos</string>
     <string name="label_optional">Etiqueta (opcional)</string>
+    <string name="public_password">Contraseña (opcional)</string>
+    <string name="public_locked">protegido con contraseña</string>
     <string name="last_run_1">Última ejecución: %1$s</string>
     <string name="last_run_details">Última ejecución - detalles</string>
     <string name="link_revoked">Enlace revocado</string>

@@ -468,6 +468,7 @@ class MainActivity : FragmentActivity() {
     private var publicPreset by mutableStateOf(1L)
     private var publicExpiry by mutableStateOf("rolling:30")
     private var publicLabel by mutableStateOf("")
+    private var publicPassword by mutableStateOf("")
 
     /** The permission checkboxes of the web's share dialog, in order. */
     private val permOptions = listOf(
@@ -6447,15 +6448,18 @@ class MainActivity : FragmentActivity() {
         }
         val perms = publicPreset
         val label = publicLabel.ifBlank { null }
+        val password = publicPassword.ifBlank { null }
         busy = true
         notice = null
         Thread {
             try {
-                val url = c.linkCreate(row.id, perms, mode, days, label)
+                val url = c.linkCreate(row.id, perms, mode, days, label, password)
                 runOnUiThread {
                     busy = false
                     publicUrl = url
                     publicLabel = ""
+                    // The clear text lived only in this field.
+                    publicPassword = ""
                     loadPublicLinks(row.id)
                 }
             } catch (e: Throwable) {
@@ -7029,6 +7033,16 @@ class MainActivity : FragmentActivity() {
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        // Optional password (public_links.md section 14):
+                        // the server hashes it; empty means an open link.
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            publicPassword, { publicPassword = it },
+                            label = { Text(getString(R.string.public_password)) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Spacer(Modifier.height(6.dp))
                         Button(
                             { mintPublicLink(single) },
@@ -7066,13 +7080,28 @@ class MainActivity : FragmentActivity() {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(
-                                        (if (l.label.isNotBlank()) "${l.label} · " else "") +
-                                            l.permissionNames.joinToString(", "),
-                                        fontSize = 14.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        // The lock says the link wants a
+                                        // password (section 14) - icon
+                                        // plus the state in the words.
+                                        if (l.hasPassword) {
+                                            Icon(
+                                                Icons.Default.Lock,
+                                                contentDescription =
+                                                    getString(R.string.public_locked),
+                                                modifier = Modifier.size(14.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                        }
+                                        Text(
+                                            (if (l.label.isNotBlank()) "${l.label} · " else "") +
+                                                l.permissionNames.joinToString(", "),
+                                            fontSize = 14.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
                                         listOf(
                                             if (l.expiryMode == "never") "Never"

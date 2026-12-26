@@ -292,13 +292,20 @@ pub fn build_router(state: SharedState) -> Router {
             "/links",
             post(routes::links::create).get(routes::links::list),
         )
-        .route("/links/{id}", axum::routing::delete(routes::links::revoke));
+        .route("/links/{id}", axum::routing::delete(routes::links::revoke))
+        // The password door from the owner's side (section 14).
+        .route(
+            "/links/{id}",
+            axum::routing::put(routes::links::set_password),
+        );
 
     // Public links, visitor side (section 7): no session, no cookie - the
     // bearer token *is* the credential, so `AuthUser` never appears here.
     // The per-IP miss/hit/upload budgets in state.rs gate every one of them.
     let api = api
         .route("/public/{token}/meta", get(routes::public::meta))
+        // The password door (public_links.md section 14).
+        .route("/public/{token}/unlock", post(routes::public::unlock))
         .route("/public/{token}/list", get(routes::public::list))
         .route("/public/{token}/download", get(routes::public::download))
         .route("/public/{token}/upload", post(routes::public::upload))

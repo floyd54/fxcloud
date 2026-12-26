@@ -342,6 +342,16 @@ impl Db {
                 include_str!("../../migrations/028_user_tokens.sql"),
                 None,
             ),
+            // Optional passwords on public links (public_links.md
+            // section 14): guarded like the column migrations.
+            (
+                "029_link_password",
+                include_str!("../../migrations/029_link_password.sql"),
+                Some(
+                    "SELECT COUNT(*) FROM pragma_table_info('public_links')
+                     WHERE name = 'pass_hash'",
+                ),
+            ),
         ];
         let conn = self.pool.get()?;
         for (name, sql, guard) in MIGRATIONS {

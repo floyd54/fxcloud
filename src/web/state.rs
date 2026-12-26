@@ -166,11 +166,14 @@ struct AuthLimiter {
 ///
 /// Three budgets share one pruning pass, keyed by the socket peer so a
 /// reverse proxy's collapse of clients is the deployment's problem to solve
-/// (as with sign-in), never an excuse to trust `X-Forwarded-For`.
+/// (as with sign-in), never an excuse to trust `X-Forwarded-For`. The
+/// fourth entry is the password door's backoff (section 14), keyed by
+/// link and peer.
 struct PublicLimiter {
     misses: HashMap<String, SourceSpend>,
     hits: HashMap<String, SourceSpend>,
     uploads: HashMap<String, SourceSpend>,
+    link_fails: HashMap<String, AccountLock>,
 }
 
 /// Shared application state available to every handler.
@@ -235,6 +238,7 @@ impl AppState {
                 misses: HashMap::new(),
                 hits: HashMap::new(),
                 uploads: HashMap::new(),
+                link_fails: HashMap::new(),
             }),
             office_writes: Mutex::new(HashMap::new()),
             office_enc: Mutex::new(HashMap::new()),
@@ -437,6 +441,68 @@ impl AppState {
 
     /// Gate a password sign-in before any work happens (F1).
     ///
+    /// The password door's backoff (public_links.md section 14): the
+    /// login's shape - five wrong attempts start a window that doubles
+    /// from ten seconds to five minutes, and even the right password
+    /// waits it out. Keyed by link and peer.
+    pub fn link_password_gate(&self, link_id: i64, source: &str) -> Result<(), AppError> {
+        let now = Utc::now();
+        let mut publim = self.public.lock().unwrap_or_else(|p| p.into_inner());
+        prune_public(&mut publim, now);
+        let key = format!("{link_id}:{source}");
+        if let Some(lock) = publim.link_fails.get(&key) {
+            if let Some(until) = lock.locked_until {
+                if until > now {
+                    let secs = (until - now).num_seconds().max(1);
+                    return Err(rate_limited(
+                        format!("too many attempts for this link, retry in {secs} seconds"),
+                        secs as u64,
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Count a wrong password against the (link, peer) pair, with the
+    /// login's escalation (F1's shape): after five failures the window
+    /// starts and doubles, capped at five minutes.
+    pub fn link_password_failed(&self, link_id: i64, source: &str) {
+        let now = Utc::now();
+        let mut publim = self.public.lock().unwrap_or_else(|p| p.into_inner());
+        prune_public(&mut publim, now);
+        let key = format!("{link_id}:{source}");
+        let lock = publim.link_fails.entry(key).or_insert_with(|| AccountLock {
+            failures: 0,
+            last_failure: now,
+            locked_until: None,
+        });
+        lock.failures = lock.failures.saturating_add(1);
+        lock.last_failure = now;
+        if lock.failures >= AUTH_LOCK_AFTER {
+            let step = (lock.failures - AUTH_LOCK_AFTER).min(24);
+            let window = AUTH_LOCK_BASE_SECS.saturating_mul(1_i64 << step);
+            lock.locked_until = Some(now + Duration::seconds(window.min(AUTH_LOCK_MAX_SECS)));
+        }
+        if publim.link_fails.len() > 1024 {
+            let oldest = publim
+                .link_fails
+                .iter()
+                .min_by_key(|(_, l)| l.last_failure)
+                .map(|(k, _)| k.clone());
+            if let Some(key) = oldest {
+                publim.link_fails.remove(&key);
+            }
+        }
+    }
+
+    /// The right password clears the record (the holder just proved
+    /// they are the holder) - same as a successful sign-in.
+    pub fn link_password_ok(&self, link_id: i64, source: &str) {
+        let mut publim = self.public.lock().unwrap_or_else(|p| p.into_inner());
+        publim.link_fails.remove(&format!("{link_id}:{source}"));
+    }
+
     /// The account's backoff answers first - checking it costs nothing, so
     /// a locked account never reaches the database or Argon2, and even the
     /// right password waits out the window the wrong ones started. Then
@@ -713,6 +779,10 @@ fn prune_public(lim: &mut PublicLimiter, now: DateTime<Utc>) {
         .retain(|_, s| now - s.window_start < public_hit_window());
     lim.uploads
         .retain(|_, s| now - s.window_start < public_upload_window());
+    // The password backoff keeps its record for the longest window it
+    // can hold (the login's discipline: a lapsed lock is forgotten).
+    lim.link_fails
+        .retain(|_, l| now - l.last_failure < Duration::seconds(AUTH_LOCK_MAX_SECS));
 }
 
 /// Add one to a source's spend, starting its window if fresh, and evict the

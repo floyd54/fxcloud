@@ -34,8 +34,10 @@ const MAX_LABEL_CHARS: usize = 200;
 /// What resolving a visitor's token turned up.
 pub enum LinkState {
     /// The link is live: here is its record (source name and permissions
-    /// included) and the operations the visitor may perform.
-    Active(PublicLink),
+    /// included) and the operations the visitor may perform. Boxed: the
+    /// password fields (section 14) grew the record past the enum's
+    /// comfortable size, and this value moves through every visitor call.
+    Active(Box<PublicLink>),
     /// The link exists but its effective deadline has passed (410).
     Expired,
     /// No such link: wrong, revoked, or the file it pointed at is gone (404).
@@ -49,6 +51,7 @@ impl Db {
     /// exactly once and then only its hash survives. Refuses encrypted sources
     /// (v1 is plaintext-only, section 5), group-owned rows, and any mask
     /// carrying `PERM_SHARE`.
+    #[allow(clippy::too_many_arguments)] // the expiry trio, the label, the password - one migration's worth of knobs
     pub async fn create_public_link(
         &self,
         owner_id: i64,
@@ -57,6 +60,9 @@ impl Db {
         expiry_mode: Option<String>,
         expires_in_days: Option<i64>,
         label: Option<String>,
+        // The optional password as `(argon2 PHC, cookie secret)` -
+        // hashed by the caller (the route), stored here (section 14).
+        pass: Option<(String, String)>,
     ) -> Result<(PublicLink, String), AppError> {
         let perms = normalize(permissions);
         // An anonymous visitor must never be able to mint further links.
@@ -117,8 +123,9 @@ impl Db {
             };
             conn.execute(
                 "INSERT INTO public_links (token_hash, source_id, owner_id, permissions, label,
-                                       expiry_mode, expires_in_days, created_at, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                                       expiry_mode, expires_in_days, created_at, expires_at,
+                                       pass_hash, pass_secret)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     token_hash,
                     source_id,
@@ -128,7 +135,9 @@ impl Db {
                     mode.as_str(),
                     days,
                     now.to_rfc3339(),
-                    expires_at
+                    expires_at,
+                    pass.as_ref().map(|(h, _)| h.clone()),
+                    pass.as_ref().map(|(_, s)| s.clone())
                 ],
             )
             .map_err(map_link_constraint)?;
@@ -149,6 +158,9 @@ impl Db {
                     last_access_at: None,
                     download_count: 0,
                     created_at: now,
+                    pass_hash: pass.as_ref().map(|(h, _)| h.clone()),
+                    pass_secret: pass.as_ref().map(|(_, s)| s.clone()),
+                    has_password: pass.is_some(),
                 },
                 token,
             ))
@@ -169,7 +181,8 @@ impl Db {
                 .query_row(
                     "SELECT l.id, l.source_id, l.owner_id, f.name, f.is_dir != 0 AS is_dir, l.permissions,
                         IFNULL(l.label, '') AS label, l.expiry_mode, l.expires_in_days,
-                        l.created_at, l.expires_at, l.last_access_at, l.download_count
+                        l.created_at, l.expires_at, l.last_access_at, l.download_count,
+                        l.pass_hash, l.pass_secret
                    FROM public_links l
                    JOIN files f ON f.id = l.source_id
                   WHERE l.token_hash = ?1",
@@ -183,8 +196,10 @@ impl Db {
                     let now = Utc::now();
                     match link.expires_at {
                         // `NULL` = never expires.
-                        None => Ok(LinkState::Active(link)),
-                        Some(deadline) if deadline > now => Ok(LinkState::Active(link)),
+                        None => Ok(LinkState::Active(Box::new(link))),
+                        Some(deadline) if deadline > now => {
+                            Ok(LinkState::Active(Box::new(link)))
+                        }
                         Some(_) => Ok(LinkState::Expired),
                     }
                 }
@@ -258,7 +273,8 @@ impl Db {
             let mut stmt = conn.prepare(
                 "SELECT l.id, l.source_id, l.owner_id, f.name, f.is_dir != 0 AS is_dir, l.permissions,
                     IFNULL(l.label, '') AS label, l.expiry_mode, l.expires_in_days,
-                    l.created_at, l.expires_at, l.last_access_at, l.download_count
+                    l.created_at, l.expires_at, l.last_access_at, l.download_count,
+                    l.pass_hash, l.pass_secret
                FROM public_links l
                JOIN files f ON f.id = l.source_id
               WHERE l.owner_id = ?1
@@ -450,6 +466,45 @@ pub fn hash_link_token(token: &str) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// The signing key for one link's visitor cookie (section 14): random,
+/// hex, only ever present - never recoverable, never serialized.
+pub fn generate_link_secret() -> String {
+    let mut bytes = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut bytes);
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Db {
+    /// Set, change or clear a link's password (section 14): `Some`
+    /// writes both halves together, `None` clears both (an open link
+    /// has no secret lying around). Owner-checked like revoke.
+    pub async fn set_link_password(
+        &self,
+        owner_id: i64,
+        link_id: i64,
+        pass: Option<(String, String)>,
+    ) -> Result<(), AppError> {
+        self.run(move |conn| {
+            let changed = conn.execute(
+                "UPDATE public_links
+                    SET pass_hash = ?1, pass_secret = ?2
+                  WHERE id = ?3 AND owner_id = ?4",
+                params![
+                    pass.as_ref().map(|(h, _)| h.clone()),
+                    pass.as_ref().map(|(_, s)| s.clone()),
+                    link_id,
+                    owner_id
+                ],
+            )?;
+            if changed == 0 {
+                return Err(AppError::NotFound);
+            }
+            Ok(())
+        })
+        .await
+    }
+}
+
 fn row_to_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<PublicLink> {
     let created_at: String = row.get("created_at")?;
     let expires_at: Option<String> = row.get("expires_at")?;
@@ -468,6 +523,9 @@ fn row_to_link(row: &rusqlite::Row<'_>) -> rusqlite::Result<PublicLink> {
         last_access_at: last_access_at.as_deref().and_then(|s| parse_ts(s, 0).ok()),
         download_count: row.get("download_count")?,
         created_at: parse_ts(&created_at, 0).unwrap_or_else(|_| Utc::now()),
+        pass_hash: row.get("pass_hash")?,
+        pass_secret: row.get("pass_secret")?,
+        has_password: row.get::<_, Option<String>>("pass_hash")?.is_some(),
     })
 }
 
@@ -648,7 +706,7 @@ mod tests {
         let s = scratch();
         let (owner, folder) = seed(&s);
         let (link, token) =
-            s.db.create_public_link(owner, folder, PERM_READ, None, None, None)
+            s.db.create_public_link(owner, folder, PERM_READ, None, None, None, None)
                 .await
                 .expect("create");
         assert_eq!(link.expiry_mode, "rolling");
@@ -681,6 +739,7 @@ mod tests {
                 PERM_READ,
                 Some("rolling".into()),
                 Some(30),
+                None,
                 None,
             )
             .await
@@ -733,6 +792,7 @@ mod tests {
                 Some("fixed".into()),
                 Some(30),
                 None,
+                None,
             )
             .await
             .expect("create");
@@ -768,6 +828,7 @@ mod tests {
                 Some("never".into()),
                 Some(999),
                 None,
+                None,
             )
             .await
             .expect("create");
@@ -797,6 +858,7 @@ mod tests {
                 PERM_READ,
                 Some("fixed".into()),
                 Some(30),
+                None,
                 None,
             )
             .await
@@ -835,9 +897,17 @@ mod tests {
         let s = scratch();
         let (owner, folder) = seed(&s);
         let err =
-            s.db.create_public_link(owner, folder, crate::sharing::PERM_ALL, None, None, None)
-                .await
-                .expect_err("PERM_SHARE must be refused");
+            s.db.create_public_link(
+                owner,
+                folder,
+                crate::sharing::PERM_ALL,
+                None,
+                None,
+                None,
+                None,
+            )
+            .await
+            .expect_err("PERM_SHARE must be refused");
         assert!(matches!(err, AppError::BadRequest(_)));
     }
 
@@ -849,7 +919,7 @@ mod tests {
         let enc_file = add_file(&conn, owner, "secret.txt", false, 1, None);
         drop(conn);
         let err =
-            s.db.create_public_link(owner, enc_file, PERM_READ, None, None, None)
+            s.db.create_public_link(owner, enc_file, PERM_READ, None, None, None, None)
                 .await
                 .expect_err("encrypted source must be refused");
         assert!(matches!(err, AppError::Conflict(_)));
@@ -896,7 +966,7 @@ mod tests {
         let s = scratch();
         let (owner, folder) = seed(&s);
         let (live, _) =
-            s.db.create_public_link(owner, folder, PERM_READ, None, None, None)
+            s.db.create_public_link(owner, folder, PERM_READ, None, None, None, None)
                 .await
                 .expect("live");
         let (dead, dead_token) =
@@ -906,6 +976,7 @@ mod tests {
                 PERM_READ,
                 Some("fixed".into()),
                 Some(1),
+                None,
                 None,
             )
             .await

@@ -211,7 +211,10 @@ class ApiClient(var baseUrl: String) {
         val expiryMode: String,
         val expiresAt: String?,
         val lastAccessAt: String?,
-        val downloadCount: Long
+        val downloadCount: Long,
+        /** The only password fact that leaves the server (section 14):
+         *  a yes/no - never the hash, never the secret. */
+        val hasPassword: Boolean
     )
 
     /** GET /api/links?file_id= - one row's links, newest first. */
@@ -234,7 +237,8 @@ class ApiClient(var baseUrl: String) {
                     expiresAt = if (o.isNull("expires_at")) null else o.getString("expires_at"),
                     lastAccessAt =
                         if (o.isNull("last_access_at")) null else o.getString("last_access_at"),
-                    downloadCount = o.optLong("download_count", 0)
+                    downloadCount = o.optLong("download_count", 0),
+                    hasPassword = o.optBoolean("has_password", false)
                 )
             )
         }
@@ -250,7 +254,8 @@ class ApiClient(var baseUrl: String) {
         permissions: Long,
         expiryMode: String,
         expiresInDays: Long?,
-        label: String?
+        label: String?,
+        password: String?
     ): String {
         val body = JSONObject()
             .put("file_id", fileId)
@@ -258,6 +263,8 @@ class ApiClient(var baseUrl: String) {
             .put("expiry_mode", expiryMode)
         if (expiresInDays != null) body.put("expires_in_days", expiresInDays)
         if (!label.isNullOrBlank()) body.put("label", label)
+        // Empty means an open link (the server treats it as absent).
+        if (!password.isNullOrBlank()) body.put("password", password)
         val reply = post("/api/links", body)
         if (reply.code !in 200..299) serverError(reply, "Create link")
         val path = JSONObject(reply.body).getString("url")
