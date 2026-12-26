@@ -128,6 +128,12 @@
     <string name="search_truncated">Seuls une partie des résultats tient - affinez la requête.</string>
     <string name="search_failed">La recherche a échoué : %1$s</string>
     <string name="search_indexPartial">L\'index est incomplet - trop de texte à indexer.</string>
+    <string name="encrypt_uploads">Chiffrer les envois</string>
+    <string name="enc_state_on">Les envois sont chiffrés</string>
+    <string name="enc_state_off">Les envois ne sont pas chiffrés</string>
+    <string name="decrypt_menu">Déchiffrer</string>
+    <string name="decrypt_confirm">Les versions sont supprimées lors du déchiffrement - comme lors du chiffrement. Continuer ?</string>
+    <string name="decrypt_failed">Échec du déchiffrement : %1$s</string>
     <string name="editor_source">Source</string>
     <string name="editor_preview">Aperçu</string>
     <string name="no_public_links_for_this_item_yet">Pas encore de liens publics pour cet élément.</string>

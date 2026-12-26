@@ -39,6 +39,15 @@
             android:layout_weight="1" />
 
         <ImageView
+            android:id="@+id/headerLock"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginEnd="6dp"
+            android:visibility="invisible"
+            android:importantForAccessibility="yes"
+            android:src="@drawable/ic_lock" />
+
+        <ImageView
             android:id="@+id/headerTrash"
             android:layout_width="36dp"
             android:layout_height="36dp"

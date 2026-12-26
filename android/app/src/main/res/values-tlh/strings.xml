@@ -128,6 +128,12 @@
     <string name="search_truncated">Only part of the results fits - refine the query.</string>
     <string name="search_failed">Search failed: %1$s</string>
     <string name="search_indexPartial">The index is incomplete - too much text to index.</string>
+    <string name="encrypt_uploads">Encrypt uploads</string>
+    <string name="enc_state_on">Uploads are encrypted</string>
+    <string name="enc_state_off">Uploads are not encrypted</string>
+    <string name="decrypt_menu">Decrypt</string>
+    <string name="decrypt_confirm">The versions are discarded when decrypting - just as when encrypting. Continue?</string>
+    <string name="decrypt_failed">Decrypt failed: %1$s</string>
     <string name="editor_source">bogh</string>
     <string name="editor_preview">legh</string>
     <string name="no_public_links_for_this_item_yet">natvam yuS ghajbe\'.</string>

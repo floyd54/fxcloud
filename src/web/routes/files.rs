@@ -1050,9 +1050,7 @@ pub async fn save_content(
             // BOTH directions: encrypting drops the plaintext's history
             // (phase 4), decrypting drops the ciphertext's (its versions
             // would lose the key that lives on the row).
-            if !matches!(q.enc, Some(0) | Some(1))
-                || (q.enc == Some(1) && q.key.is_none())
-            {
+            if !matches!(q.enc, Some(0) | Some(1)) || (q.enc == Some(1) && q.key.is_none()) {
                 return Err(AppError::BadRequest(
                     "history=drop requires enc=0 or enc=1 (with a key for enc=1)".into(),
                 ));

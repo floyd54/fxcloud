@@ -89,6 +89,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -414,6 +415,14 @@ class MainActivity : FragmentActivity() {
      *  the web's pill - never a guess from the pattern's shape. */
     private var searchRegex by mutableStateOf(false)
 
+    /** The decrypt confirmation (the mirror of the migration): null =
+     *  no dialog; otherwise the rows waiting for the yes. */
+    private var decryptConfirm by mutableStateOf<List<Row>?>(null)
+
+    /** Folders whose listing showed encrypted rows - the menu needs to
+     *  know before offering the subtree's way back. */
+    private val folderHasEnc = mutableSetOf<Long>()
+
     /** The source picker behind "Add folder pair" (folder sync): the
      *  grant is taken persistently (the rule must read the tree again
      *  tomorrow, from a worker too), then the target pick follows in
@@ -534,6 +543,13 @@ class MainActivity : FragmentActivity() {
      *  reads the same pref, so a change takes effect with recreate(). */
     private var langPref by mutableStateOf("")
 
+    /** Encrypt uploads (field report: an encrypted folder slipped into
+     *  a plaintext instance with no way to see or stop it). The default
+     *  keeps today's behaviour - sealed whenever the vault holds a key
+     *  - and the state shows itself in the menu, the share screen and
+     *  the header (subtle, not invisible). */
+    private var encryptUploads by mutableStateOf(true)
+
     /** Dot-entries hidden by default - the web's rule (its
      *  `fxcloud.showHidden`), a display preference in prefs. */
     private var showHidden by mutableStateOf(false)
@@ -641,6 +657,7 @@ class MainActivity : FragmentActivity() {
         // so the first frame is already right.
         themeMode = prefs.getString("thememode", null) ?: themeMode
         applyBarIcons(isDarkNow())
+        encryptUploads = prefs.getBoolean("encrypt_uploads", true)
         // Back walks the tree instead of closing the app: up one level,
         // at the passphrase back to the sign-in, at the root out.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -657,6 +674,9 @@ class MainActivity : FragmentActivity() {
             // one-tap icon, the rest behind the account name.
             findViewById<ImageView>(R.id.headerTrash).setOnClickListener { openTrash() }
             findViewById<TextView>(R.id.headerUser).setOnClickListener { showUserMenu(it) }
+            // The lock reads its state after the view exists (the
+            // earlier call in onCreate runs before setContentView).
+            applyLockIndicator()
             findViewById<ComposeView>(R.id.compose).setContent { AppUi() }
             restoreSession()
             // Folder sync: the periodic catch-up, enqueued once (KEEP)
@@ -1045,6 +1065,11 @@ class MainActivity : FragmentActivity() {
                 // rest); restore the human order here - folders first,
                 // then whatever the Sort menu currently says.
                 parsed.sortWith(rowComparator())
+                // The menu needs to know which folders hold encrypted
+                // rows before it offers the subtree's way back.
+                if (target != null && parsed.any { it.encVersion > 0 }) {
+                    folderHasEnc.add(target)
+                }
 
                 val crumbArr: JSONArray = if (target == null) {
                     JSONArray().put(
@@ -1114,6 +1139,7 @@ class MainActivity : FragmentActivity() {
             purgeConfirm != null -> purgeConfirm = null
             emptyConfirm -> emptyConfirm = false
             deleteConfirm != null -> deleteConfirm = null
+            decryptConfirm != null -> decryptConfirm = null
             deleteVersionConfirm != null -> deleteVersionConfirm = null
             editorCloseConfirm -> editorCloseConfirm = false
             rowMenu != null -> rowMenu = null
@@ -1747,7 +1773,9 @@ class MainActivity : FragmentActivity() {
         size: Long,
         namesEnc: Boolean
     ) {
-        SyncEngine.pushFile(c, rootKey, target, name, source, size, namesEnc)
+        SyncEngine.pushFile(
+            c, rootKey, target, name, source, size, namesEnc, encryptUploads
+        )
     }
 
     /** Rename one row: plaintext straight through, a name-at-rest row
@@ -2282,6 +2310,122 @@ class MainActivity : FragmentActivity() {
     }
 
     /** The ⋮ menu of one row: share, copy, move, download, delete. */
+    /** Decrypt rows in place: the mirror of the migration - the
+     *  client decrypted the bytes itself and the server flips the row
+     *  to plaintext with history=drop (the versions would lose the
+     *  key that lives on the row, exactly as encrypting dropped the
+     *  plaintext's). */
+    private fun decryptRows(rows: List<Row>) {
+        val c = api ?: return
+        if (busy || rows.isEmpty()) return
+        if (rootKey == null) {
+            notice = getString(R.string.locked_unlock_first)
+            return
+        }
+        busy = true
+        notice = null
+        Thread {
+            try {
+                for (row in rows) {
+                    val raw = c.download(row.id)
+                    val plain = decryptBody(c, row, raw)
+                    c.putContentRaw(row.id, null, dropHistory = true, decrypt = true) { out ->
+                        out.write(plain)
+                    }
+                }
+                runOnUiThread {
+                    busy = false
+                    loadTree()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = getString(R.string.decrypt_failed, e.message)
+                }
+            }
+        }.start()
+    }
+
+    /** Every encrypted file below a folder: one tree call, one walk,
+     *  one PUT per file (the subtree's way back). */
+    private fun decryptFolder(folderId: Long) {
+        val c = api ?: return
+        if (busy) return
+        if (rootKey == null) {
+            notice = getString(R.string.locked_unlock_first)
+            return
+        }
+        busy = true
+        notice = null
+        Thread {
+            try {
+                val tree = c.searchTree()
+                val entries = tree.optJSONArray("entries") ?: org.json.JSONArray()
+                val byParent = HashMap<Long, MutableList<org.json.JSONObject>>()
+                for (i in 0 until entries.length()) {
+                    val o = entries.getJSONObject(i)
+                    if (o.isNull("parent_id")) continue
+                    val list = byParent.getOrPut(o.getLong("parent_id")) { ArrayList() }
+                    list.add(o)
+                }
+                val targets = ArrayList<Row>()
+                val stack = ArrayList<Long>().apply { add(folderId) }
+                while (stack.isNotEmpty()) {
+                    for (child in byParent.remove(stack.removeAt(stack.size - 1)) ?: emptyList()) {
+                        if (child.optBoolean("is_dir")) stack.add(child.getLong("id"))
+                        else if (child.optLong("enc_version") > 0) targets.add(Row.from(child))
+                    }
+                }
+                for (row in targets) {
+                    val raw = c.download(row.id)
+                    val plain = decryptBody(c, row, raw)
+                    c.putContentRaw(row.id, null, dropHistory = true, decrypt = true) { out ->
+                        out.write(plain)
+                    }
+                }
+                runOnUiThread {
+                    busy = false
+                    loadTree()
+                }
+            } catch (e: Throwable) {
+                runOnUiThread {
+                    busy = false
+                    notice = getString(R.string.decrypt_failed, e.message)
+                }
+            }
+        }.start()
+    }
+
+    /** The decrypt confirmation: the honest price first - the versions
+     *  go with the content, exactly as they went when it was
+     *  encrypted - then yes or no. */
+    @Composable
+    private fun DecryptConfirmUi(rows: List<Row>) {
+        AlertDialog(
+            onDismissRequest = { decryptConfirm = null },
+            title = { Text(getString(R.string.decrypt_menu)) },
+            text = { Text(getString(R.string.decrypt_confirm)) },
+            confirmButton = {
+                TextButton({
+                    val target = rows.firstOrNull()
+                    decryptConfirm = null
+                    if (target != null && target.isDir) decryptFolder(target.id)
+                    else decryptRows(rows)
+                }) {
+                    Text(
+                        getString(R.string.decrypt_menu),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton({ decryptConfirm = null }) {
+                    Text(getString(R.string.cancel_13))
+                }
+            }
+        )
+    }
+
     @Composable
     private fun RowMenuUi(row: Row) {
         AlertDialog(
@@ -2303,6 +2447,23 @@ class MainActivity : FragmentActivity() {
                         ActionRow(getString(R.string.versions)) {
                             rowMenu = null
                             openVersions(row)
+                        }
+                        // The mirror of the migration: this row goes
+                        // back to plaintext (the confirm names the
+                        // price - the versions).
+                        if (row.encVersion > 0) {
+                            ActionRow(getString(R.string.decrypt_menu)) {
+                                rowMenu = null
+                                decryptConfirm = listOf(row)
+                            }
+                        }
+                    }
+                    // Known to hold encrypted rows (the listing's
+                    // note): the subtree's way back.
+                    if (row.isDir && folderHasEnc.contains(row.id)) {
+                        ActionRow(getString(R.string.decrypt_menu)) {
+                            rowMenu = null
+                            decryptConfirm = listOf(row)
                         }
                     }
                     ActionRow(getString(R.string.copy_3)) {
@@ -2622,6 +2783,14 @@ class MainActivity : FragmentActivity() {
                 }
                 DropdownMenuItem(
                     text = { Text(getString(R.string.upload)) },
+                    // The state at the moment of choosing: a quiet
+                    // padlock while uploads are sealed (field report:
+                    // subtle, not invisible).
+                    trailingIcon = {
+                        if (encryptUploads) {
+                            Icon(Icons.Default.Lock, null, Modifier.size(16.dp))
+                        }
+                    },
                     onClick = {
                         open = false
                         startUpload()
@@ -2629,6 +2798,11 @@ class MainActivity : FragmentActivity() {
                 )
                 DropdownMenuItem(
                     text = { Text(getString(R.string.upload_folder)) },
+                    trailingIcon = {
+                        if (encryptUploads) {
+                            Icon(Icons.Default.Lock, null, Modifier.size(16.dp))
+                        }
+                    },
                     onClick = {
                         open = false
                         startFolderUpload()
@@ -2854,6 +3028,31 @@ class MainActivity : FragmentActivity() {
         notice = getString(R.string.theme_saved)
     }
 
+    /** The upload-encryption switch: remembered like every other
+     *  display preference. */
+    private fun saveEncryptUploads(on: Boolean) {
+        prefs.edit().putBoolean("encrypt_uploads", on).apply()
+        encryptUploads = on
+        applyLockIndicator()
+    }
+
+    /** The header's quiet state line: a padlock, tinted while uploads
+     *  are sealed - subtle, not invisible (the field's words). The
+     *  state itself is in the tint and the content description. */
+    private fun applyLockIndicator() {
+        val lock = findViewById<ImageView>(R.id.headerLock) ?: return
+        lock.visibility = View.VISIBLE
+        if (encryptUploads) {
+            lock.setImageResource(R.drawable.ic_lock)
+            lock.setColorFilter(android.graphics.Color.parseColor("#5BA4D9"))
+            lock.contentDescription = getString(R.string.enc_state_on)
+        } else {
+            lock.setImageResource(R.drawable.ic_lock_open)
+            lock.setColorFilter(android.graphics.Color.parseColor("#8A93A3"))
+            lock.contentDescription = getString(R.string.enc_state_off)
+        }
+    }
+
     /** The hidden-files preference: the path-bar toggle and the
      *  settings switch write the same state; a flip clears the
      *  selection, rows it held may have just left the view. */
@@ -2984,6 +3183,21 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                     }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            getString(R.string.encrypt_uploads),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = encryptUploads,
+                        onCheckedChange = { saveEncryptUploads(it) },
+                        enabled = !busy
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -3887,7 +4101,9 @@ class MainActivity : FragmentActivity() {
                     syncLine = null
                 }
                 try {
-                    val report = SyncEngine.runRule(c, rk, rule, resolver, dir) { line ->
+                    val report = SyncEngine.runRule(
+                        c, rk, rule, resolver, dir, encryptUploads
+                    ) { line ->
                         runOnUiThread { syncLine = line }
                     }
                     rule.lastRunAt = System.currentTimeMillis()
@@ -5086,6 +5302,7 @@ class MainActivity : FragmentActivity() {
                 createDialog?.let { CreateUi(it) }
                 rowMenu?.let { RowMenuUi(it) }
                 deleteConfirm?.let { DeleteUi(it) }
+                decryptConfirm?.let { DecryptConfirmUi(it) }
                 purgeConfirm?.let { PurgeUi(it) }
                 if (emptyConfirm) EmptyTrashUi()
                 deleteVersionConfirm?.let { v ->
@@ -5966,6 +6183,15 @@ class MainActivity : FragmentActivity() {
                             pendingShare = emptyList()
                             doUpload(queued)
                         }, enabled = !busy) {
+                            // The state at the moment of sending.
+                            if (encryptUploads) {
+                                Icon(
+                                    Icons.Default.Lock,
+                                    null,
+                                    Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
                             Text(getString(R.string.share_upload_here))
                         }
                     }

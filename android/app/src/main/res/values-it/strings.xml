@@ -128,6 +128,12 @@
     <string name="search_truncated">Solo una parte dei risultati è inclusa - affina la ricerca.</string>
     <string name="search_failed">Ricerca non riuscita: %1$s</string>
     <string name="search_indexPartial">L\'indice è incompleto - troppo testo da indicizzare.</string>
+    <string name="encrypt_uploads">Cifra i caricamenti</string>
+    <string name="enc_state_on">I caricamenti sono cifrati</string>
+    <string name="enc_state_off">I caricamenti non sono cifrati</string>
+    <string name="decrypt_menu">Decifra</string>
+    <string name="decrypt_confirm">Le versioni vengono eliminate decifrando - come cifrando. Continuare?</string>
+    <string name="decrypt_failed">Decifrazione non riuscita: %1$s</string>
     <string name="editor_source">Sorgente</string>
     <string name="editor_preview">Anteprima</string>
     <string name="no_public_links_for_this_item_yet">Ancora nessun link pubblico per questo elemento.</string>

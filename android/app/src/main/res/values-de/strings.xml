@@ -128,6 +128,12 @@
     <string name="search_truncated">Nur ein Teil der Treffer passt - die Anfrage verfeinern.</string>
     <string name="search_failed">Suche fehlgeschlagen: %1$s</string>
     <string name="search_indexPartial">Der Index ist unvollständig - zu viel Text zum Indexieren.</string>
+    <string name="encrypt_uploads">Uploads verschlüsseln</string>
+    <string name="enc_state_on">Uploads werden verschlüsselt</string>
+    <string name="enc_state_off">Uploads werden nicht verschlüsselt</string>
+    <string name="decrypt_menu">Entschlüsseln</string>
+    <string name="decrypt_confirm">Die Versionen werden beim Entschlüsseln verworfen - wie beim Verschlüsseln. Fortfahren?</string>
+    <string name="decrypt_failed">Entschlüsseln fehlgeschlagen: %1$s</string>
     <string name="editor_source">Quelle</string>
     <string name="editor_preview">Vorschau</string>
     <string name="no_public_links_for_this_item_yet">Noch keine öffentlichen Links für diesen Eintrag.</string>

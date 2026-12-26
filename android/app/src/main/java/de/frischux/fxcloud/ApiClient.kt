@@ -717,12 +717,17 @@ class ApiClient(var baseUrl: String) {
         encKeyB64: String?,
         dropHistory: Boolean = false,
         size: Long = -1L,
+        decrypt: Boolean = false,
         writeBody: (java.io.OutputStream) -> Unit
     ): JSONObject {
         val path = buildString {
             append("/api/files/content?id=").append(id)
             if (encKeyB64 != null) {
                 append("&enc=1&key=").append(URLEncoder.encode(encKeyB64, "UTF-8"))
+            } else if (decrypt) {
+                // The mirror of the migration: plaintext over ciphertext,
+                // with the versions (their key lives on the row).
+                append("&enc=0")
             }
             if (dropHistory) append("&history=drop")
         }

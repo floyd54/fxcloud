@@ -258,7 +258,8 @@ object SyncEngine {
         name: String,
         source: Source,
         size: Long,
-        namesEnc: Boolean
+        namesEnc: Boolean,
+        encrypt: Boolean
     ): Created {
         val parentKey = if (rk == null) null else Chain.ensureKey(c, rk, target)
         // The capture date lives in the head; only the head is read.
@@ -282,7 +283,7 @@ object SyncEngine {
                     java.util.Base64.getUrlEncoder().encodeToString(wrapped)
                 )
             }
-            val reply = if (parentKey != null) {
+            val reply = if (parentKey != null && encrypt) {
                 val fileKey = Chain.randomBytes(32)
                 val wrappedKey = FxCore.wrapChild(parentKey, id, fileKey)
                 putEncrypted(
@@ -291,6 +292,10 @@ object SyncEngine {
                     dropHistory = false, source
                 )
             } else {
+                // The switch is off (or the vault holds no key): the
+                // bytes travel as they are. A folder that demands the
+                // key (the zone rule) refuses this write server-side -
+                // the honest backstop for an accidental off.
                 c.putContentStream(id, source.open(), size, null)
             }
             val enc = reply.optJSONObject("entry")?.optString("enc_key")
@@ -327,7 +332,8 @@ object SyncEngine {
         encKey: String?,
         name: String,
         source: Source,
-        size: Long
+        size: Long,
+        encrypt: Boolean
     ): String? {
         if (encKey != null) {
             // An encrypted row must stay encrypted: without the parent's
@@ -337,7 +343,7 @@ object SyncEngine {
             putEncrypted(c, id, contentKey, encKey, dropHistory = false, source)
             return encKey
         }
-        if (rk != null && parentKey != null) {
+        if (encrypt && rk != null && parentKey != null) {
             // The editor's zone write: a plaintext row under a keyed
             // folder turns to ciphertext, its plaintext history going
             // with the plaintext.
@@ -373,6 +379,7 @@ object SyncEngine {
         rule: SyncRule,
         resolver: ContentResolver,
         filesDir: File,
+        encrypt: Boolean,
         progress: (String) -> Unit
     ): Report {
         var uploaded = 0
@@ -506,11 +513,11 @@ object SyncEngine {
                                 c, rk, parentKeyOf(serverParent),
                                 entry.getLong("id"),
                                 entry.optString("enc").takeIf { it.isNotEmpty() },
-                                name, source, size
+                                name, source, size, encrypt
                             )
                             Created(entry.getLong("id"), newEnc)
                         } else {
-                            pushFile(c, rk, serverParent, name, source, size, namesEnc)
+                            pushFile(c, rk, serverParent, name, source, size, namesEnc, encrypt)
                         }
                         val fresh = JSONObject()
                             .put("s", size)
@@ -568,7 +575,10 @@ class FolderSyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, par
         val resolver = applicationContext.contentResolver
         for (rule in rules) {
             try {
-                val report = SyncEngine.runRule(c, rk, rule, resolver, filesDir) {}
+                val report = SyncEngine.runRule(
+                    c, rk, rule, resolver, filesDir,
+                    prefs.getBoolean("encrypt_uploads", true)
+                ) {}
                 rule.lastRunAt = System.currentTimeMillis()
                 rule.lastResult = report.summary()
                 rule.lastError = report.error
