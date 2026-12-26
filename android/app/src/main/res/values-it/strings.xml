@@ -127,6 +127,7 @@
     <string name="search_in_text">Contenuto</string>
     <string name="search_truncated">Solo una parte dei risultati è inclusa - affina la ricerca.</string>
     <string name="search_failed">Ricerca non riuscita: %1$s</string>
+    <string name="search_indexPartial">L\'indice è incompleto - troppo testo da indicizzare.</string>
     <string name="editor_source">Sorgente</string>
     <string name="editor_preview">Anteprima</string>
     <string name="no_public_links_for_this_item_yet">Ancora nessun link pubblico per questo elemento.</string>

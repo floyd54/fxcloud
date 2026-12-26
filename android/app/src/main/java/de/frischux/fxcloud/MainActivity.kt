@@ -5581,11 +5581,12 @@ class MainActivity : FragmentActivity() {
         Thread {
             try {
                 val res = c.search(q, searchRegex)
+                val treeStamp = c.searchStamp()
                 val arr = res.getJSONArray("entries")
-                val hits = ArrayList<SearchHit>(arr.length())
+                val walk = ArrayList<SearchHit>(arr.length())
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    hits.add(
+                    walk.add(
                         SearchHit(
                             Row.from(o),
                             o.optString("match", "name"),
@@ -5593,12 +5594,49 @@ class MainActivity : FragmentActivity() {
                         )
                     )
                 }
+                // The index half (section 12): what the walk cannot see
+                // - encrypted content - answered locally from the
+                // account's own ciphertext. Optional: any failure leaves
+                // the walk's answer alone.
+                var indexed = emptyList<SearchIndex.Hit>()
+                val rk = rootKey
+                if (rk != null) {
+                    try {
+                        SearchIndex.ensure(c, rk, treeStamp) { row, raw ->
+                            decryptBody(c, row, raw)
+                        }
+                        indexed = SearchIndex.match(q, searchRegex)
+                    } catch (e: Throwable) {
+                        /* the walk already answered */
+                    }
+                }
+                // Name matches first, then text matches - one order, two
+                // sources, deduplicated by id (a plaintext row can match
+                // in both).
+                val seen = HashSet<Long>()
+                val merged = ArrayList<SearchHit>()
+                for (src in listOf(
+                    walk.filter { it.match == "name" },
+                    indexed.filter { it.match == "name" }
+                        .map { SearchHit(Row.from(it.row), it.match, it.snippet) },
+                    walk.filter { it.match == "text" },
+                    indexed.filter { it.match == "text" }
+                        .map { SearchHit(Row.from(it.row), it.match, it.snippet) }
+                )) {
+                    for (h in src) {
+                        if (!seen.add(h.row.id)) continue
+                        merged.add(h)
+                    }
+                }
+                val partial = rk != null && SearchIndex.isPartial()
                 runOnUiThread {
                     busy = false
-                    searchResults = hits
-                    searchNote =
-                        if (res.optBoolean("truncated")) getString(R.string.search_truncated)
-                        else ""
+                    searchResults = merged
+                    searchNote = when {
+                        res.optBoolean("truncated") -> getString(R.string.search_truncated)
+                        partial -> getString(R.string.search_indexPartial)
+                        else -> ""
+                    }
                 }
             } catch (e: Throwable) {
                 runOnUiThread {

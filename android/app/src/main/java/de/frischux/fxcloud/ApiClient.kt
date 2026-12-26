@@ -19,7 +19,15 @@ class ApiClient(var baseUrl: String) {
     /** The session token, kept exactly like the browser keeps its cookie. */
     var sessionCookie: String? = null
 
-    data class Reply(val code: Int, val body: String, val setCookie: String?)
+    data class Reply(
+        val code: Int,
+        val body: String,
+        val setCookie: String?,
+        /** X-Tree-Stamp: the tree's newest write on search responses
+         *  (concepts/search.md section 12) - the freshness signal for
+         *  the index. */
+        val treeStamp: String? = null
+    )
 
     companion object {
         /** The version in every tile URL: the thumbnail answer is
@@ -67,8 +75,9 @@ class ApiClient(var baseUrl: String) {
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
         val setCookie = conn.getHeaderField("Set-Cookie")
+        val treeStamp = conn.getHeaderField("X-Tree-Stamp")
         conn.disconnect()
-        return Reply(code, body, setCookie)
+        return Reply(code, body, setCookie, treeStamp)
     }
 
     fun post(path: String, json: JSONObject): Reply = read(open(path, "POST", json.toString()))
@@ -463,7 +472,63 @@ class ApiClient(var baseUrl: String) {
         val mode = if (regex) "&mode=regex" else ""
         val reply = get("/api/search?q=$q$mode")
         if (reply.code != 200) serverError(reply, "Search")
+        lastTreeStamp = reply.treeStamp
         return JSONObject(reply.body)
+    }
+
+    /** The stamp of the last search response (section 12's freshness
+     *  signal) - read via searchStamp() right after search(). */
+    @Volatile
+    private var lastTreeStamp: String? = null
+
+    /** The tree stamp a search response carries (section 12): the
+     *  index's freshness signal. Call after search(). */
+    fun searchStamp(): String? = lastTreeStamp
+
+    /** GET /api/search/tree - every readable row for the index build:
+     *  the same walk as the search, with the server's own text flag. */
+    fun searchTree(): JSONObject {
+        val reply = get("/api/search/tree")
+        if (reply.code != 200) serverError(reply, "Search")
+        return JSONObject(reply.body)
+    }
+
+    /** The account's encrypted index as the server holds it, or null
+     *  before the first store (404). */
+    data class IndexBlob(val env: String, val stamp: String?)
+
+    fun searchIndexGet(): IndexBlob? {
+        val conn = openRaw("/api/search/index", "GET", 60_000)
+        val code = conn.responseCode
+        val stamp = conn.getHeaderField("X-Tree-Stamp")
+        if (code == 404) {
+            conn.disconnect()
+            return null
+        }
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        conn.disconnect()
+        if (code !in 200..299) throw RuntimeException("index: $code")
+        return IndexBlob(body, stamp)
+    }
+
+    /** PUT /api/search/index - the client's sealed index; returns the
+     *  fresh tree stamp. The server answers 413 above its ceiling. */
+    fun searchIndexPut(env: String): String? {
+        val conn = openRaw("/api/search/index", "PUT", 120_000)
+        conn.doOutput = true
+        conn.setRequestProperty("Content-Type", "application/octet-stream")
+        conn.outputStream.use { it.write(env.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        // The PUT answers {ok, stamp} in the body (no header there).
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        conn.disconnect()
+        if (code !in 200..299) {
+            throw RuntimeException(JSONObject(body).optString("error", "index: $code"))
+        }
+        val stamp = JSONObject(body).optString("stamp")
+        return if (stamp.isBlank()) null else stamp
     }
 
     /** POST /api/office/enc-source - the decrypted source of an encrypted

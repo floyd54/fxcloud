@@ -1463,10 +1463,13 @@
 
     // The index half (section 12): what the walk cannot see - encrypted
     // content and N3 names - answered locally from the account's own
-    // ciphertext. Optional: any failure leaves the walk's answer alone.
+    // ciphertext. Optional: any failure leaves the walk's answer alone,
+    // and says why instead of failing silently (the field report: the
+    // search "does not work" for encrypted words with no visible cause).
     let idxNames = [];
     let idxTexts = [];
     let idxPartial = false;
+    let idxHint = "";
     if (FXEnc.unlocked()) {
       try {
         await ensureSearchIndex(treeStamp);
@@ -1475,8 +1478,11 @@
         idxTexts = m.texts;
         idxPartial = !!(SearchIndex.plain && SearchIndex.plain.partial);
       } catch (e) {
-        /* the index is a bonus; the walk already answered */
+        console.error("search index:", e);
+        idxHint = t("search.indexFailed");
       }
+    } else {
+      idxHint = t("search.lockedHint");
     }
 
     // Name matches first, then text matches - one order, two sources,
@@ -1497,10 +1503,10 @@
     }
 
     if (!merged.length) {
-      renderSearchNote(t("search.empty"));
+      renderSearchNote(t("search.empty"), idxHint);
       return;
     }
-    renderSearchResults(merged, !!res.truncated, idxPartial);
+    renderSearchResults(merged, !!res.truncated, idxPartial, idxHint);
   }
 
   // ---------- the encrypted search index (concepts/search.md section 12) ----------
@@ -1580,7 +1586,11 @@
    *  searching, the server keeps nothing new). */
   async function rebuildSearchIndex(previousEnvelope) {
     const plain = await buildIndexPlain();
-    const env = await FXEnc.encryptIndex(plain, previousEnvelope);
+    // The seal works on bytes: a string's .buffer is undefined (the
+    // field report - the build died silently and the index stayed
+    // empty - was exactly this).
+    const plainBytes = new TextEncoder().encode(plain);
+    const env = await FXEnc.encryptIndex(plainBytes, previousEnvelope);
     SearchIndex.plain = JSON.parse(plain);
     SearchIndex.envelope = env;
     try {
@@ -1690,15 +1700,16 @@
     return (from > 0 ? "..." : "") + text.slice(from, to) + (to < text.length ? "..." : "");
   }
 
-  function renderSearchNote(msg) {
+  function renderSearchNote(msg, extra) {
     searchActive = true;
     rowsEl.innerHTML =
-      '<tr><td colspan="5"><div class="empty">' + escapeHtml(msg) + "</div></td></tr>";
+      '<tr><td colspan="5"><div class="empty">' + escapeHtml(msg) +
+      (extra ? "<br/>" + escapeHtml(extra) : "") + "</div></td></tr>";
     currentEntries = [];
     renderGrid([]);
   }
 
-  function renderSearchResults(entries, truncated, indexPartial) {
+  function renderSearchResults(entries, truncated, indexPartial, hint) {
     searchActive = true;
     renderRows(entries, { keepOrder: true });
     // The badge and the snippet ride on the rows the renderer just
@@ -1719,12 +1730,15 @@
         wrap.insertBefore(snip, wrap.children[1] || null);
       }
     }
-    if (truncated || indexPartial) {
+    const notes = [];
+    if (truncated) notes.push(t("search.truncated"));
+    if (indexPartial) notes.push(t("search.indexPartial"));
+    if (hint) notes.push(hint);
+    for (const text of notes) {
       const note = document.createElement("tr");
       note.innerHTML =
         '<td colspan="5"><div class="match-snippet">' +
-        escapeHtml(truncated ? t("search.truncated") : t("search.indexPartial")) +
-        "</div></td>";
+        escapeHtml(text) + "</div></td>";
       rowsEl.appendChild(note);
     }
   }
