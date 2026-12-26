@@ -41,6 +41,8 @@
     // topbar
     "nav.settings": "Einstellungen",
     "nav.admin": "Benutzerverwaltung",
+    "decrypt.menu": "Entschl\u00fcsseln",
+    "decrypt.confirm": "Die Versionen werden beim Entschl\u00fcsseln verworfen - wie beim Verschl\u00fcsseln. Fortfahren?",
     "nav.help": "Hilfe",
     "nav.about": "\u00dcber fxcloud",
     "about.title": "\u00dcber fxcloud",
@@ -722,6 +724,8 @@
     // topbar
     "nav.settings": "Settings",
     "nav.admin": "User administration",
+    "decrypt.menu": "Decrypt",
+    "decrypt.confirm": "The versions are discarded when decrypting - just as when encrypting. Continue?",
     "nav.help": "Help",
     "nav.about": "About",
     "about.title": "About fxcloud",
@@ -1406,6 +1410,8 @@
     // topbar
     "nav.settings": "Param\u00e8tres",
     "nav.admin": "Administration des utilisateurs",
+    "decrypt.menu": "D\u00e9chiffrer",
+    "decrypt.confirm": "Les versions sont supprim\u00e9es lors du d\u00e9chiffrement - comme lors du chiffrement. Continuer ?",
     "nav.help": "Aide",
     "nav.about": "\u00c0 propos",
     "about.title": "\u00c0 propos de fxcloud",
@@ -2100,6 +2106,8 @@
     // topbar
     "nav.settings": "Impostazioni",
     "nav.admin": "Amministrazione utenti",
+    "decrypt.menu": "Decifra",
+    "decrypt.confirm": "Le versioni vengono eliminate decifrando - come cifrando. Continuare?",
     "nav.help": "Aiuto",
     "nav.signout": "Esci",
     "storage.title": "spazio usato sulla quota",
@@ -2793,6 +2801,8 @@
     // topbar
     "nav.settings": "Ajustes",
     "nav.admin": "Administraci\u00f3n de usuarios",
+    "decrypt.menu": "Descifrar",
+    "decrypt.confirm": "Las versiones se descartan al descifrar - igual que al cifrar. Continuar?",
     "nav.help": "Ayuda",
     "nav.signout": "Cerrar sesi\u00f3n",
     "storage.title": "espacio usado de la cuota",
@@ -3491,6 +3501,8 @@
     // topbar
     "nav.settings": "choH",
     "nav.admin": "lo'wI' Qap",
+    "decrypt.menu": "Decrypt",
+    "decrypt.confirm": "The versions are discarded when decrypting - just as when encrypting. Continue?",
     "nav.help": "QaH",
     "nav.about": "chut",
     "about.title": "fxcloud chut",

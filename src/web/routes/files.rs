@@ -1046,9 +1046,15 @@ pub async fn save_content(
     match q.history.as_deref() {
         None => {}
         Some("drop") => {
-            if q.enc != Some(1) || q.key.is_none() {
+            // The drop is the destructive half of a mode change - in
+            // BOTH directions: encrypting drops the plaintext's history
+            // (phase 4), decrypting drops the ciphertext's (its versions
+            // would lose the key that lives on the row).
+            if !matches!(q.enc, Some(0) | Some(1))
+                || (q.enc == Some(1) && q.key.is_none())
+            {
                 return Err(AppError::BadRequest(
-                    "history=drop requires enc=1 and key".into(),
+                    "history=drop requires enc=0 or enc=1 (with a key for enc=1)".into(),
                 ));
             }
         }
@@ -1181,15 +1187,38 @@ pub(crate) async fn save_streamed(
         }
         (Some(0), None) => {
             if entry.enc_version > 0 {
-                // The server holds no plaintext, so it can never produce a
-                // plaintext body for this row.
-                return Err(AppError::Conflict(
-                    "an encrypted file cannot be turned back into plaintext here - \
-                     download it, decrypt it client-side and upload it again"
+                // The decrypt write (the mirror of the phase-4
+                // migration): the client sends plaintext it decrypted
+                // itself, and the outgoing ciphertext's versions go
+                // with it - their key lives on the row and dies with
+                // it, exactly as the encryption dropped the
+                // plaintext's history. Clearing the record is a key
+                // change, so the same owner rule as enc=1 applies.
+                if q.history.as_deref() != Some("drop") {
+                    return Err(AppError::BadRequest(
+                        "decrypting drops the versions with it - pass history=drop".into(),
+                    ));
+                }
+                let key_owner = match entry.owner_group_id {
+                    Some(group_id) => matches!(
+                        state.db.group_role_of(user_id, group_id).await?,
+                        Some(role) if role == crate::sharing::ROLE_MANAGER
+                    ),
+                    None => entry.owner_id == user_id,
+                };
+                if !key_owner {
+                    return Err(AppError::ForbiddenDetail(
+                        match entry.owner_group_id {
+                            Some(_) => "only a group manager may decrypt this folder's files",
+                            None => "only the row's owner may decrypt it",
+                        }
                         .into(),
-                ));
+                    ));
+                }
+                Some((0i64, Vec::new()))
+            } else {
+                None
             }
-            None
         }
         (Some(_), _) => {
             return Err(AppError::BadRequest("unsupported enc_version".into()));

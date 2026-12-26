@@ -1497,14 +1497,20 @@ impl Db {
             // other way round) is exactly the half-applied state every other
             // branch in this codebase is written to avoid.
             let changed = match enc {
-                Some((version, key)) => conn.execute(
-                    &format!(
-                        "UPDATE files SET size = ?1, mime = ?2, modified_at = ?3,
+                Some((version, key)) => {
+                    // An empty key means "this row has none": the decrypt
+                    // write (enc=0) clears the record, and NULL is what
+                    // every plaintext row carries.
+                    let key: Option<Vec<u8>> = if key.is_empty() { None } else { Some(key) };
+                    conn.execute(
+                        &format!(
+                            "UPDATE files SET size = ?1, mime = ?2, modified_at = ?3,
                                           enc_version = ?4, enc_key = ?5
                           WHERE id = ?6 AND is_dir = 0 AND {PRINCIPAL_GUARD}"
-                    ),
-                    params![size, mime, now, version, key, id, user, group],
-                )?,
+                        ),
+                        params![size, mime, now, version, key, id, user, group],
+                    )?
+                }
                 None => conn.execute(
                     &format!(
                         "UPDATE files SET size = ?1, mime = ?2, modified_at = ?3

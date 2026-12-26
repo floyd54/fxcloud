@@ -2437,7 +2437,7 @@ RC=$(curl -s -o "$ROOT/k.json" -w '%{http_code}' -X PUT -b "$JA" -c "$JA" \
 RC=$(reqcode PUT "/api/files/content?id=$EID&enc=1" "$JA")
 [ "$RC" = "400" ] && ok "enc=1 without a key -> 400" || bad "enc without key: $RC"
 RC=$(reqcode PUT "/api/files/content?id=$EID&enc=0" "$JA")
-[ "$RC" = "409" ] && ok "enc=0 on an encrypted row -> 409 (cannot be undone here)" \
+[ "$RC" = "400" ] && ok "enc=0 on an encrypted row without history=drop -> 400 (the way back exists; the history rule runs both ways)" \
   || bad "enc=0: $RC"
 RC=$(reqcode PUT "/api/files/content?id=$EID&key=c2VjcmV0" "$JA")
 [ "$RC" = "400" ] && ok "a key without enc=1 -> 400" || bad "key without enc: $RC"
@@ -4954,6 +4954,39 @@ RC=$(curl -s -o /dev/null -w '%{http_code}' -b "$JA" -X PUT \
   -H 'Content-Type: application/octet-stream' --data-binary "@$ROOT/bigidx.bin" \
   "$BASE/api/search/index")
 [ "$RC" = "413" ] && ok "an oversized index is refused (413)" || bad "413: $RC"
+
+# The decrypt write - the mirror of the migration (history=drop runs
+# both ways): without the drop the server refuses (the versions would
+# lose the key that lives on the row), with it the row turns plaintext
+# and the key record is cleared.
+RC=$(reqcode PUT "/api/files/content?id=$E2&enc=0" "$JA")
+[ "$RC" = "400" ] && ok "decrypting without history=drop is refused" || bad "decrypt no-drop: $RC"
+# A second encrypted save pins a version, so the drop has something to
+# prove it removed (a different body: the version is the old content).
+printf 'ZWEITEFASSUNG' > "$ROOT/enc-plain2b.txt"
+EKEY2B=$("$NODE" "$FXTOOL" encrypt "$FXS" "$E2" "$ROOT/enc-plain2b.txt" "$ROOT/enc-cipher2b.bin" 2>/dev/null)
+curl -s -o /dev/null -X PUT -b "$JA" -H 'Content-Type: application/octet-stream' \
+  --data-binary "@$ROOT/enc-cipher2b.bin" \
+  "$BASE/api/files/content?id=$E2&enc=1&key=$(urlencode "$EKEY2B")"
+VN=$(req GET "/api/files/versions?id=$E2" "$JA" | grep -o '"id"' | wc -l)
+[ "$VN" -ge 1 ] && ok "the fixture carries a version to lose" || bad "no version to lose: $VN"
+RC=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -b "$JA" \
+  -H 'Content-Type: application/octet-stream' --data-binary 'ZWEITEFASSUNG' \
+  "$BASE/api/files/content?id=$E2&enc=0&history=drop")
+[ "$RC" = "200" ] && ok "the decrypt write turns the row plaintext" || bad "decrypt: $RC"
+DLO=$(req GET "/api/files/download?id=$E2" "$JA")
+[ "$DLO" = "ZWEITEFASSUNG" ] \
+  && ok "the decrypted bytes are the plaintext" \
+  || bad "after decrypt: [$DLO]"
+INF=$(req GET "/api/files/info?id=$E2" "$JA")
+echo "$INF" | grep -q '"enc_version":0' \
+  && echo "$INF" | grep -q '"enc_key"' \
+  && bad "the key record survived the decrypt: $INF" \
+  || ok "the row reports plaintext with no key record"
+VN=$(req GET "/api/files/versions?id=$E2" "$JA" | grep -o '"id"' | wc -l)
+[ "$VN" -eq 0 ] \
+  && ok "the history went with it (the mirror rule)" \
+  || bad "versions survived the decrypt: $VN"
 
 # ---- install.sh, Dockerfile, --version: the shipped routines ----
 note "one-line install/update and the container build"

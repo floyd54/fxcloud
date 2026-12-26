@@ -1040,6 +1040,56 @@
     }
   }
 
+  // ---------- decrypt in place (the mirror of the migration) ----------
+  // The history rule runs both ways: encrypting drops the plaintext's
+  // history (phase 4), decrypting drops the ciphertext's - its
+  // versions would lose the key that lives on the row. One file at a
+  // time, or a whole subtree through the tree endpoint.
+  async function decryptRowInPlace(entry) {
+    if (!(await FXEnc.requestKeys())) return;
+    const plain = await FXEnc.previewBlob(entry);
+    const res = await fetch(
+      "/api/files/content?id=" + entry.id + "&enc=0&history=drop",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream" },
+        credentials: "same-origin",
+        body: plain,
+      }
+    );
+    if (!res.ok) throw new Error(await res.text());
+  }
+
+  /** Decrypt every encrypted file below a folder: one tree call, one
+   *  walk, one PUT per file (sequential - the row write lock would
+   *  serialize them anyway). */
+  async function decryptSubtree(folderId) {
+    if (!(await FXEnc.requestKeys())) return;
+    const tree = await api("/api/search/tree").then((r) => r.json());
+    const entries = tree.entries || [];
+    const byParent = new Map();
+    for (const e of entries) {
+      if (e.parent_id == null) continue;
+      const list = byParent.get(e.parent_id) || [];
+      list.push(e);
+      byParent.set(e.parent_id, list);
+    }
+    const stack = [folderId];
+    const targets = [];
+    while (stack.length) {
+      const id = stack.pop();
+      for (const child of byParent.get(id) || []) {
+        if (child.is_dir) stack.push(child.id);
+        else if (child.enc_version > 0) targets.push(child);
+      }
+    }
+    for (const target of targets) {
+      await decryptRowInPlace(target);
+    }
+    // The rows are plaintext now; their names stay as the folder
+    // decides (the names-at-rest flag governs names, not content).
+  }
+
   function toggleRowMenu(btn, entry, perms, isOwner) {
     if (openMenu && openMenu._owner === btn) {
       closeRowMenu();
@@ -1085,6 +1135,20 @@
             t("zone.menu", { state: entry.enc_zone ? t("zone.on") : t("zone.off") }),
             () => toggleZone(entry),
           ]);
+          // Known to hold encrypted rows (the listing's guard cache):
+          // one walk, one PUT per file - the subtree's way back.
+          if (folderHasEnc[entry.id]) {
+            items.push([
+              t("decrypt.menu"),
+              () => {
+                if (window.confirm(t("decrypt.confirm"))) {
+                  decryptSubtree(entry.id)
+                    .then(() => loadFiles(currentParent))
+                    .catch((e) => alert(e.message));
+                }
+              },
+            ]);
+          }
         }
       }
       if (!entry.is_dir && (perms & PERM_READ)) {
@@ -1116,6 +1180,20 @@
           () => {
             if (window.confirm(t("enc.rotate.confirm", { name: entry.name }))) {
               openRotate(entry);
+            }
+          },
+        ]);
+        // The mirror of the migration: turn this row back into
+        // plaintext (the server requires history=drop - the versions
+        // would lose their key, exactly as encrypting dropped the
+        // plaintext's).
+        items.push([
+          t("decrypt.menu"),
+          () => {
+            if (window.confirm(t("decrypt.confirm"))) {
+              decryptRowInPlace(entry)
+                .then(() => loadFiles(currentParent))
+                .catch((e) => alert(e.message));
             }
           },
         ]);
