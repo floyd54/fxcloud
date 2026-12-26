@@ -346,3 +346,56 @@ bootstrap, and admin).
   key wrapping - hence phase 2 together with E2EE links).
 - Per-link download caps, link statistics, "notify on first use".
 - Group-owned sources (needs the group permission story, not just a flag).
+
+## 14. Password protection (phase 2 - requested, planned 2026-12-26)
+
+A link may additionally demand a password. The token stays what it is
+(a bearer for the *link*); the password gates the *visitor session*
+for that one link. Both halves matter: a leaked URL without the
+password shows nothing, and a leaked password without the URL opens
+nothing.
+
+- **Storage** (migration `0XX_link_password.sql`): `pass_hash` (argon2
+  PHC, the same hasher as accounts - `NULL` means no password) and
+  `pass_secret` (32 random bytes, hex). The secret is not a password
+  part: it is the signing key for the visitor's cookie, so it never
+  needs to be recoverable, only present.
+- **The gate**: `resolve_visitor` stays the single seam every public
+  handler already calls; a sibling `require_link_password` runs right
+  after it when `pass_hash` is set. It reads one cookie and answers
+  `401 password_required` (a distinct code, so the page can tell it
+  apart from 404/410) when absent or wrong.
+- **The cookie (stateless, scoped)**: on a successful unlock the
+  server sets `link_ok_<linkid>` = `HMAC-SHA256(pass_secret,
+  link_id)`, hex, with `Path=/api/public/<token>`, `HttpOnly`,
+  `SameSite=Lax`, `Secure`, `Max-Age=86400`. Two links never share a
+  cookie (the name and the path both carry the link), a server restart
+  does not evict anyone (nothing is stored server-side), and the
+  secret's loss only means visitors type the password again.
+- **Unlock**: `POST /api/public/{token}/unlock {password}` -> argon2
+  verify against `pass_hash`; success sets the cookie, failure
+  increments a per-(link, peer-IP) counter with the login's
+  escalation (5 fails -> 10s, doubling to 300s; the existing F1
+  pattern, same in-memory map shape, X-Forwarded-For still never
+  trusted). Uniform answers: unknown/expired tokens keep their 404/
+  410, a wrong password is a plain 401 without saying whether the
+  link exists (the token already proved that to its holder).
+- **Owner side**: `PUT /api/links/{id}` with `{password}` - absent
+  leaves it, `""` clears it, any other value sets it (hashed here,
+  never stored or echoed; the overview reports only `has_password`).
+  Both UIs carry an optional password field where the link is created
+  and a lock badge where it is listed: the web's share dialog and the
+  app's share screen, equal in both (the field's demand).
+- **Visitor page**: a password step before the first API call (the
+  page's own fetch surfaces `password_required` and shows the form);
+  the wrong password shows one line, the lockout shows the wait.
+- **Ordering**: token resolution (404/410) runs before the password
+  gate - an expired link does not invite passwords.
+- **Interaction with the other gates**: the miss budget, the upload
+  budget, expiry, revoke and the subtree check are unchanged; the
+  password is one more door in front of the same room.
+- **Tests**: create with a password -> the API without the cookie is
+  401 `password_required`; a wrong password is 401 and locks the
+  source after five; the right one sets a cookie that opens meta,
+  list and download; clearing the password restores open access; the
+  overview reports `has_password` without echoing anything else.

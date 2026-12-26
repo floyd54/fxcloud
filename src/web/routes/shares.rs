@@ -95,6 +95,14 @@ pub async fn create(
             req.display_name,
         )
         .await?;
+    crate::web::log_share_event(
+        "granted",
+        user.id(),
+        Some(share.source_id),
+        &share.grantee_username,
+        Some(share.id),
+        Some(share.permissions),
+    );
     Ok(Json(json!({
         "share": {
             "id": share.id,
@@ -146,7 +154,17 @@ pub async fn create_batch(
             )
             .await
         {
-            Ok(_) => out.success(file_id),
+            Ok(_) => {
+                crate::web::log_share_event(
+                    "granted",
+                    user.id(),
+                    Some(file_id),
+                    &req.username,
+                    None,
+                    Some(perms),
+                );
+                out.success(file_id)
+            }
             Err(e) => {
                 let name = state
                     .db
@@ -169,6 +187,7 @@ pub async fn revoke(
     Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     state.db.revoke_share(user.id(), id).await?;
+    crate::web::log_share_event("revoked", user.id(), None, "", Some(id), None);
     Ok(Json(json!({ "ok": true })))
 }
 

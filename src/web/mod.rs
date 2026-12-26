@@ -152,6 +152,31 @@ async fn sliding_renewal(
 }
 
 /// Build the complete application router.
+/// One line per sharing act - the grant side of the public-link access
+/// log (public_links.md section 8.9's discipline: ids and outcomes,
+/// never secrets): who granted what to whom, and when (the subscriber
+/// stamps the line). The operator correlates this with the access log
+/// to see the full chain: granted here, touched there.
+pub(crate) fn log_share_event(
+    kind: &str,
+    actor: i64,
+    item: Option<i64>,
+    grantee: &str,
+    id: Option<i64>,
+    perms: Option<i64>,
+) {
+    tracing::info!(
+        target: "fxcloud::share",
+        kind = kind,
+        actor = actor,
+        item = item,
+        grantee = grantee,
+        id = id,
+        perms = perms,
+        "share event"
+    );
+}
+
 pub fn build_router(state: SharedState) -> Router {
     // Uploads arrive as multipart; lift axum's 2 MB default body limit so large
     // files don't get truncated mid-stream (which surfaces as a confusing

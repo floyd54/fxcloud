@@ -73,6 +73,51 @@ async fn resolve_visitor(
     source: &str,
     token: &str,
 ) -> Result<PublicLink, AppError> {
+    let outcome = resolve_visitor_inner(state, source, token).await;
+    log_link_access(source, &outcome);
+    outcome
+}
+
+/// One line per public-link access: who (peer IP), when (the
+/// subscriber stamps the line), which link, and the outcome. The token
+/// itself never appears (section 8.9) - the id is what an operator
+/// correlates with the owner's overview, and the IP plus timestamp is
+/// what the field asked for.
+fn log_link_access(source: &str, outcome: &Result<PublicLink, AppError>) {
+    match outcome {
+        Ok(link) => tracing::info!(
+            target: "fxcloud::public_link",
+            link = link.id,
+            ip = %source,
+            outcome = "ok",
+            "public link access"
+        ),
+        Err(e) => tracing::info!(
+            target: "fxcloud::public_link",
+            link = Option::<i64>::None,
+            ip = %source,
+            outcome = %public_outcome(e),
+            "public link access"
+        ),
+    }
+}
+
+/// The error's spelling for the log line: the codes are the
+/// vocabulary, never the Display (which can carry details).
+fn public_outcome(e: &AppError) -> &'static str {
+    match e {
+        AppError::Gone => "expired",
+        AppError::NotFound => "unknown_token",
+        AppError::RateLimited { .. } => "rate_limited",
+        _ => "refused",
+    }
+}
+
+async fn resolve_visitor_inner(
+    state: &SharedState,
+    source: &str,
+    token: &str,
+) -> Result<PublicLink, AppError> {
     state.public_miss_gate(source)?;
     let hash = hash_link_token(token);
     match state.db.resolve_public_link(hash).await? {

@@ -355,6 +355,16 @@ OUT=$(req POST /api/shares/batch "$JA" "{\"items\":[{\"file_id\":$A},{\"file_id\
 echo "$OUT"
 echo "$OUT" | grep -q '"ok":\[3,1\]' && ok "two shares created in one request" || bad "unexpected: $OUT"
 
+# The grant side of the operator's log (the field's second ask): one
+# line per sharing act with the ids and the subscriber's timestamp -
+# the counterpart to the public-link access log.
+sleep 0.5
+grep "share event" "$ROOT/server.log" | grep -q "actor=" \
+  && grep "share event" "$ROOT/server.log" | grep -q "grantee=" \
+  && grep "share event" "$ROOT/server.log" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' \
+  && ok "share grants are logged with ids and timestamp" \
+  || bad "no share event line"
+
 note "alice shares the same two again -> both conflict"
 OUT=$(req POST /api/shares/batch "$JA" "{\"items\":[{\"file_id\":$A},{\"file_id\":$DOC}],\"username\":\"bob\",\"permissions\":1}")
 echo "$OUT"
@@ -1931,6 +1941,21 @@ echo "$META" | grep -q '"can_read":true' && echo "$META" | grep -q '"can_create"
   && ok "a read link may look and download, nothing else" || bad "permissions: $META"
 echo "$META" | grep -q '"label":"holiday photos"' \
   && ok "the owner's label rides along for context" || bad "label: $META"
+
+# The access log (the field's ask): one line per hit with the peer IP
+# and the subscriber's timestamp - and the token itself never appears
+# (section 8.9: ids and outcomes, never the path).
+sleep 0.5
+grep "public link access" "$ROOT/server.log" | tail -1 > "$ROOT/publog.txt"
+grep -q "ip=" "$ROOT/publog.txt" \
+  && grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' "$ROOT/publog.txt" \
+  && ok "public accesses are logged with ip and timestamp" \
+  || bad "access log: $(head -c 200 "$ROOT/publog.txt")"
+if grep -qF "$TOKEN" "$ROOT/server.log"; then
+  bad "the token leaked into the log"
+else
+  ok "the token never reaches the log"
+fi
 
 note "public links: the listing walks only the linked subtree"
 LIST=$(curl -s "$BASE/api/public/$TOKEN/list?id=$PUB")

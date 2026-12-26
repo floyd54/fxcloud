@@ -95,6 +95,14 @@ pub async fn create(
             req.label,
         )
         .await?;
+    crate::web::log_share_event(
+        "link_minted",
+        user.id(),
+        Some(req.file_id),
+        "link",
+        Some(link.id),
+        Some(perms),
+    );
     Ok(Json(json!({
         "link": link_json(&link),
         // Shown once, in this response, then only its hash survives.
@@ -127,5 +135,6 @@ pub async fn revoke(
     Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     state.db.revoke_public_link(user.id(), id).await?;
+    crate::web::log_share_event("link_revoked", user.id(), None, "link", Some(id), None);
     Ok(Json(json!({ "ok": true })))
 }

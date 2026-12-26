@@ -12,6 +12,7 @@ mod web;
 mod webauthn;
 mod webdav;
 
+use std::io::IsTerminal;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -73,8 +74,11 @@ async fn main() -> anyhow::Result<()> {
         None => {}
     }
 
-    // Structured logging to stdout.
+    // Structured logging to stdout. Colours for a terminal, plain text
+    // for a file or a pipe - a log line an operator can grep must not
+    // carry escape codes around its fields.
     tracing_subscriber::fmt()
+        .with_ansi(std::io::stdout().is_terminal())
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "fxcloud=info,tower_http=info".into()),
