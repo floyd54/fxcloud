@@ -3186,7 +3186,17 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // The whole row toggles, not just the switch's thumb
+                // (field report: a pressed switch that answers nothing -
+                // the label is the natural target, and it was inert).
+                // No busy gate either: a preference read by the next
+                // upload is not an in-flight action.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { saveEncryptUploads(!encryptUploads) }
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             getString(R.string.encrypt_uploads),
@@ -3196,8 +3206,7 @@ class MainActivity : FragmentActivity() {
                     Spacer(Modifier.width(8.dp))
                     Switch(
                         checked = encryptUploads,
-                        onCheckedChange = { saveEncryptUploads(it) },
-                        enabled = !busy
+                        onCheckedChange = { saveEncryptUploads(it) }
                     )
                 }
 
