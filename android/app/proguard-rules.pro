@@ -14,5 +14,3 @@
 # them by name.
 -keep class * extends androidx.work.ListenableWorker { *; }
 
-# The biometric prompt talks to the framework over its own names.
--dontwarn androidx.biometric.**

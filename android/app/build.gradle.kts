@@ -16,8 +16,8 @@ android {
         applicationId = "de.frischux.fxcloud"
         minSdk = 26
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.5.5"
+        versionCode = 35
+        versionName = "0.5.6"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -57,14 +57,20 @@ android {
 
     buildTypes {
         release {
-            // Play's DEX-optimization notice asked for obfuscation, and
-            // the first R8 build (0.4.24/0.5.0-rc) crashed at startup -
-            // without a stacktrace the keep rules cannot be trusted yet.
-            // Minify stays off until the trace says which class R8 ate;
-            // proguard-rules.pro (JNI contract, WorkManager) is ready for
-            // that day, and the notice's deadline is February 2027.
-            isMinifyEnabled = false
+            // Play's DEX-optimization notice (obfuscation was 0%). The
+            // first R8 build (0.4.24) crashed at startup without a
+            // trace, so this attempt goes in with eyes open: R8 for the
+            // DEX half (what the notice measures), resource shrinking
+            // stays off (the other possible home of the crash), and the
+            // missing-class warnings are NOT suppressed - whatever R8
+            // cannot resolve shows up in the build instead of failing
+            // on a device. Upload to an internal track first.
+            isMinifyEnabled = true
             isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.findByName("play")
                 ?.takeIf { it.storeFile != null }
                 ?: signingConfigs.getByName("debug")
