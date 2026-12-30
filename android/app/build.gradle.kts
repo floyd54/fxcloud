@@ -16,8 +16,8 @@ android {
         applicationId = "de.frischux.fxcloud"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "0.5.6"
+        versionCode = 36
+        versionName = "0.5.7"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -57,16 +57,17 @@ android {
 
     buildTypes {
         release {
-            // Play's DEX-optimization notice (obfuscation was 0%). The
-            // first R8 build (0.4.24) crashed at startup without a
-            // trace, so this attempt goes in with eyes open: R8 for the
-            // DEX half (what the notice measures), resource shrinking
-            // stays off (the other possible home of the crash), and the
+            // Play's DEX-optimization notices: R8 for the DEX half
+            // (what the obfuscation metric measures) plus resource
+            // shrinking, which the console asks for by name. The
             // missing-class warnings are NOT suppressed - whatever R8
             // cannot resolve shows up in the build instead of failing
-            // on a device. Upload to an internal track first.
+            // on a device (the 0.4.24 startup crash was never traced;
+            // the biometric -dontwarn that could have hidden a missing
+            // class is gone for good). No dynamic resource lookups
+            // exist for the shrinker to miss. Internal track first.
             isMinifyEnabled = true
-            isShrinkResources = false
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
