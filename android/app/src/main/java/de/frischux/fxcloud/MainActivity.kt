@@ -678,6 +678,13 @@ class MainActivity : FragmentActivity() {
             // The header mirrors the web's topbar: the trash as a
             // one-tap icon, the rest behind the account name.
             findViewById<ImageView>(R.id.headerTrash).setOnClickListener { openTrash() }
+            // The lock is the state it draws: one tap flips the
+            // uploads' seal - the same saveEncryptUploads path the
+            // settings row takes, so both stay in step (field report:
+            // the lock answered nothing while the trash beside it did).
+            findViewById<ImageView>(R.id.headerLock).setOnClickListener {
+                saveEncryptUploads(!encryptUploads)
+            }
             findViewById<TextView>(R.id.headerUser).setOnClickListener { showUserMenu(it) }
             // The lock reads its state after the view exists (the
             // earlier call in onCreate runs before setContentView).
@@ -4456,7 +4463,27 @@ class MainActivity : FragmentActivity() {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Text(t.row.name, maxLines = 2, fontSize = 15.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                t.row.name,
+                                maxLines = 2,
+                                fontSize = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (t.row.encVersion > 0 || t.row.encKey != null) {
+                                // The web's .enc-mark, same rule as the list.
+                                Text(
+                                    "\uD83D\uDD12",
+                                    fontSize = 13.sp,
+                                    modifier = Modifier
+                                        .padding(start = 6.dp)
+                                        .semantics {
+                                            contentDescription =
+                                                getString(R.string.encrypted)
+                                        }
+                                )
+                            }
+                        }
                         val dates = buildString {
                             if (t.deletedAt.isNotEmpty()) {
                                 append("deleted ")
@@ -5669,6 +5696,23 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 }
+                // A folder tile wears the padlock when its key record
+                // says ciphertext lives below (a file tile already
+                // swaps its glyph for the lock) - the web's enc-mark,
+                // on the corner so the folder stays a folder.
+                if (row.isDir && row.encKey != null) {
+                    Text(
+                        "\uD83D\uDD12",
+                        fontSize = 15.sp,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(4.dp)
+                            .semantics {
+                                contentDescription =
+                                    getString(R.string.encrypted)
+                            }
+                    )
+                }
                 // migrations/025: a blob whose checksum failed wears a
                 // warning - corruption is shown, not quietly served.
                 if (row.hashBad != 0) {
@@ -5680,8 +5724,7 @@ class MainActivity : FragmentActivity() {
                             .padding(4.dp)
                             .semantics {
                                 contentDescription = getString(R.string.file_damaged)
-                            }
-                    )
+                            }                    )
                 }
             }
             Text(
@@ -5966,6 +6009,19 @@ class MainActivity : FragmentActivity() {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (hit.row.encVersion > 0 || hit.row.encKey != null) {
+                        // Same mark as the file list (web's .enc-mark).
+                        Text(
+                            "\uD83D\uDD12",
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .semantics {
+                                    contentDescription =
+                                        getString(R.string.encrypted)
+                                }
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
                     Text(
                         if (hit.match == "name") getString(R.string.search_in_name)
@@ -6375,6 +6431,23 @@ class MainActivity : FragmentActivity() {
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                if (row.encVersion > 0 || row.encKey != null) {
+                                    // The web's .enc-mark: ciphertext in
+                                    // this row - a file by enc_version, a
+                                    // folder by its key record (folders
+                                    // never carry enc_version themselves,
+                                    // ENCRYPTION.md 5.4).
+                                    Text(
+                                        "\uD83D\uDD12",
+                                        fontSize = 13.sp,
+                                        modifier = Modifier
+                                            .padding(start = 6.dp)
+                                            .semantics {
+                                                contentDescription =
+                                                    getString(R.string.encrypted)
+                                            }
+                                    )
+                                }
                                 if (row.hashBad != 0) {
                                     // migrations/025: damaged content is
                                     // badged where it is listed.

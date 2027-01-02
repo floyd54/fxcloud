@@ -44,6 +44,8 @@
             android:layout_height="24dp"
             android:layout_marginEnd="6dp"
             android:visibility="invisible"
+            android:clickable="true"
+            android:focusable="true"
             android:importantForAccessibility="yes"
             android:src="@drawable/ic_lock" />
 
